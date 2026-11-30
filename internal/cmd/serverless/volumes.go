@@ -71,7 +71,8 @@ func newVerifiedVolumeKeys(serverlessBaseURL, stateDir string) (put.Keys, error)
 // newVolumesCmd returns the "serverless volumes" command group for Shared
 // Volumes. It is hidden, and every command in it inherits that. Keep it
 // hidden until the production verification keys ship (see
-// newVerifiedVolumeKeys).
+// newVerifiedVolumeKeys); TestVisibleVolumesNeedProductionKeys in
+// internal/volumes/keypair fails if it is shown before then.
 func newVolumesCmd(logger *log.Logger) *cobra.Command {
 	cmd := stubGroup("volumes", "Manage Shared Volumes (beta)")
 	cmd.Hidden = true
