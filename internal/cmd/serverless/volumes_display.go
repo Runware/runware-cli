@@ -220,6 +220,8 @@ func (r volumeDeletedResult) Rows() [][]any {
 }
 
 // volumeSettingsResult is the organization's Shared Volume access and limits.
+// JSON and YAML print the API's settings without the usage, which 'volumes
+// usage' shows.
 type volumeSettingsResult serverlessapi.VolumeSettings
 
 func (r volumeSettingsResult) Headers() []string {
@@ -239,7 +241,9 @@ func (r volumeSettingsResult) Rows() [][]any {
 }
 
 func (r volumeSettingsResult) MarshalJSON() ([]byte, error) {
-	return json.Marshal(serverlessapi.VolumeSettings(r))
+	settings := serverlessapi.VolumeSettings(r)
+	settings.Usage = nil
+	return json.Marshal(settings)
 }
 
 // volumeUsageResult is the organization's Shared Volume storage against its

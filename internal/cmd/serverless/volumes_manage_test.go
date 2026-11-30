@@ -1051,6 +1051,28 @@ func TestVolumesSettingsFailsAfterPrintingWhenNotEnabled(t *testing.T) {
 	requireRow(t, run.stdout, colMaxMounted, "250.0 GiB")
 }
 
+func TestVolumesSettingsJSONLeavesUsageToUsage(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsEnabled),
+	})
+
+	run := runVolumes(t, api, testFormatJSON, strings.NewReader(""), "settings")
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	var got serverlessapi.VolumeSettings
+	if err := json.Unmarshal([]byte(run.stdout), &got); err != nil {
+		t.Fatalf("decode: %v\n%s", err, run.stdout)
+	}
+	if got.Usage != nil {
+		t.Fatalf("settings prints the usage, which 'volumes usage' shows:\n%s", run.stdout)
+	}
+	if got.Limits.MaxStoredBytes == 0 {
+		t.Fatalf("settings lacks the limits:\n%s", run.stdout)
+	}
+}
+
 func TestVolumesSettingsTakesNoEnvironment(t *testing.T) {
 	withDefaultEnvironment(t, testEnvironment)
 	cmd := newVolumesSettingsCmd(log.New(io.Discard))
