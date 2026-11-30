@@ -983,7 +983,7 @@ func TestVolumesFilesKeepsTheRetryAdviceAfterStaleCursors(t *testing.T) {
 }
 
 func TestVolumesDeleteHelpSaysWhichVolumesTheAPIDeletes(t *testing.T) {
-	long := newVolumesDeleteCmd(log.New(io.Discard)).Long
+	long := oneLine(newVolumesDeleteCmd(log.New(io.Discard)).Long)
 	requireOutput(t, long, "never had files published", "no app version uses", "501 Not Implemented")
 	if strings.Contains(long, "can be deleted") {
 		t.Fatalf("help still says a Volume older versions use can be deleted:\n%s", long)
