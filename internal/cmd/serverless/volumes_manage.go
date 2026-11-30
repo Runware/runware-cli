@@ -242,8 +242,12 @@ For now the API deletes only a Volume that has never had files published and
 that no app version uses; for any other it answers 501 Not Implemented.
 
 Confirmation is required unless --yes or --force is passed.`,
-		Example: `  runware serverless volumes delete model-weights --yes`,
-		Args:    volumeNameArg,
+		Example: `  # delete a Volume (prompts for confirmation)
+  runware serverless volumes delete model-weights
+
+  # skip the confirmation prompt
+  runware serverless volumes delete model-weights --yes`,
+		Args: volumeNameArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return deleteVolume(cmd, logger, args[0], yes || force)
 		},
