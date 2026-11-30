@@ -6,3 +6,10 @@
 /tools/checkpublic/ @Runware/dev-admins
 /.github/workflows/ @Runware/dev-admins
 /.github/CODEOWNERS @Runware/dev-admins
+
+# What a released CLI trusts for Shared Volumes key-pair statements: the
+# shipped verification keys (verificationkeys.go), the build switch and the
+# check that keep the development key override out of release builds, and the
+# tests that guard them. A change here decides which keys every user trusts,
+# so it needs a maintainer's review even if the default owner above changes.
+/internal/volumes/keypair/ @Runware/dev-admins
