@@ -147,9 +147,8 @@ func newVolumesPutCmd(logger *log.Logger) *cobra.Command {
 			return printPutSummary(cmd.OutOrStdout(), cmdutil.FormatFor(cmd), summary)
 		},
 	}
-	cmd.Flags().StringVar(&to, toFlag, "", "Directory in the Volume the paths land under (default the Volume root)")
-	cmd.Flags().IntVar(&concurrency, concurrencyFlag, put.DefaultParallelism,
-		fmt.Sprintf("Parts to upload at once (1-%d); each part in flight holds about 1 MiB of memory", put.MaxParallelism))
+	cmd.Flags().StringVar(&to, toFlag, "", "Volume directory to upload under (default the root)")
+	cmd.Flags().IntVar(&concurrency, concurrencyFlag, put.DefaultParallelism, fmt.Sprintf("Parts to upload at once (1-%d)", put.MaxParallelism))
 	addVolumeEnvironmentFlag(cmd, logger)
 	return cmd
 }

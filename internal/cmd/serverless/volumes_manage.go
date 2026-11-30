@@ -32,34 +32,18 @@ var errNothingToUpdateOnVolume = errors.New("nothing to update; pass --descripti
 var errVolumesNotEnabled = errors.New("this organization does not have Shared Volumes enabled")
 
 // volumesHelpLong is the help of the volumes group.
-const volumesHelpLong = `Manage Shared Volumes: named, durable sets of files that apps mount.
+const volumesHelpLong = `Manage Shared Volumes: named sets of files that apps mount read-only.
 
-Shared Volumes are in beta. These commands need Shared Volumes enabled for the
-organization, which 'volumes settings' shows, and they may change before general
-availability.
+Create a Volume with 'volumes create', upload files with 'volumes put', then
+mount it into an app with 'deploy --mount'. Workers mount the Volume's latest
+files when they start. Rolling an app back does not bring back older files. To
+start clean, create a new Volume.
 
-A Volume belongs to one environment, and only apps in that environment mount
-it. Every command here except 'settings' takes --env to select that
-environment, else the default environment (RUNWARE_ENV, else the config's) or
-production.
+A Volume belongs to one environment (--env) and is not the node-local folder
+'deploy --volume' declares.
 
-The lifecycle:
-
-  1. 'volumes create' makes an empty Volume. No app is needed.
-  2. 'volumes put' uploads files into it. Uploads are additive: they add or
-     replace the paths they name and keep every other file.
-  3. 'deploy --mount' mounts it into an app.
-
-A Volume has one set of files, its latest files. Workers mount the latest
-files when they start; running workers keep theirs until they stop. Rolling an
-app back does not bring back older files. To start clean, create a new Volume.
-
-A Shared Volume is not the node-local folder 'deploy --volume' declares: that
-folder lives on one machine, while a Volume is stored by the platform and
-mounted wherever the app's workers run.
-
-Deleting a Volume is logical: it stops new mounts at once, and the platform
-may reclaim the stored bytes later.`
+These commands are in beta and need Shared Volumes enabled for the
+organization; 'volumes settings' shows whether they are.`
 
 // addVolumeEnvironmentFlag registers --env on a Volume command that addresses
 // one environment.
@@ -69,18 +53,11 @@ func addVolumeEnvironmentFlag(cmd *cobra.Command, logger *log.Logger) {
 
 func newVolumesListCmd(logger *log.Logger) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   connectorsListUse,
-		Short: "List Volumes",
-		Long: `List every Volume in one environment, newest first, following every page.
-
-The table shows sizes in binary units and short ids; --format json or yaml
-prints the API objects with sizes in bytes and full ids.`,
-		Example: `  # list the Volumes of the default environment (production unless set)
-  runware serverless volumes list
-
-  # list the staging Volumes as JSON
-  runware serverless volumes list --env staging --format json`,
-		Args: cobra.NoArgs,
+		Use:     connectorsListUse,
+		Short:   "List Volumes",
+		Long:    `List the Volumes in one environment, newest first.`,
+		Example: `  runware serverless volumes list --env staging`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			spin := cmdutil.NewSpinner("Fetching Volumes...")
 			spin.Start()
@@ -105,18 +82,11 @@ func newVolumesCreateCmd(logger *log.Logger) *cobra.Command {
 	var description string
 
 	cmd := &cobra.Command{
-		Use:   "create <name>",
-		Short: "Create a Volume",
-		Long: `Create an empty Volume in one environment.
-
-The name is unique among the environment's Volumes and never changes. Fill the
-Volume with 'volumes put', then mount it with 'deploy --mount'.`,
-		Example: `  # create a Volume in the default environment (production unless set)
-  runware serverless volumes create model-weights
-
-  # create one in staging with a description
-  runware serverless volumes create model-weights --env staging --description "SDXL base and refiner weights"`,
-		Args: volumeNameArg,
+		Use:     "create <name>",
+		Short:   "Create a Volume",
+		Long:    `Create an empty Volume. Upload files to it with 'volumes put'.`,
+		Example: `  runware serverless volumes create model-weights --description "SDXL weights"`,
+		Args:    volumeNameArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			body := serverlessapi.VolumeCreate{
 				Name: args[0],
@@ -145,7 +115,7 @@ Volume with 'volumes put', then mount it with 'deploy --mount'.`,
 			})
 		},
 	}
-	cmd.Flags().StringVar(&description, descriptionFlag, "", "Free-text description, at most 1024 characters")
+	cmd.Flags().StringVar(&description, descriptionFlag, "", "Description, at most 1024 characters")
 	addVolumeEnvironmentFlag(cmd, logger)
 	return cmd
 }
@@ -154,19 +124,10 @@ func newVolumesShowCmd(logger *log.Logger) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "show <name>",
 		Short: "Show a Volume",
-		Long: `Show a Volume: its size, file count, the digest of its latest file list,
-and the app versions that use it.
-
-The digest changes exactly when the latest files change, so comparing it tells
-whether they did. It is not an id: nothing accepts it.
-
---format json or yaml prints the API's Volume object; 'volumes references'
-prints the uses on their own.`,
-		Example: `  runware serverless volumes show model-weights
-
-  # the staging Volume as JSON
-  runware serverless volumes show model-weights --env staging --format json`,
-		Args: volumeNameArg,
+		Long: `Show a Volume: its size, file count, the digest of its latest files and the
+app versions that use it.`,
+		Example: `  runware serverless volumes show model-weights`,
+		Args:    volumeNameArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 
@@ -212,19 +173,11 @@ func newVolumesUpdateCmd(logger *log.Logger) *cobra.Command {
 	)
 
 	cmd := &cobra.Command{
-		Use:   "update <name>",
-		Short: "Update a Volume's description",
-		Long: `Change a Volume's description, the only thing about a Volume that changes
-here. Its name and environment never change, and its files change only through
-'volumes put'.
-
---clear description removes the description.`,
-		Example: `  # replace the description
-  runware serverless volumes update model-weights --description "SDXL weights, fp16"
-
-  # remove it
-  runware serverless volumes update model-weights --clear description`,
-		Args: volumeNameArg,
+		Use:     "update <name>",
+		Short:   "Update a Volume's description",
+		Long:    `Change a Volume's description, or remove it with --clear description.`,
+		Example: `  runware serverless volumes update model-weights --description "SDXL weights, fp16"`,
+		Args:    volumeNameArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 			body, err := volumeUpdateBody(cmd, description, clears)
@@ -251,7 +204,7 @@ here. Its name and environment never change, and its files change only through
 			})
 		},
 	}
-	cmd.Flags().StringVar(&description, descriptionFlag, "", "New free-text description, at most 1024 characters")
+	cmd.Flags().StringVar(&description, descriptionFlag, "", "New description, at most 1024 characters")
 	addClearFlag(cmd, &clears, []string{descriptionField})
 	addVolumeEnvironmentFlag(cmd, logger)
 	return cmd
@@ -285,33 +238,19 @@ func newVolumesDeleteCmd(logger *log.Logger) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete <name>",
 		Short: "Delete a Volume",
-		Long: `Delete a whole Volume: its latest files and any upload still open on it.
-Individual files cannot be deleted.
+		Long: `Delete a Volume. A Volume that a current app version, a deploy or a running
+worker uses is not deleted; when only older app versions use it, the command
+asks first, since they lose their rollback.
 
-The API currently deletes only a Volume that has never had files published
-and that no app version uses. For any other Volume that passes the checks
-below, including one that only older app versions use once that is confirmed,
-it answers 501 Not Implemented and nothing is deleted.
-
-The command reads the Volume and its references first. A Volume that a
-current app version, a deploy in progress or a running worker uses is not
-deleted: the command prints those uses and fails. When only older app
-versions use it, a deletion takes their rollback, so the command names them
-and asks before it goes ahead, and asks again if they change while it waits.
-The API checks the uses again when the delete commits, and confirming never
-overrides a current use. The delete names the Volume by the id it read, so it
-never deletes a new Volume that took the name meanwhile.
-
-The deletion is logical. New mounts of the Volume stop at once, and the
-platform may reclaim its stored bytes later. A new Volume with the same name
-is a different Volume, and never satisfies a mount of this one.
+For now the API deletes only a Volume that has never had files published and
+that no app version uses; for any other it answers 501 Not Implemented.
 
 Confirmation is required unless --yes or --force is passed.`,
 		Example: `  # delete a Volume (prompts for confirmation)
   runware serverless volumes delete model-weights
 
-  # delete the staging Volume without a prompt
-  runware serverless volumes delete model-weights --env staging --yes`,
+  # skip the confirmation prompt
+  runware serverless volumes delete model-weights --yes`,
 		Args: volumeNameArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return deleteVolume(cmd, logger, args[0], yes || force)
@@ -465,17 +404,10 @@ func newVolumesReferencesCmd(logger *log.Logger) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "references <name>",
 		Short: "List what uses a Volume",
-		Long: `List the app versions that use a Volume, following every page.
-
-Current app versions, deploys in progress and running workers block a delete.
-Older app versions do not, but a delete takes their rollback. The list is a
-snapshot: 'volumes delete' reads it again, and the API checks again when the
-delete commits.`,
-		Example: `  runware serverless volumes references model-weights
-
-  # as JSON, for a script
-  runware serverless volumes references model-weights --format json`,
-		Args: volumeNameArg,
+		Long: `List the app versions that use a Volume: those that block 'volumes delete'
+and the older versions a delete takes the rollback from.`,
+		Example: `  runware serverless volumes references model-weights`,
+		Args:    volumeNameArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 
@@ -504,19 +436,11 @@ delete commits.`,
 
 func newVolumesFilesCmd(logger *log.Logger) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "files <name>",
-		Short: "List a Volume's latest files",
-		Long: `List every one of a Volume's latest files, ordered by path, following every
-page.
-
-The listing reads file metadata only: paths, sizes, modes and digests. There is
-no download. When an upload changes the files between two pages, the command
-starts again, so the list always comes from one file set.`,
-		Example: `  runware serverless volumes files model-weights
-
-  # every path, size in bytes and digest as JSON
-  runware serverless volumes files model-weights --format json`,
-		Args: volumeNameArg,
+		Use:     "files <name>",
+		Short:   "List a Volume's latest files",
+		Long:    `List a Volume's latest files by path, with their sizes, modes and digests.`,
+		Example: `  runware serverless volumes files model-weights`,
+		Args:    volumeNameArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
 
@@ -545,17 +469,11 @@ starts again, so the list always comes from one file set.`,
 
 func newVolumesSettingsCmd(logger *log.Logger) *cobra.Command {
 	return &cobra.Command{
-		Use:   "settings",
-		Short: "Show the organization's Shared Volume access and limits",
-		Long: `Show whether Shared Volumes are enabled for the organization, and the
-effective limits that apply to every environment.
-
-Settings belong to the organization, so this command takes no --env.`,
-		Example: `  runware serverless volumes settings
-
-  # limits in bytes, for a script
-  runware serverless volumes settings --format json`,
-		Args: cobra.NoArgs,
+		Use:     "settings",
+		Short:   "Show the organization's Shared Volume access and limits",
+		Long:    `Show whether Shared Volumes are enabled for the organization, and its limits.`,
+		Example: `  runware serverless volumes settings`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			spin := cmdutil.NewSpinner("Fetching Shared Volume settings...")
 			spin.Start()

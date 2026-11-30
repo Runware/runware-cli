@@ -520,22 +520,17 @@ func TestPutSummaryJSON(t *testing.T) {
 func TestPutHelpText(t *testing.T) {
 	t.Parallel()
 	help := strings.Join(strings.Fields(HelpShort+" "+HelpLong+" "+HelpExample), " ")
-	const localLinkAdvice = "If a link points outside the local directory, remove the link or replace it with a copy of its target."
 	for _, want := range []string{
 		"Uploads are additive",
-		"files you do not name stay as they are",
-		"Workers that start after an upload get the new files",
-		"Rolling an app back re-applies its earlier image, not earlier Volume files",
-		"Links inside a directory must point to files within it",
-		localLinkAdvice,
-		"create a new Volume",
+		"adds or replaces the file at its path, and other files stay",
+		"run the same command again to resume",
 	} {
 		if !strings.Contains(help, want) {
 			t.Errorf("help lacks %q", want)
 		}
 	}
 	for _, banned := range []string{"delet", "remov", "prune", "sync"} {
-		if strings.Contains(strings.ToLower(strings.ReplaceAll(help, localLinkAdvice, "")), banned) {
+		if strings.Contains(strings.ToLower(help), banned) {
 			t.Errorf("help mentions %q, which reads as a promise to take files out of a Volume", banned)
 		}
 	}
