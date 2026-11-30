@@ -11,6 +11,11 @@ actions:
   # this action once every deployed API sends servingWorkers.
   - target: $.components.schemas.AppRuntime.required[?(@ == 'servingWorkers')]
     remove: true
+  # The same for an app's regions: required, they would print as null from an
+  # API that does not send them. Remove this action once every deployed API
+  # sends regions.
+  - target: $.components.schemas.App.required[?(@ == 'regions')]
+    remove: true
   # The same for the Shared Volume settings' usage: required, it would decode
   # as zero stored bytes from an API that does not send it, and 'volumes
   # usage' would print that zero as the organization's usage. Remove this

@@ -799,6 +799,31 @@ func TestWorkerResult_NilOptionalFields(t *testing.T) {
 	}
 }
 
+// An API that does not send an app's regions yet must not print them as null in
+// JSON and YAML; one that sends them keeps them.
+func TestAppResultKeepsOmittedRegionsOmitted(t *testing.T) {
+	for _, tc := range []struct {
+		name, regions, want string
+	}{
+		{"omitted", ``, `"regions"`},
+		{"sent", `,"regions":["global"]`, `"regions":["global"]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var app serverlessapi.App
+			if err := json.Unmarshal([]byte(`{"appId":"`+testAppID+`"`+tc.regions+`}`), &app); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			out, err := json.Marshal(appResult(app))
+			if err != nil {
+				t.Fatalf("encode: %v", err)
+			}
+			if got, sent := strings.Contains(string(out), tc.want), tc.regions != ""; got != sent {
+				t.Fatalf("output = %s, want %s printed: %v", out, tc.want, sent)
+			}
+		})
+	}
+}
+
 // An API that does not send servingWorkers yet must not print a zero count in
 // JSON and YAML; one that sends zero keeps it.
 func TestAppResultKeepsAnOmittedServingWorkersOmitted(t *testing.T) {

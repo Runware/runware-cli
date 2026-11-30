@@ -1412,7 +1412,7 @@ type App struct {
 	Mounts *[]VolumeMount `json:"mounts,omitempty"`
 
 	// Regions Where the app runs: `["global"]` when the create named no region, else the region it named or the app was pinned to.
-	Regions AppRegions `json:"regions"`
+	Regions *AppRegions `json:"regions,omitempty"`
 
 	// Runtime Observed state for one app at `calculatedAt`. Desired worker scale remains in `configuration`. Worker and GPU counts are always present. Traffic, duration, and queue fields are omitted when their backing data is unavailable.
 	Runtime AppRuntime `json:"runtime"`
