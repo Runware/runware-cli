@@ -35,8 +35,12 @@ type resumePlan struct {
 	next       int // the first journal index no saved file takes
 }
 
+// clear zeroes the plan's keys and the saved session's key, which the plan holds once it is chosen.
 func (p *resumePlan) clear() {
 	clear(p.sessionKey)
+	if p.saved != nil {
+		clear(p.saved.session.SessionKey)
+	}
 	for _, k := range p.keys {
 		k.Clear()
 	}
