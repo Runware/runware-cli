@@ -1223,3 +1223,21 @@ func TestResumedCompletionRecoversAfterExtendedOutage(t *testing.T) {
 		t.Errorf("resume state left after completion: %v", e.uploadDirs())
 	}
 }
+
+func TestResumePlanClearZeroesTheSavedSessionKey(t *testing.T) {
+	t.Parallel()
+	saved := bytes.Repeat([]byte{0xab}, 32)
+	p := &resumePlan{
+		saved:      &savedSession{session: sessionRecord{SessionKey: saved}},
+		sessionKey: slices.Clone(saved),
+		keys:       map[int]*storedFileKey{},
+	}
+	p.clear()
+	zero := make([]byte, 32)
+	if !bytes.Equal(p.sessionKey, zero) {
+		t.Fatal("the plan's session key was not zeroed")
+	}
+	if !bytes.Equal(saved, zero) {
+		t.Fatal("the saved session's key was not zeroed")
+	}
+}
