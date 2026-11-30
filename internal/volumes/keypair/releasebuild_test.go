@@ -50,8 +50,10 @@ func isTagsFlag(arg string) bool {
 }
 
 // exportsGOFLAGS matches a Makefile line that puts GOFLAGS, or every variable, into the
-// environment of the commands make runs, where make -n does not show it.
-var exportsGOFLAGS = regexp.MustCompile(`(?m)^\s*(export\b.*\bGOFLAGS\b|\.EXPORT_ALL_VARIABLES)`)
+// environment of the commands make runs, where make -n does not show it: an export of
+// GOFLAGS anywhere before a comment (also with override or for one target), a bare export,
+// or .EXPORT_ALL_VARIABLES. unexport does not match, since \b sees no word start inside it.
+var exportsGOFLAGS = regexp.MustCompile(`(?m)^[^#\n]*\bexport\b[^#\n]*\bGOFLAGS\b|^\s*export\s*(#.*)?$|^\s*\.EXPORT_ALL_VARIABLES`)
 
 // goreleaserProblems lists every way a GoReleaser config could build a release with build
 // tags. It refuses GOFLAGS outright, since a templated value could carry a tags flag no
@@ -196,14 +198,27 @@ func TestWorkflowCheckCatchesGOFLAGSOnly(t *testing.T) {
 }
 
 // TestExportsGOFLAGSSeesEveryForm: the Makefile check sees GOFLAGS put into the environment
-// directly or through .EXPORT_ALL_VARIABLES, and not a plain make variable.
+// directly, for one target, through a bare export or through .EXPORT_ALL_VARIABLES, and not
+// a plain make variable, an unexport or a comment.
 func TestExportsGOFLAGSSeesEveryForm(t *testing.T) {
-	if exportsGOFLAGS.MatchString("GOFLAGS = -trimpath\nexport CGO_ENABLED") {
-		t.Error("a plain GOFLAGS variable was taken for an export")
+	for _, makefile := range []string{
+		"GOFLAGS = -trimpath\nexport CGO_ENABLED",
+		"unexport GOFLAGS",
+		"# GOFLAGS is not exported, so make -n shows every flag; do not export GOFLAGS here",
+	} {
+		if exportsGOFLAGS.MatchString(makefile) {
+			t.Errorf("%q was taken for an export of GOFLAGS", makefile)
+		}
 	}
 	for _, makefile := range []string{
 		"export GOFLAGS = -tags foo",
 		"GOFLAGS = -trimpath\nexport GOFLAGS",
+		"export CGO_ENABLED GOFLAGS",
+		"override export GOFLAGS = -tags foo",
+		"install: export GOFLAGS = -tags=" + devKeysTag,
+		"install linux-amd64: export GOFLAGS += -tags=foo",
+		"GOFLAGS = -trimpath\nexport",
+		"export # every variable",
 		".EXPORT_ALL_VARIABLES:",
 	} {
 		if !exportsGOFLAGS.MatchString(makefile) {
