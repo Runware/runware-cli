@@ -274,12 +274,13 @@ func TestVolumesGroupIsHiddenAndExplainsTheLifecycle(t *testing.T) {
 	if !cmd.Hidden {
 		t.Fatal("volumes is visible before release")
 	}
-	for _, want := range []string{"beta", "Shared Volumes enabled", "volumes create", "volumes put", "deploy --mount", "additive", "latest files", "does not bring back older files", "create a new Volume", "deploy --volume"} {
-		if !strings.Contains(cmd.Long, want) {
+	long := oneLine(cmd.Long)
+	for _, want := range []string{"beta", "Shared Volumes enabled", "volumes create", "volumes put", "deploy --mount", "read-only", "latest files when they start", "deploy --volume"} {
+		if !strings.Contains(long, want) {
 			t.Errorf("group help missing %q", want)
 		}
 	}
-	lower := strings.ToLower(cmd.Long)
+	lower := strings.ToLower(long)
 	for _, promise := range []string{"download", "version history", "delete a file", "delete files"} {
 		if strings.Contains(lower, promise) {
 			t.Errorf("group help promises %q", promise)
