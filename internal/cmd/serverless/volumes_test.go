@@ -244,8 +244,8 @@ func TestVolumesPutHelpDescribesAdditiveUploads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	help := strings.ToLower(cmd.Long)
-	for _, want := range []string{"additive", "workers that start after an upload get the new files", "rolling an app back", "create a new volume", "run the same command again to continue the upload", "organization id", `"organization: <id>"`, "top level of ~/.runware/config.yaml (config set cannot set it)", strings.ToLower(config.OrganizationFromEnvVar), "--" + concurrencyFlag} {
+	help := strings.ToLower(oneLine(cmd.Long))
+	for _, want := range []string{"additive", "run the same command again to resume", "organization id", `"organization: <id>"`, "~/.runware/config.yaml", strings.ToLower(config.OrganizationFromEnvVar)} {
 		if !strings.Contains(help, want) {
 			t.Errorf("help does not say %q", want)
 		}

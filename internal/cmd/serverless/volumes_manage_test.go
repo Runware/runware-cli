@@ -274,12 +274,13 @@ func TestVolumesGroupIsHiddenAndExplainsTheLifecycle(t *testing.T) {
 	if !cmd.Hidden {
 		t.Fatal("volumes is visible before release")
 	}
-	for _, want := range []string{"beta", "Shared Volumes enabled", "volumes create", "volumes put", "deploy --mount", "additive", "latest files", "does not bring back older files", "create a new Volume", "deploy --volume"} {
-		if !strings.Contains(cmd.Long, want) {
+	long := oneLine(cmd.Long)
+	for _, want := range []string{"beta", "Shared Volumes enabled", "volumes create", "volumes put", "deploy --mount", "read-only", "latest files when they start", "does not bring back older files", "create a new Volume", "deploy --volume"} {
+		if !strings.Contains(long, want) {
 			t.Errorf("group help missing %q", want)
 		}
 	}
-	lower := strings.ToLower(cmd.Long)
+	lower := strings.ToLower(long)
 	for _, promise := range []string{"download", "version history", "delete a file", "delete files"} {
 		if strings.Contains(lower, promise) {
 			t.Errorf("group help promises %q", promise)
@@ -982,7 +983,7 @@ func TestVolumesFilesKeepsTheRetryAdviceAfterStaleCursors(t *testing.T) {
 }
 
 func TestVolumesDeleteHelpSaysWhichVolumesTheAPIDeletes(t *testing.T) {
-	long := newVolumesDeleteCmd(log.New(io.Discard)).Long
+	long := oneLine(newVolumesDeleteCmd(log.New(io.Discard)).Long)
 	requireOutput(t, long, "never had files published", "no app version uses", "501 Not Implemented")
 	if strings.Contains(long, "can be deleted") {
 		t.Fatalf("help still says a Volume older versions use can be deleted:\n%s", long)
