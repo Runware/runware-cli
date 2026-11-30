@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -72,7 +73,9 @@ const (
 	testRetryAfterRelease            = "retry after the API release that adds it"
 	testBlockingReferences           = `{"blocking":[{"appId":"img-gen","appVersionNumber":7,"kind":"current-app-version"}],"rollbackTargets":[{"appId":"img-gen","appVersionNumber":3,"kind":"rollback-target"}]}`
 	testRollbackReferences           = `{"blocking":[],"rollbackTargets":[{"appId":"img-gen","appVersionNumber":3,"kind":"rollback-target"}]}`
-	testSettingsEnabled              = `{"available":true,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":536870912000,"uploadSessionTtlSeconds":86400}}`
+	testSettingsEnabled              = `{"available":true,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":536870912000,"uploadSessionTtlSeconds":86400},"usage":{"storedBytes":12884901888}}`
+	testSettingsWithoutUsage         = `{"available":true,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":536870912000,"uploadSessionTtlSeconds":86400}}`
+	testSettingsDisabledWithUsage    = `{"available":false,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":268435456000,"uploadSessionTtlSeconds":86400},"usage":{"storedBytes":0}}`
 	testSettingsDisabled             = `{"available":false,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":268435456000,"uploadSessionTtlSeconds":86400}}`
 	testNotImplemented               = `{"type":"https://docs.runware.ai/serverless/errors#not-implemented","title":"Not Implemented","status":501,"detail":"Not Implemented"}`
 	testNoRoute                      = `{"type":"https://docs.runware.ai/serverless/errors#not-found","title":"Not Found","status":404,"detail":"no route matches the request path"}`
@@ -1056,6 +1059,137 @@ func TestVolumesSettingsTakesNoEnvironment(t *testing.T) {
 	}
 }
 
+func TestVolumesUsageShowsStoredBytesAgainstTheLimit(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsEnabled),
+	})
+
+	run := runVolumesTable(t, api, testUsageCommand)
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	requireRow(t, run.stdout, colStored, "12.0 GiB")
+	requireRow(t, run.stdout, colMaxStored, "1.0 TiB")
+	requireOutput(t, run.stderr, volumeUsageNote)
+	if strings.Contains(run.stdout, colAvailable) {
+		t.Fatalf("usage shows access, which belongs to settings:\n%s", run.stdout)
+	}
+}
+
+func TestVolumesUsageFailsAfterPrintingWhenNotEnabled(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsDisabledWithUsage),
+	})
+
+	run := runVolumesTable(t, api, testUsageCommand)
+
+	if !errors.Is(run.err, errVolumesNotEnabled) {
+		t.Fatalf("err = %v, want %v", run.err, errVolumesNotEnabled)
+	}
+	requireRow(t, run.stdout, colStored, "0 B")
+	requireRow(t, run.stdout, colMaxStored, "1.0 TiB")
+
+	run = runVolumes(t, api, testFormatJSON, strings.NewReader(""), testUsageCommand)
+
+	if !errors.Is(run.err, errVolumesNotEnabled) {
+		t.Fatalf("JSON err = %v, want %v", run.err, errVolumesNotEnabled)
+	}
+	var got volumeUsageResult
+	if err := json.Unmarshal([]byte(run.stdout), &got); err != nil {
+		t.Fatalf("JSON output did not print the usage before failing: %v\n%s", err, run.stdout)
+	}
+}
+
+// An API without usage must not hide that Shared Volumes are not enabled.
+func TestVolumesUsageSaysNotEnabledWhenTheAPISendsNoUsage(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsDisabled),
+	})
+
+	run := runVolumesTable(t, api, testUsageCommand)
+
+	if !errors.Is(run.err, errVolumesNotEnabled) {
+		t.Fatalf("err = %v, want %v", run.err, errVolumesNotEnabled)
+	}
+	if run.stdout != "" {
+		t.Fatalf("usage printed output without the API's usage:\n%s", run.stdout)
+	}
+}
+
+func TestVolumesUsageYAMLKeepsBytes(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsEnabled),
+	})
+
+	run := runVolumes(t, api, testFormatYAML, strings.NewReader(""), testUsageCommand)
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	var got map[string]int64
+	if err := yaml.Unmarshal([]byte(run.stdout), &got); err != nil {
+		t.Fatalf("decode: %v\n%s", err, run.stdout)
+	}
+	want := map[string]int64{
+		"storedBytes":    12884901888,
+		"maxStoredBytes": 1099511627776,
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("usage = %v, want %v", got, want)
+	}
+}
+
+func TestVolumesUsageJSONKeepsBytes(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsEnabled),
+	})
+
+	run := runVolumes(t, api, testFormatJSON, strings.NewReader(""), testUsageCommand)
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	var got volumeUsageResult
+	if err := json.Unmarshal([]byte(run.stdout), &got); err != nil {
+		t.Fatalf("decode: %v\n%s", err, run.stdout)
+	}
+	want := volumeUsageResult{
+		StoredBytes:    12884901888,
+		MaxStoredBytes: 1099511627776,
+	}
+	if got != want {
+		t.Fatalf("usage = %+v, want %+v", got, want)
+	}
+	if strings.Contains(run.stderr, volumeUsageNote) {
+		t.Fatalf("JSON output printed the table note on stderr:\n%s", run.stderr)
+	}
+}
+
+// Settings without usage must not print zero stored bytes.
+func TestVolumesUsageFailsWhenTheAPISendsNoUsage(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsWithoutUsage),
+	})
+
+	run := runVolumesTable(t, api, testUsageCommand)
+
+	if !errors.Is(run.err, errVolumeUsageMissing) {
+		t.Fatalf("err = %v, want %v", run.err, errVolumeUsageMissing)
+	}
+	if run.stdout != "" {
+		t.Fatalf("usage printed output without the API's usage:\n%s", run.stdout)
+	}
+}
+
+func TestVolumesUsageTakesNoEnvironment(t *testing.T) {
+	withDefaultEnvironment(t, testEnvironment)
+	cmd := newVolumesUsageCmd(log.New(io.Discard))
+	if cmd.Flags().Lookup(environmentFlag) != nil {
+		t.Fatal("usage takes --env, but usage belongs to the organization")
+	}
+}
+
 // volumeEnvironmentCommands are the Volume commands that address one
 // environment, with the requests they send.
 func volumeEnvironmentCommands() map[string][]string {
@@ -1392,7 +1526,7 @@ func TestVolumesGroupHoldsPutAndTheManagementCommands(t *testing.T) {
 	for _, sub := range cmd.Commands() {
 		names = append(names, sub.Name())
 	}
-	want := []string{createCommand, testDeleteCommand, testFilesCommand, appHealthListCommand, "put", testReferencesCommand, "settings", appHealthShowCommand, testUpdateCommand}
+	want := []string{createCommand, testDeleteCommand, testFilesCommand, appHealthListCommand, "put", testReferencesCommand, "settings", appHealthShowCommand, testUpdateCommand, testUsageCommand}
 	if !slices.Equal(names, want) {
 		t.Fatalf("commands = %v, want %v", names, want)
 	}

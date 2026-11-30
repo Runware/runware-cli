@@ -27,8 +27,18 @@ const (
 
 var errNothingToUpdateOnVolume = errors.New("nothing to update; pass --description <text> or --clear description")
 
-// errVolumesNotEnabled makes 'volumes settings' exit non-zero, after printing
-// the settings, for an organization without Shared Volumes.
+// errVolumeUsageMissing is returned when the settings the API answered with
+// carry no usage for an organization with Shared Volumes, so 'volumes usage'
+// never prints zero stored bytes for it.
+var errVolumeUsageMissing = errors.New("the API did not report the organization's stored bytes")
+
+// volumeUsageNote says why the Volume sizes 'volumes list' shows do not add up
+// to the stored bytes.
+const volumeUsageNote = "Files shared between Volumes count once, so adding up the sizes 'volumes list' shows can give more than Stored; that list also covers one environment, and Stored covers all of them."
+
+// errVolumesNotEnabled makes 'volumes settings' and 'volumes usage' exit
+// non-zero, after printing what they can, for an organization without Shared
+// Volumes.
 var errVolumesNotEnabled = errors.New("this organization does not have Shared Volumes enabled")
 
 // volumesHelpLong is the help of the volumes group.
@@ -486,6 +496,58 @@ func newVolumesSettingsCmd(logger *log.Logger) *cobra.Command {
 
 			if err := output.Print(cmdutil.FormatFor(cmd), volumeSettingsResult(*settings)); err != nil {
 				return err
+			}
+			if !settings.Available {
+				return errVolumesNotEnabled
+			}
+			return nil
+		},
+	}
+}
+
+func newVolumesUsageCmd(logger *log.Logger) *cobra.Command {
+	return &cobra.Command{
+		Use:   "usage",
+		Short: "Show the organization's Shared Volume storage against its limit",
+		Long: `Show the bytes the organization's Volumes store, against its stored-byte limit.
+
+A file counts once however many Volumes, apps or environments use it, so the
+Volume sizes 'volumes list' shows can add up to more than the stored bytes.
+That list also covers one environment, and the stored bytes cover all of them.
+
+An upload can be refused before the stored bytes reach the limit: content that
+upload sessions hold, open or not yet cleaned up, counts against it too.
+
+Like 'volumes settings', it exits non-zero when Shared Volumes are not enabled
+for the organization, after printing the usage when the API reports it.`,
+		Example: `  runware serverless volumes usage
+  runware serverless volumes usage --format json`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			spin := cmdutil.NewSpinner("Fetching Shared Volume usage...")
+			spin.Start()
+
+			settings, err := newServerlessClient(cmd, logger).GetVolumeSettings(cmd.Context())
+			spin.Stop()
+			if err != nil {
+				return err
+			}
+			if settings.Usage == nil {
+				if !settings.Available {
+					return errVolumesNotEnabled
+				}
+				return errVolumeUsageMissing
+			}
+
+			format := cmdutil.FormatFor(cmd)
+			if err := output.Print(format, volumeUsageResult{
+				StoredBytes:    settings.Usage.StoredBytes,
+				MaxStoredBytes: settings.Limits.MaxStoredBytes,
+			}); err != nil {
+				return err
+			}
+			if format == output.FormatTable {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), volumeUsageNote)
 			}
 			if !settings.Available {
 				return errVolumesNotEnabled

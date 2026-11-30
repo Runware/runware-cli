@@ -24,6 +24,7 @@ const (
 	colDeleted        = "Deleted"
 	colLostRollback   = "Lost rollback"
 	colAvailable      = "Enabled"
+	colStored         = "Stored"
 	colMaxStored      = "Max stored"
 	colMaxFileSize    = "Max file size"
 	colMaxFiles       = "Max files per Volume"
@@ -239,4 +240,22 @@ func (r volumeSettingsResult) Rows() [][]any {
 
 func (r volumeSettingsResult) MarshalJSON() ([]byte, error) {
 	return json.Marshal(serverlessapi.VolumeSettings(r))
+}
+
+// volumeUsageResult is the organization's Shared Volume storage against its
+// limit.
+type volumeUsageResult struct {
+	StoredBytes    int64 `json:"storedBytes"`
+	MaxStoredBytes int64 `json:"maxStoredBytes"`
+}
+
+func (r volumeUsageResult) Headers() []string {
+	return []string{colField, colValue}
+}
+
+func (r volumeUsageResult) Rows() [][]any {
+	return [][]any{
+		{colStored, humanBytes(r.StoredBytes)},
+		{colMaxStored, humanBytes(r.MaxStoredBytes)},
+	}
 }

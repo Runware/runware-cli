@@ -3379,7 +3379,7 @@ type VolumeSettings struct {
 	// Available Effective access including the saved beta switch, tenancy and organization lifecycle.
 	Available bool         `json:"available"`
 	Limits    VolumeLimits `json:"limits"`
-	Usage     VolumeUsage  `json:"usage"`
+	Usage     *VolumeUsage `json:"usage,omitempty"`
 }
 
 // VolumeSha256 SHA-256 digest as 64 lowercase hexadecimal characters.
