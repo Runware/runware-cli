@@ -799,14 +799,30 @@ func TestWorkerResult_NilOptionalFields(t *testing.T) {
 	}
 }
 
+// appRegionsCase is one app response for TestAppResultKeepsOmittedRegionsOmitted.
+type appRegionsCase struct {
+	name string
+	// regions is the regions member appended to the app's JSON, or empty to
+	// omit it.
+	regions string
+	// want is what the output holds exactly when regions is sent.
+	want string
+}
+
 // An API that does not send an app's regions yet must not print them as null in
 // JSON and YAML; one that sends them keeps them.
 func TestAppResultKeepsOmittedRegionsOmitted(t *testing.T) {
-	for _, tc := range []struct {
-		name, regions, want string
-	}{
-		{"omitted", ``, `"regions"`},
-		{"sent", `,"regions":["global"]`, `"regions":["global"]`},
+	for _, tc := range []appRegionsCase{
+		{
+			name:    "omitted",
+			regions: ``,
+			want:    `"regions"`,
+		},
+		{
+			name:    "sent",
+			regions: `,"regions":["global"]`,
+			want:    `"regions":["global"]`,
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var app serverlessapi.App
