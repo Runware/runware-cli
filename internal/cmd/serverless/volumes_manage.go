@@ -27,6 +27,10 @@ const (
 
 var errNothingToUpdateOnVolume = errors.New("nothing to update; pass --description <text> or --clear description")
 
+// errVolumesNotEnabled makes 'volumes settings' exit non-zero, after printing
+// the settings, for an organization without Shared Volumes.
+var errVolumesNotEnabled = errors.New("this organization does not have Shared Volumes enabled")
+
 // volumesHelpLong is the help of the volumes group.
 const volumesHelpLong = `Manage Shared Volumes: named, durable sets of files that apps mount.
 
@@ -562,7 +566,13 @@ Settings belong to the organization, so this command takes no --env.`,
 				return err
 			}
 
-			return output.Print(cmdutil.FormatFor(cmd), volumeSettingsResult(*settings))
+			if err := output.Print(cmdutil.FormatFor(cmd), volumeSettingsResult(*settings)); err != nil {
+				return err
+			}
+			if !settings.Available {
+				return errVolumesNotEnabled
+			}
+			return nil
 		},
 	}
 }

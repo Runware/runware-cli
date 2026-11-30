@@ -1033,6 +1033,20 @@ func TestVolumesSettingsShowsAccessAndLimits(t *testing.T) {
 	requireRow(t, run.stdout, colUploadDeadline, "24h0m0s")
 }
 
+func TestVolumesSettingsFailsAfterPrintingWhenNotEnabled(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsDisabled),
+	})
+
+	run := runVolumesTable(t, api, "settings")
+
+	if !errors.Is(run.err, errVolumesNotEnabled) {
+		t.Fatalf("err = %v, want %v", run.err, errVolumesNotEnabled)
+	}
+	requireRow(t, run.stdout, colAvailable, "no")
+	requireRow(t, run.stdout, colMaxMounted, "250.0 GiB")
+}
+
 func TestVolumesSettingsTakesNoEnvironment(t *testing.T) {
 	withDefaultEnvironment(t, testEnvironment)
 	cmd := newVolumesSettingsCmd(log.New(io.Discard))
