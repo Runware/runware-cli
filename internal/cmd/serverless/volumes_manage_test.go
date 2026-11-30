@@ -275,7 +275,7 @@ func TestVolumesGroupIsHiddenAndExplainsTheLifecycle(t *testing.T) {
 		t.Fatal("volumes is visible before release")
 	}
 	long := oneLine(cmd.Long)
-	for _, want := range []string{"beta", "Shared Volumes enabled", "volumes create", "volumes put", "deploy --mount", "read-only", "latest files when they start", "deploy --volume"} {
+	for _, want := range []string{"beta", "Shared Volumes enabled", "volumes create", "volumes put", "deploy --mount", "read-only", "latest files when they start", "does not bring back older files", "create a new Volume", "deploy --volume"} {
 		if !strings.Contains(long, want) {
 			t.Errorf("group help missing %q", want)
 		}
