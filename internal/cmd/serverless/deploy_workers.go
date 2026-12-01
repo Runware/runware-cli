@@ -39,33 +39,52 @@ type workerWatch struct {
 	last   *workerTrouble
 }
 
+// workersPageLimit is the most workers a list page holds. One page covers an
+// app's live workers unless it runs more than that; the watch is best effort.
+const workersPageLimit serverlessapi.Limit = 100
+
 // observe reads the app's live workers and returns the trouble it found when it
-// differs from the last one. A worker in trouble stays the answer after it
-// stops, and an unreadable list changes nothing: neither fails the wait.
+// differs from the last one. Of several workers in trouble it takes the newest,
+// which during an update is one of the version being rolled out. Once live
+// workers are listed and none is in trouble, the last trouble is forgotten, so a
+// worker that recovered is not blamed later. An empty list keeps it: that is the
+// API having stopped the worker, whose reason is then the stop. An unreadable
+// list changes nothing and never fails the wait.
 func (w *workerWatch) observe(ctx context.Context) (workerTrouble, bool) {
 	all := "all"
 	live := serverlessapi.WorkerStateFilterLive
-	page, err := w.client.ListWorkers(ctx, w.appID, serverlessapi.ListWorkersParams{VersionId: &all, State: &live})
-	if err != nil {
+	limit := workersPageLimit
+	page, err := w.client.ListWorkers(ctx, w.appID, serverlessapi.ListWorkersParams{VersionId: &all, State: &live, Limit: &limit})
+	if err != nil || len(page.Data) == 0 {
 		return workerTrouble{}, false
 	}
+	var newest *serverlessapi.Worker
 	for i := range page.Data {
 		wk := &page.Data[i]
-		reason := ""
-		if wk.StatusReason != nil {
-			reason = *wk.StatusReason
-		}
-		if string(wk.Status) != workerStatusUnhealthy && reason != reasonVolumeDiskShort {
+		if string(wk.Status) != workerStatusUnhealthy && workerReason(wk) != reasonVolumeDiskShort {
 			continue
 		}
-		t := workerTrouble{id: wk.Id.String(), status: string(wk.Status), reason: reason}
-		if w.last != nil && *w.last == t {
-			return t, false
+		if newest == nil || wk.CreatedAt.After(newest.CreatedAt) {
+			newest = wk
 		}
-		w.last = &t
-		return t, true
 	}
-	return workerTrouble{}, false
+	if newest == nil {
+		w.last = nil
+		return workerTrouble{}, false
+	}
+	t := workerTrouble{id: newest.Id.String(), status: string(newest.Status), reason: workerReason(newest)}
+	if w.last != nil && *w.last == t {
+		return t, false
+	}
+	w.last = &t
+	return t, true
+}
+
+func workerReason(wk *serverlessapi.Worker) string {
+	if wk.StatusReason == nil {
+		return ""
+	}
+	return *wk.StatusReason
 }
 
 // cause is the last trouble seen, or "" when the wait saw none.

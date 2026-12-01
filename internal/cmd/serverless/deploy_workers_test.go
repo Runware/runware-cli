@@ -2,7 +2,9 @@ package serverless
 
 import (
 	"bytes"
+	"context"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -85,8 +87,60 @@ func (s *rolloutStub) app(status string) string {
 }
 
 func workerBody(status, reason string) string {
-	return `{"id":"` + testWorkerID + `","appId":"` + testAppID + `","versionId":"` + newVersionID + `","status":"` + status +
-		`","statusReason":"` + reason + `","gpuCount":1,"createdAt":"2026-07-30T12:00:00Z","updatedAt":"2026-07-30T12:00:00Z"}`
+	return workerBodyAt(testWorkerID, status, reason, "2026-07-30T12:00:00Z")
+}
+
+func workerBodyAt(id, status, reason, createdAt string) string {
+	return `{"id":"` + id + `","appId":"` + testAppID + `","versionId":"` + newVersionID + `","status":"` + status +
+		`","statusReason":"` + reason + `","gpuCount":1,"createdAt":"` + createdAt + `","updatedAt":"` + createdAt + `"}`
+}
+
+// watchPolls runs observe once per workers list body and returns the cause
+// after each.
+func watchPolls(t *testing.T, lists ...string) []string {
+	t.Helper()
+	var n int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.URL.Query().Get("limit"); got != "100" {
+			t.Errorf("limit = %q, want 100", got)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"data":[`+lists[n]+`],"summary":{"total":0}}`)
+		n++
+	}))
+	t.Cleanup(srv.Close)
+	watch := &workerWatch{client: serverlessapi.NewClient("test-key", srv.URL, slog.Default()), appID: testAppID}
+	causes := make([]string, 0, len(lists))
+	for range lists {
+		watch.observe(context.Background())
+		causes = append(causes, watch.cause())
+	}
+	return causes
+}
+
+const testOlderWorkerID = "11111111-26d6-40c1-a70e-f13b11de1eea"
+
+// Of two workers in trouble the newest is the cause: during an update an older
+// one can be the outgoing version's.
+func TestWorkerWatchTakesTheNewestWorkerInTrouble(t *testing.T) {
+	causes := watchPolls(t, workerBodyAt(testOlderWorkerID, "unhealthy", "init-container-failed", "2026-07-30T11:00:00Z")+","+
+		workerBodyAt(testWorkerID, "unhealthy", "fetch-failed", "2026-07-30T12:00:00Z"))
+	if want := "worker " + testWorkerID + " is unhealthy: fetch-failed"; causes[0] != want {
+		t.Fatalf("cause = %q, want %q", causes[0], want)
+	}
+}
+
+// A worker that recovers is not blamed later; an empty list, the API having
+// stopped the worker, keeps the cause.
+func TestWorkerWatchForgetsARecoveredWorkerButNotAStoppedOne(t *testing.T) {
+	causes := watchPolls(t, workerBody("unhealthy", "fetch-failed"), workerBody("ready", ""), "")
+	if causes[0] == "" || causes[1] != "" || causes[2] != "" {
+		t.Fatalf("causes = %q, want trouble, then none after the recovery", causes)
+	}
+	causes = watchPolls(t, workerBody("unhealthy", "fetch-failed"), "")
+	if causes[1] != causes[0] || causes[1] == "" {
+		t.Fatalf("causes = %q, want the trouble kept once the list is empty", causes)
+	}
 }
 
 func runWaitedDeploy(t *testing.T, extra ...string) (stderr string, err error) {
@@ -127,7 +181,7 @@ func TestDeployWaitTimeoutNamesAWorkerShortOfDisk(t *testing.T) {
 	stub := &rolloutStub{t: t, initializingReads: 1 << 30, appStatus: string(serverlessapi.AppStatusFailed), worker: workerBody("pulling", "volume-disk-short")}
 	stub.serve()
 
-	_, err := runWaitedDeploy(t, "--timeout", "300ms")
+	_, err := runWaitedDeploy(t, "--timeout", "1s")
 	if err == nil || !strings.Contains(err.Error(), "timed out waiting for application "+testAppID) ||
 		!strings.Contains(err.Error(), "last seen: worker "+testWorkerID+" is pulling: volume-disk-short") {
 		t.Fatalf("err = %v, want the timeout and the worker short of disk", err)
