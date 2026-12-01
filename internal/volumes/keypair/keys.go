@@ -16,8 +16,6 @@ import (
 	"golang.org/x/net/idna"
 )
 
-const productionHost = "api.serverless.runware.ai"
-
 // StatementKeyEnv names the environment variable that gives the trusted statement
 // verification keys for a non-production API host. Its value is a comma-separated list of
 // <version>:<key> entries, where version is the decimal signing key version and key is the
@@ -27,12 +25,6 @@ const productionHost = "api.serverless.runware.ai"
 // release build never does, so the environment cannot change what a released CLI trusts.
 // Even a development build ignores it when the serverless base URL is the production host.
 const StatementKeyEnv = "RUNWARE_VOLUMES_STATEMENT_KEY"
-
-// verificationKeys maps a platform's serverless API host to the PEM public keys of its
-// statement signing key, by key version (current and next).
-var verificationKeys = map[string]map[uint32]string{
-	productionHost: {},
-}
 
 // platformHost is the host of baseURL as the HTTP client dials it, lower-cased and without
 // trailing root dots. Like net/http, it maps a host that is not ASCII through IDNA, so a
