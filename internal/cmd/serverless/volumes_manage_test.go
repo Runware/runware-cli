@@ -248,6 +248,18 @@ func requireRow(t *testing.T, out string, want ...string) {
 	t.Errorf("no line has all of %q:\n%s", want, out)
 }
 
+// refuteRow fails when a row of the table out starts with label, so a table
+// cannot gain a row another command owns.
+func refuteRow(t *testing.T, out, label string) {
+	t.Helper()
+	for line := range strings.SplitSeq(out, "\n") {
+		if strings.HasPrefix(strings.TrimLeft(line, "│ "), label) {
+			t.Errorf("output has a %q row:\n%s", label, out)
+			return
+		}
+	}
+}
+
 func containsAll(s string, want []string) bool {
 	for _, w := range want {
 		if !strings.Contains(s, w) {
@@ -1035,6 +1047,7 @@ func TestVolumesSettingsShowsAccessAndLimits(t *testing.T) {
 	requireRow(t, run.stdout, colMaxFiles, "100000")
 	requireRow(t, run.stdout, colMaxMounted, "500.0 GiB")
 	requireRow(t, run.stdout, colUploadDeadline, "24h0m0s")
+	refuteRow(t, run.stdout, colStored)
 }
 
 func TestVolumesSettingsFailsAfterPrintingWhenNotEnabled(t *testing.T) {
@@ -1159,6 +1172,9 @@ func TestVolumesUsageYAMLKeepsBytes(t *testing.T) {
 	}
 	if !maps.Equal(got, want) {
 		t.Fatalf("usage = %v, want %v", got, want)
+	}
+	if strings.Contains(run.stderr, volumeUsageNote) {
+		t.Fatalf("YAML output printed the table note on stderr:\n%s", run.stderr)
 	}
 }
 
