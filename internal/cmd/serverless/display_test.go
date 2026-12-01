@@ -799,6 +799,47 @@ func TestWorkerResult_NilOptionalFields(t *testing.T) {
 	}
 }
 
+// appRegionsCase is one app response for TestAppResultKeepsOmittedRegionsOmitted.
+type appRegionsCase struct {
+	name string
+	// regions is the regions member appended to the app's JSON, or empty to
+	// omit it.
+	regions string
+	// want is what the output holds exactly when regions is sent.
+	want string
+}
+
+// An API that does not send an app's regions yet must not print them as null in
+// JSON and YAML; one that sends them keeps them.
+func TestAppResultKeepsOmittedRegionsOmitted(t *testing.T) {
+	for _, tc := range []appRegionsCase{
+		{
+			name:    "omitted",
+			regions: ``,
+			want:    `"regions"`,
+		},
+		{
+			name:    "sent",
+			regions: `,"regions":["global"]`,
+			want:    `"regions":["global"]`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var app serverlessapi.App
+			if err := json.Unmarshal([]byte(`{"appId":"`+testAppID+`"`+tc.regions+`}`), &app); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			out, err := json.Marshal(appResult(app))
+			if err != nil {
+				t.Fatalf("encode: %v", err)
+			}
+			if got, sent := strings.Contains(string(out), tc.want), tc.regions != ""; got != sent {
+				t.Fatalf("output = %s, want %s printed: %v", out, tc.want, sent)
+			}
+		})
+	}
+}
+
 // An API that does not send servingWorkers yet must not print a zero count in
 // JSON and YAML; one that sends zero keeps it.
 func TestAppResultKeepsAnOmittedServingWorkersOmitted(t *testing.T) {

@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -72,7 +74,9 @@ const (
 	testRetryAfterRelease            = "retry after the API release that adds it"
 	testBlockingReferences           = `{"blocking":[{"appId":"img-gen","appVersionNumber":7,"kind":"current-app-version"}],"rollbackTargets":[{"appId":"img-gen","appVersionNumber":3,"kind":"rollback-target"}]}`
 	testRollbackReferences           = `{"blocking":[],"rollbackTargets":[{"appId":"img-gen","appVersionNumber":3,"kind":"rollback-target"}]}`
-	testSettingsEnabled              = `{"available":true,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":536870912000,"uploadSessionTtlSeconds":86400}}`
+	testSettingsEnabled              = `{"available":true,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":536870912000,"uploadSessionTtlSeconds":86400},"usage":{"storedBytes":12884901888}}`
+	testSettingsWithoutUsage         = `{"available":true,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":536870912000,"uploadSessionTtlSeconds":86400}}`
+	testSettingsDisabledWithUsage    = `{"available":false,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":268435456000,"uploadSessionTtlSeconds":86400},"usage":{"storedBytes":0}}`
 	testSettingsDisabled             = `{"available":false,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":268435456000,"uploadSessionTtlSeconds":86400}}`
 	testNotImplemented               = `{"type":"https://docs.runware.ai/serverless/errors#not-implemented","title":"Not Implemented","status":501,"detail":"Not Implemented"}`
 	testNoRoute                      = `{"type":"https://docs.runware.ai/serverless/errors#not-found","title":"Not Found","status":404,"detail":"no route matches the request path"}`
@@ -243,6 +247,18 @@ func requireRow(t *testing.T, out string, want ...string) {
 		}
 	}
 	t.Errorf("no line has all of %q:\n%s", want, out)
+}
+
+// refuteRow fails when a row of the table out starts with label, so a table
+// cannot gain a row another command owns.
+func refuteRow(t *testing.T, out, label string) {
+	t.Helper()
+	for line := range strings.SplitSeq(out, "\n") {
+		if strings.HasPrefix(strings.TrimLeft(line, "│ "), label) {
+			t.Errorf("output has a %q row:\n%s", label, out)
+			return
+		}
+	}
 }
 
 func containsAll(s string, want []string) bool {
@@ -1032,6 +1048,7 @@ func TestVolumesSettingsShowsAccessAndLimits(t *testing.T) {
 	requireRow(t, run.stdout, colMaxFiles, "100000")
 	requireRow(t, run.stdout, colMaxMounted, "500.0 GiB")
 	requireRow(t, run.stdout, colUploadDeadline, "24h0m0s")
+	refuteRow(t, run.stdout, colStored)
 }
 
 func TestVolumesSettingsFailsAfterPrintingWhenNotEnabled(t *testing.T) {
@@ -1048,11 +1065,222 @@ func TestVolumesSettingsFailsAfterPrintingWhenNotEnabled(t *testing.T) {
 	requireRow(t, run.stdout, colMaxMounted, "250.0 GiB")
 }
 
+func TestVolumesSettingsJSONLeavesUsageToUsage(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsEnabled),
+	})
+
+	run := runVolumes(t, api, testFormatJSON, strings.NewReader(""), "settings")
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	var got serverlessapi.VolumeSettings
+	if err := json.Unmarshal([]byte(run.stdout), &got); err != nil {
+		t.Fatalf("decode: %v\n%s", err, run.stdout)
+	}
+	if got.Usage != nil {
+		t.Fatalf("settings prints the usage, which 'volumes usage' shows:\n%s", run.stdout)
+	}
+	if got.Limits.MaxStoredBytes == 0 {
+		t.Fatalf("settings lacks the limits:\n%s", run.stdout)
+	}
+}
+
 func TestVolumesSettingsTakesNoEnvironment(t *testing.T) {
 	withDefaultEnvironment(t, testEnvironment)
 	cmd := newVolumesSettingsCmd(log.New(io.Discard))
 	if cmd.Flags().Lookup(environmentFlag) != nil {
 		t.Fatal("settings takes --env, but settings belong to the organization")
+	}
+}
+
+func TestVolumesUsageShowsStoredBytesAgainstTheLimit(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsEnabled),
+	})
+
+	run := runVolumesTable(t, api, testUsageCommand)
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	requireRow(t, run.stdout, colStored, "12.0 GiB")
+	requireRow(t, run.stdout, colMaxStored, "1.0 TiB")
+	requireRow(t, run.stdout, colFree, "1012.0 GiB")
+	requireOutput(t, run.stderr, volumeUsageNote)
+	if strings.Contains(run.stdout, colAvailable) {
+		t.Fatalf("usage shows access, which belongs to settings:\n%s", run.stdout)
+	}
+}
+
+func TestVolumesUsageFailsAfterPrintingWhenNotEnabled(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsDisabledWithUsage),
+	})
+
+	run := runVolumesTable(t, api, testUsageCommand)
+
+	if !errors.Is(run.err, errVolumesNotEnabled) {
+		t.Fatalf("err = %v, want %v", run.err, errVolumesNotEnabled)
+	}
+	requireRow(t, run.stdout, colStored, "0 B")
+	requireRow(t, run.stdout, colMaxStored, "1.0 TiB")
+
+	run = runVolumes(t, api, testFormatJSON, strings.NewReader(""), testUsageCommand)
+
+	if !errors.Is(run.err, errVolumesNotEnabled) {
+		t.Fatalf("JSON err = %v, want %v", run.err, errVolumesNotEnabled)
+	}
+	var got volumeUsageResult
+	if err := json.Unmarshal([]byte(run.stdout), &got); err != nil {
+		t.Fatalf("JSON output did not print the usage before failing: %v\n%s", err, run.stdout)
+	}
+}
+
+// An API without usage must not hide that Shared Volumes are not enabled.
+func TestVolumesUsageSaysNotEnabledWhenTheAPISendsNoUsage(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsDisabled),
+	})
+
+	run := runVolumesTable(t, api, testUsageCommand)
+
+	if !errors.Is(run.err, errVolumesNotEnabled) {
+		t.Fatalf("err = %v, want %v", run.err, errVolumesNotEnabled)
+	}
+	if run.stdout != "" {
+		t.Fatalf("usage printed output without the API's usage:\n%s", run.stdout)
+	}
+}
+
+func TestVolumesUsageYAMLKeepsBytes(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsEnabled),
+	})
+
+	run := runVolumes(t, api, testFormatYAML, strings.NewReader(""), testUsageCommand)
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	var got map[string]int64
+	if err := yaml.Unmarshal([]byte(run.stdout), &got); err != nil {
+		t.Fatalf("decode: %v\n%s", err, run.stdout)
+	}
+	want := map[string]int64{
+		"storedBytes":    12884901888,
+		"maxStoredBytes": 1099511627776,
+	}
+	if !maps.Equal(got, want) {
+		t.Fatalf("usage = %v, want %v", got, want)
+	}
+	if strings.Contains(run.stderr, volumeUsageNote) {
+		t.Fatalf("YAML output printed the table note on stderr:\n%s", run.stderr)
+	}
+}
+
+// volumeFreeCase is one usage for TestVolumesUsageTableShowsTheHeadroom.
+type volumeFreeCase struct {
+	name  string
+	usage volumeUsageResult
+	// stored, maxStored and free are the three table values.
+	stored, maxStored, free string
+}
+
+// Near the limit the rounded Stored and Max stored can look equal, so the Free
+// row has to show the headroom; past the limit it shows none.
+func TestVolumesUsageTableShowsTheHeadroom(t *testing.T) {
+	for _, tc := range []volumeFreeCase{
+		{
+			name: "40 MiB left of 500 GiB",
+			usage: volumeUsageResult{
+				StoredBytes:    500<<30 - 40<<20,
+				MaxStoredBytes: 500 << 30,
+			},
+			stored:    "500.0 GiB",
+			maxStored: "500.0 GiB",
+			free:      "40.0 MiB",
+		},
+		{
+			name: "past the limit",
+			usage: volumeUsageResult{
+				StoredBytes:    2 << 40,
+				MaxStoredBytes: 1 << 40,
+			},
+			stored:    "2.0 TiB",
+			maxStored: "1.0 TiB",
+			free:      "0 B",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := [][]any{
+				{colStored, tc.stored},
+				{colMaxStored, tc.maxStored},
+				{colFree, tc.free},
+			}
+			if got := tc.usage.Rows(); !reflect.DeepEqual(got, want) {
+				t.Fatalf("rows = %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+func TestVolumesUsageJSONKeepsBytes(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsEnabled),
+	})
+
+	run := runVolumes(t, api, testFormatJSON, strings.NewReader(""), testUsageCommand)
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	var got volumeUsageResult
+	if err := json.Unmarshal([]byte(run.stdout), &got); err != nil {
+		t.Fatalf("decode: %v\n%s", err, run.stdout)
+	}
+	want := volumeUsageResult{
+		StoredBytes:    12884901888,
+		MaxStoredBytes: 1099511627776,
+	}
+	if got != want {
+		t.Fatalf("usage = %+v, want %+v", got, want)
+	}
+	if strings.Contains(run.stderr, volumeUsageNote) {
+		t.Fatalf("JSON output printed the table note on stderr:\n%s", run.stderr)
+	}
+}
+
+// Settings without usage must not print zero stored bytes.
+func TestVolumesUsageFailsWhenTheAPISendsNoUsage(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeSettings: ok(testSettingsWithoutUsage),
+	})
+
+	run := runVolumesTable(t, api, testUsageCommand)
+
+	if !errors.Is(run.err, errVolumeUsageMissing) {
+		t.Fatalf("err = %v, want %v", run.err, errVolumeUsageMissing)
+	}
+	if run.stdout != "" {
+		t.Fatalf("usage printed output without the API's usage:\n%s", run.stdout)
+	}
+}
+
+// The usage help must hold the note the table prints, so the two cannot drift.
+func TestVolumesUsageHelpHoldsTheNote(t *testing.T) {
+	cmd := newVolumesUsageCmd(log.New(io.Discard))
+	if !strings.Contains(cmd.Long, volumeUsageNote) {
+		t.Fatalf("usage help lacks volumeUsageNote:\n%s", cmd.Long)
+	}
+}
+
+func TestVolumesUsageTakesNoEnvironment(t *testing.T) {
+	withDefaultEnvironment(t, testEnvironment)
+	cmd := newVolumesUsageCmd(log.New(io.Discard))
+	if cmd.Flags().Lookup(environmentFlag) != nil {
+		t.Fatal("usage takes --env, but usage belongs to the organization")
 	}
 }
 
@@ -1392,7 +1620,7 @@ func TestVolumesGroupHoldsPutAndTheManagementCommands(t *testing.T) {
 	for _, sub := range cmd.Commands() {
 		names = append(names, sub.Name())
 	}
-	want := []string{createCommand, testDeleteCommand, testFilesCommand, appHealthListCommand, "put", testReferencesCommand, "settings", appHealthShowCommand, testUpdateCommand}
+	want := []string{createCommand, testDeleteCommand, testFilesCommand, appHealthListCommand, "put", testReferencesCommand, "settings", appHealthShowCommand, testUpdateCommand, testUsageCommand}
 	if !slices.Equal(names, want) {
 		t.Fatalf("commands = %v, want %v", names, want)
 	}
