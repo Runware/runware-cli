@@ -120,8 +120,28 @@ func watchPolls(t *testing.T, lists ...string) []string {
 
 const testOlderWorkerID = "11111111-26d6-40c1-a70e-f13b11de1eea"
 
-// Of two workers in trouble the newest is the cause: during an update an older
-// one can be the outgoing version's.
+// A failed start is the cause before a newer worker still waiting for disk,
+// which the rollout keeps waiting on.
+func TestWorkerWatchPrefersAnUnhealthyWorkerToOneShortOfDisk(t *testing.T) {
+	causes := watchPolls(t, workerBodyAt(testOlderWorkerID, "unhealthy", "fetch-failed", "2026-07-30T11:00:00Z")+","+
+		workerBodyAt(testWorkerID, "pulling", "volume-disk-short", "2026-07-30T12:00:00Z"))
+	if want := "worker " + testOlderWorkerID + " is unhealthy: fetch-failed"; causes[0] != want {
+		t.Fatalf("cause = %q, want %q", causes[0], want)
+	}
+}
+
+// A worker the API is stopping keeps its cause, also beside other healthy
+// workers: its reason is then the stop, not why it failed.
+func TestWorkerWatchKeepsTheCauseOfAWorkerBeingStopped(t *testing.T) {
+	healthy := workerBodyAt(testOlderWorkerID, "ready", "", "2026-07-30T11:00:00Z")
+	causes := watchPolls(t, workerBody("unhealthy", "fetch-failed"), workerBody("stopping", "stop-requested")+","+healthy, healthy)
+	if want := "worker " + testWorkerID + " is unhealthy: fetch-failed"; causes[1] != want || causes[2] != want {
+		t.Fatalf("causes = %q, want %q kept", causes, want)
+	}
+}
+
+// Of two workers in the same trouble the newest is the cause: during an update
+// an older one can be the outgoing version's.
 func TestWorkerWatchTakesTheNewestWorkerInTrouble(t *testing.T) {
 	causes := watchPolls(t, workerBodyAt(testOlderWorkerID, "unhealthy", "init-container-failed", "2026-07-30T11:00:00Z")+","+
 		workerBodyAt(testWorkerID, "unhealthy", "fetch-failed", "2026-07-30T12:00:00Z"))

@@ -9,9 +9,12 @@ import (
 
 const (
 	workerStatusUnhealthy = "unhealthy"
+	workerStatusReady     = "ready"
+	workerStatusBusy      = "busy"
 	// reasonVolumeDiskShort is a worker waiting for disk for its Shared Volumes'
 	// files. It is `pulling` while the wait may still end, so it is trouble
-	// before the worker turns unhealthy.
+	// before the worker turns unhealthy. The published spec does not list
+	// statusReason values yet; this is the API's value for that wait.
 	reasonVolumeDiskShort = "volume-disk-short"
 )
 
@@ -44,40 +47,63 @@ type workerWatch struct {
 const workersPageLimit serverlessapi.Limit = 100
 
 // observe reads the app's live workers and returns the trouble it found when it
-// differs from the last one. Of several workers in trouble it takes the newest,
-// which during an update is one of the version being rolled out. Once live
-// workers are listed and none is in trouble, the last trouble is forgotten, so a
-// worker that recovered is not blamed later. An empty list keeps it: that is the
-// API having stopped the worker, whose reason is then the stop. An unreadable
-// list changes nothing and never fails the wait.
+// differs from the last one. An unhealthy worker is the cause before one still
+// waiting for disk, since the rollout keeps waiting on the latter; among equals
+// the newest wins, which during an update is one of the version rolling out.
+//
+// A cause is forgotten only when that same worker is seen serving again, so a
+// worker that recovered is not blamed later. A worker that is stopping or gone
+// keeps it: that is the API stopping the worker after the rollout failed, when
+// its reason becomes the stop. An unreadable list changes nothing and never
+// fails the wait.
 func (w *workerWatch) observe(ctx context.Context) (workerTrouble, bool) {
 	all := "all"
 	live := serverlessapi.WorkerStateFilterLive
 	limit := workersPageLimit
 	page, err := w.client.ListWorkers(ctx, w.appID, serverlessapi.ListWorkersParams{VersionId: &all, State: &live, Limit: &limit})
-	if err != nil || len(page.Data) == 0 {
+	if err != nil {
 		return workerTrouble{}, false
 	}
-	var newest *serverlessapi.Worker
+	var cause *serverlessapi.Worker
 	for i := range page.Data {
 		wk := &page.Data[i]
-		if string(wk.Status) != workerStatusUnhealthy && workerReason(wk) != reasonVolumeDiskShort {
+		rank := troubleRank(wk)
+		if rank == 0 {
+			if w.last != nil && wk.Id.String() == w.last.id && isServing(wk) {
+				w.last = nil
+			}
 			continue
 		}
-		if newest == nil || wk.CreatedAt.After(newest.CreatedAt) {
-			newest = wk
+		if cause == nil || rank > troubleRank(cause) || (rank == troubleRank(cause) && wk.CreatedAt.After(cause.CreatedAt)) {
+			cause = wk
 		}
 	}
-	if newest == nil {
-		w.last = nil
+	if cause == nil {
 		return workerTrouble{}, false
 	}
-	t := workerTrouble{id: newest.Id.String(), status: string(newest.Status), reason: workerReason(newest)}
+	t := workerTrouble{id: cause.Id.String(), status: string(cause.Status), reason: workerReason(cause)}
 	if w.last != nil && *w.last == t {
 		return t, false
 	}
 	w.last = &t
 	return t, true
+}
+
+// troubleRank orders the trouble a worker is in: 2 for a failed start, 1 for a
+// wait for disk, 0 for none.
+func troubleRank(wk *serverlessapi.Worker) int {
+	switch {
+	case string(wk.Status) == workerStatusUnhealthy:
+		return 2
+	case workerReason(wk) == reasonVolumeDiskShort:
+		return 1
+	default:
+		return 0
+	}
+}
+
+func isServing(wk *serverlessapi.Worker) bool {
+	return string(wk.Status) == workerStatusReady || string(wk.Status) == workerStatusBusy
 }
 
 func workerReason(wk *serverlessapi.Worker) string {
