@@ -42,9 +42,14 @@ type workerWatch struct {
 	last   *workerTrouble
 }
 
-// workersPageLimit is the most workers a list page holds. One page covers an
-// app's live workers unless it runs more than that; the watch is best effort.
+// workersPageLimit is the most workers a list page holds, and workersMaxPages
+// bounds how many pages one poll reads, so a poll stays a few requests.
 const workersPageLimit serverlessapi.Limit = 100
+
+const workersMaxPages = 10
+
+// workersAllVersions is the versionId that lists the workers of every version.
+const workersAllVersions = "all"
 
 // observe reads the app's live workers and returns the trouble it found when it
 // differs from the last one. An unhealthy worker is the cause before one still
@@ -57,16 +62,13 @@ const workersPageLimit serverlessapi.Limit = 100
 // its reason becomes the stop. An unreadable list changes nothing and never
 // fails the wait.
 func (w *workerWatch) observe(ctx context.Context) (workerTrouble, bool) {
-	all := "all"
-	live := serverlessapi.WorkerStateFilterLive
-	limit := workersPageLimit
-	page, err := w.client.ListWorkers(ctx, w.appID, serverlessapi.ListWorkersParams{VersionId: &all, State: &live, Limit: &limit})
+	workers, err := w.liveWorkers(ctx)
 	if err != nil {
 		return workerTrouble{}, false
 	}
 	var cause *serverlessapi.Worker
-	for i := range page.Data {
-		wk := &page.Data[i]
+	for i := range workers {
+		wk := &workers[i]
 		rank := troubleRank(wk)
 		if rank == 0 {
 			if w.last != nil && wk.Id.String() == w.last.id && isServing(wk) {
@@ -87,6 +89,28 @@ func (w *workerWatch) observe(ctx context.Context) (workerTrouble, bool) {
 	}
 	w.last = &t
 	return t, true
+}
+
+// liveWorkers lists the app's live workers of every version, following the
+// cursor so a worker in trouble behind a page of healthy ones is still seen.
+func (w *workerWatch) liveWorkers(ctx context.Context) ([]serverlessapi.Worker, error) {
+	all := workersAllVersions
+	live := serverlessapi.WorkerStateFilterLive
+	limit := workersPageLimit
+	params := serverlessapi.ListWorkersParams{VersionId: &all, State: &live, Limit: &limit}
+	var workers []serverlessapi.Worker
+	for range workersMaxPages {
+		page, err := w.client.ListWorkers(ctx, w.appID, params)
+		if err != nil {
+			return nil, err
+		}
+		workers = append(workers, page.Data...)
+		if page.NextCursor == nil || *page.NextCursor == "" {
+			break
+		}
+		params.Cursor = page.NextCursor
+	}
+	return workers, nil
 }
 
 // troubleRank orders the trouble a worker is in: 2 for a failed start, 1 for a

@@ -62,7 +62,7 @@ func (s *rolloutStub) serve() {
 		case r.Method == http.MethodGet && r.URL.Path == appPath+"/builds":
 			_, _ = io.WriteString(w, `{"data":[{"id":"33333333-3333-3333-3333-333333333333","status":"ready","createdAt":"2026-07-30T12:00:00Z"}]}`)
 		case r.Method == http.MethodGet && r.URL.Path == appPath+"/workers":
-			if got := r.URL.Query(); got.Get("versionId") != "all" || got.Get("state") != "live" {
+			if got := r.URL.Query(); got.Get("versionId") != workersAllVersions || got.Get("state") != "live" {
 				s.t.Errorf("workers query = %v, want versionId=all and state=live", got)
 			}
 			if s.worker == "" || s.reads > s.initializingReads+1 {
@@ -119,6 +119,34 @@ func watchPolls(t *testing.T, lists ...string) []string {
 }
 
 const testOlderWorkerID = "11111111-26d6-40c1-a70e-f13b11de1eea"
+
+// A worker in trouble behind a full page of healthy ones is still found: the
+// watch follows the cursor with the same filters.
+func TestWorkerWatchReadsEveryPage(t *testing.T) {
+	var cursors []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		if q.Get("versionId") != workersAllVersions || q.Get("state") != "live" || q.Get("limit") != "100" {
+			t.Errorf("query = %v, want the same filters on every page", q)
+		}
+		cursors = append(cursors, q.Get("cursor"))
+		w.Header().Set("Content-Type", "application/json")
+		if q.Get("cursor") == "" {
+			_, _ = io.WriteString(w, `{"data":[`+workerBodyAt(testOlderWorkerID, "ready", "", "2026-07-30T13:00:00Z")+`],"nextCursor":"`+testLogCursor+`","summary":{"total":2}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"data":[`+workerBody("unhealthy", "fetch-failed")+`],"summary":{"total":2}}`)
+	}))
+	t.Cleanup(srv.Close)
+	watch := &workerWatch{client: serverlessapi.NewClient("test-key", srv.URL, slog.Default()), appID: testAppID}
+	watch.observe(context.Background())
+	if want := "worker " + testWorkerID + " is unhealthy: fetch-failed"; watch.cause() != want {
+		t.Fatalf("cause = %q, want %q", watch.cause(), want)
+	}
+	if len(cursors) != 2 || cursors[1] != testLogCursor {
+		t.Fatalf("cursors = %q, want the first page then the next cursor", cursors)
+	}
+}
 
 // A failed start is the cause before a newer worker still waiting for disk,
 // which the rollout keeps waiting on.
