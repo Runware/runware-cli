@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -1106,6 +1107,7 @@ func TestVolumesUsageShowsStoredBytesAgainstTheLimit(t *testing.T) {
 	}
 	requireRow(t, run.stdout, colStored, "12.0 GiB")
 	requireRow(t, run.stdout, colMaxStored, "1.0 TiB")
+	requireRow(t, run.stdout, colFree, "1012.0 GiB")
 	requireOutput(t, run.stderr, volumeUsageNote)
 	if strings.Contains(run.stdout, colAvailable) {
 		t.Fatalf("usage shows access, which belongs to settings:\n%s", run.stdout)
@@ -1175,6 +1177,52 @@ func TestVolumesUsageYAMLKeepsBytes(t *testing.T) {
 	}
 	if strings.Contains(run.stderr, volumeUsageNote) {
 		t.Fatalf("YAML output printed the table note on stderr:\n%s", run.stderr)
+	}
+}
+
+// volumeFreeCase is one usage for TestVolumesUsageTableShowsTheHeadroom.
+type volumeFreeCase struct {
+	name  string
+	usage volumeUsageResult
+	// stored, maxStored and free are the three table values.
+	stored, maxStored, free string
+}
+
+// Near the limit the rounded Stored and Max stored can look equal, so the Free
+// row has to show the headroom; past the limit it shows none.
+func TestVolumesUsageTableShowsTheHeadroom(t *testing.T) {
+	for _, tc := range []volumeFreeCase{
+		{
+			name: "40 MiB left of 500 GiB",
+			usage: volumeUsageResult{
+				StoredBytes:    500<<30 - 40<<20,
+				MaxStoredBytes: 500 << 30,
+			},
+			stored:    "500.0 GiB",
+			maxStored: "500.0 GiB",
+			free:      "40.0 MiB",
+		},
+		{
+			name: "past the limit",
+			usage: volumeUsageResult{
+				StoredBytes:    2 << 40,
+				MaxStoredBytes: 1 << 40,
+			},
+			stored:    "2.0 TiB",
+			maxStored: "1.0 TiB",
+			free:      "0 B",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := [][]any{
+				{colStored, tc.stored},
+				{colMaxStored, tc.maxStored},
+				{colFree, tc.free},
+			}
+			if got := tc.usage.Rows(); !reflect.DeepEqual(got, want) {
+				t.Fatalf("rows = %v, want %v", got, want)
+			}
+		})
 	}
 }
 

@@ -25,6 +25,7 @@ const (
 	colLostRollback   = "Lost rollback"
 	colAvailable      = "Enabled"
 	colStored         = "Stored"
+	colFree           = "Free"
 	colMaxStored      = "Max stored"
 	colMaxFileSize    = "Max file size"
 	colMaxFiles       = "Max files per Volume"
@@ -257,9 +258,18 @@ func (r volumeUsageResult) Headers() []string {
 	return []string{colField, colValue}
 }
 
+// Rows add the free bytes, so a table reader near the limit sees the headroom
+// that the two rounded sizes hide. JSON and YAML keep the exact bytes instead.
 func (r volumeUsageResult) Rows() [][]any {
 	return [][]any{
 		{colStored, humanBytes(r.StoredBytes)},
 		{colMaxStored, humanBytes(r.MaxStoredBytes)},
+		{colFree, humanBytes(r.freeBytes())},
 	}
+}
+
+// freeBytes is the limit minus the stored bytes, or zero when the stored bytes
+// reach or pass the limit (the API reads the two separately).
+func (r volumeUsageResult) freeBytes() int64 {
+	return max(r.MaxStoredBytes-r.StoredBytes, 0)
 }
