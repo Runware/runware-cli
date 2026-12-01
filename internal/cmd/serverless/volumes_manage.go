@@ -33,8 +33,11 @@ var errNothingToUpdateOnVolume = errors.New("nothing to update; pass --descripti
 var errVolumeUsageMissing = errors.New("the API did not report the organization's stored bytes")
 
 // volumeUsageNote says why the Volume sizes 'volumes list' shows do not add up
-// to the stored bytes.
-const volumeUsageNote = "Files shared between Volumes count once, so adding up the sizes 'volumes list' shows can give more than Stored; that list also covers one environment, and Stored covers all of them."
+// to the stored bytes. The usage table prints it on stderr, and the usage help
+// holds it as a paragraph, so the rule is written once.
+const volumeUsageNote = `A file counts once however many Volumes, apps or environments use it, so
+adding up the sizes 'volumes list' shows can give more than Stored. That list
+also covers one environment, and Stored covers all of them.`
 
 // errVolumesNotEnabled makes 'volumes settings' and 'volumes usage' exit
 // non-zero, after printing what they can, for an organization without Shared
@@ -509,14 +512,13 @@ func newVolumesUsageCmd(logger *log.Logger) *cobra.Command {
 	return &cobra.Command{
 		Use:   "usage",
 		Short: "Show the organization's Shared Volume storage against its limit",
-		Long: `Show the bytes the organization's Volumes store, against its stored-byte limit.
+		Long: `Show the bytes the organization's Volumes store (Stored), against its
+stored-byte limit (Max stored).
 
-A file counts once however many Volumes, apps or environments use it, so the
-Volume sizes 'volumes list' shows can add up to more than the stored bytes.
-That list also covers one environment, and the stored bytes cover all of them.
+` + volumeUsageNote + `
 
-An upload can be refused before the stored bytes reach the limit: content that
-upload sessions hold, open or not yet cleaned up, counts against it too.
+An upload can be refused before Stored reaches the limit: content that upload
+sessions hold, open or not yet cleaned up, counts against it too.
 
 Like 'volumes settings', it exits non-zero when Shared Volumes are not enabled
 for the organization, after printing the usage when the API reports it.`,
