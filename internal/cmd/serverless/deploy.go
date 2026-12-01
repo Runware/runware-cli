@@ -573,9 +573,13 @@ paths and an invoke example once the application is active.`,
 			// command says what is left instead of waiting on it.
 			rolloutNote, rollsLater := activateWaitNote(app.Status)
 			waitOnApp := wait && (!sourceless || !rollsLater)
+			watch := &workerWatch{client: client, appID: appID}
 			if waitOnApp && !serverlessapi.AppDeployTerminal(app.Status) {
 				var lastStatus string
 				app, err = waitForAppDeploy(waitCtx, client, appID, pollInterval, func(appStatus, buildStatus string) {
+					if trouble, changed := watch.observe(waitCtx); changed {
+						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Application %s: %s\n", appID, trouble)
+					}
 					msg := deployWaitMessage(appID, appStatus, buildStatus)
 					if msg == lastStatus {
 						return
@@ -586,6 +590,9 @@ paths and an invoke example once the application is active.`,
 				})
 				if err != nil {
 					spin.Stop()
+					if cause := watch.cause(); cause != "" && waitCtx.Err() == context.DeadlineExceeded {
+						return fmt.Errorf("%w; last seen: %s", waitTimeoutErr(waitCtx, err, "application "+appID, timeout), cause)
+					}
 					return waitTimeoutErr(waitCtx, err, "application "+appID, timeout)
 				}
 			}
@@ -625,7 +632,7 @@ paths and an invoke example once the application is active.`,
 			if !waitOnApp {
 				return nil
 			}
-			return appFailedErr(cmd.Context(), client, app, defaultEnvironment(cmd))
+			return appFailedErr(cmd.Context(), client, app, defaultEnvironment(cmd), watch.cause())
 		},
 	}
 
@@ -1122,7 +1129,10 @@ func latestBuildStatus(ctx context.Context, client *serverlessapi.Client, appID 
 	return string(page.Data[0].Status)
 }
 
-func appFailedErr(ctx context.Context, client *serverlessapi.Client, app *serverlessapi.App, defaultEnvironment string) error {
+// appFailedErr is the error for an app a wait left in a status other than
+// active. workerCause, when the wait saw one, is a worker that could not start:
+// after a ready build it says why the rollout failed, where the builds do not.
+func appFailedErr(ctx context.Context, client *serverlessapi.Client, app *serverlessapi.App, defaultEnvironment, workerCause string) error {
 	if app == nil {
 		return nil
 	}
@@ -1132,6 +1142,10 @@ func appFailedErr(ctx context.Context, client *serverlessapi.Client, app *server
 	case serverlessapi.AppStatusFailed:
 		if msg := latestBuildError(ctx, client, app.AppId); msg != "" {
 			return fmt.Errorf("application %s failed: %s", app.AppId, msg)
+		}
+		if workerCause != "" {
+			return fmt.Errorf("application %s failed: %s; inspect workers with '%s'", app.AppId, workerCause,
+				appCommand(app, defaultEnvironment, "apps", "workers", app.AppId, "--version", "all"))
 		}
 		return fmt.Errorf("application %s failed; inspect builds with '%s'", app.AppId, appCommand(app, defaultEnvironment, "apps", "builds", "list", app.AppId))
 	default:
