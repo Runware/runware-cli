@@ -1268,6 +1268,14 @@ func TestVolumesUsageFailsWhenTheAPISendsNoUsage(t *testing.T) {
 	}
 }
 
+// The usage help must hold the note the table prints, so the two cannot drift.
+func TestVolumesUsageHelpHoldsTheNote(t *testing.T) {
+	cmd := newVolumesUsageCmd(log.New(io.Discard))
+	if !strings.Contains(cmd.Long, volumeUsageNote) {
+		t.Fatalf("usage help lacks volumeUsageNote:\n%s", cmd.Long)
+	}
+}
+
 func TestVolumesUsageTakesNoEnvironment(t *testing.T) {
 	withDefaultEnvironment(t, testEnvironment)
 	cmd := newVolumesUsageCmd(log.New(io.Discard))
