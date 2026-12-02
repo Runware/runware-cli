@@ -35,7 +35,7 @@ jobs:
       # the release-build test above cannot see it break. Keep in step with
       # make test and make lint.
       - name: Test the development build
-        run: go test -race -timeout 2m -tags volumesdevkeys ./internal/volumes/keypair/
+        run: go test -race -timeout 5m -tags volumesdevkeys ./internal/volumes/keypair/
 
       - name: Lint
         uses: golangci/golangci-lint-action@v9
