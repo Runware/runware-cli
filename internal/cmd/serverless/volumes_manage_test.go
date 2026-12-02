@@ -18,6 +18,7 @@ import (
 	"testing/iotest"
 
 	"github.com/charmbracelet/log"
+	"github.com/google/uuid"
 	serverlessapi "github.com/runware/runware-cli/internal/api/serverless"
 	"github.com/runware/runware-cli/internal/api/transport"
 	"github.com/runware/runware-cli/internal/cmdutil"
@@ -290,7 +291,7 @@ func TestVolumesGroupIsHiddenAndExplainsTheLifecycle(t *testing.T) {
 		t.Fatal("volumes is visible before release")
 	}
 	long := oneLine(cmd.Long)
-	for _, want := range []string{"beta", "Shared Volumes enabled", "volumes create", "volumes put", "deploy --mount", "read-only", "latest files when they start", "does not bring back older files", "create a new Volume", "deploy --volume"} {
+	for _, want := range []string{"beta", "Shared Volumes enabled", "volumes create", "volumes put", "deploy --mount", "read-only", "latest files when they start", "does not bring back older files", "volumes rm", "deploy --volume"} {
 		if !strings.Contains(long, want) {
 			t.Errorf("group help missing %q", want)
 		}
@@ -1594,7 +1595,7 @@ func TestVolumesGroupHoldsPutAndTheManagementCommands(t *testing.T) {
 	for _, sub := range cmd.Commands() {
 		names = append(names, sub.Name())
 	}
-	want := []string{createCommand, testDeleteCommand, testFilesCommand, appHealthListCommand, "put", testReferencesCommand, "settings", appHealthShowCommand, testUpdateCommand, testUsageCommand}
+	want := []string{createCommand, testDeleteCommand, testFilesCommand, appHealthListCommand, "put", testReferencesCommand, testRemoveCommand, "settings", appHealthShowCommand, testUpdateCommand, testUsageCommand}
 	if !slices.Equal(names, want) {
 		t.Fatalf("commands = %v, want %v", names, want)
 	}
@@ -1650,4 +1651,156 @@ func TestVolumesDeleteAsksAgainWhenARollbackTargetIsReplaced(t *testing.T) {
 		t.Fatalf("prompts = %d, want 2:\n%s", prompts, run.stderr)
 	}
 	requireRow(t, run.stdout, colLostRollback, "img-gen v4")
+}
+
+const (
+	testRemoveCommand = "rm"
+	testRemovePath    = testSharedVolumePath + "/files/remove"
+	testRemovalID     = "3f1c9a52-7d0e-4b8a-9c64-1e2f5a7b8c90"
+	testRemovedBody   = `{"removalId":"` + testRemovalID + `","volumeId":"` + testVolumeID + `","changed":true,"manifestSha256":"` + testVolumeDigest + `","missingPaths":["gone.bin"]}`
+	testFolderRefused = `{"type":"https://docs.runware.ai/serverless/errors#volume-removal-path-is-folder","title":"Conflict","status":409,"detail":"a path names a folder","errors":[{"detail":"names a folder; pass recursive","pointer":"/paths/1"}]}`
+	testRemovalReused = `{"type":"https://docs.runware.ai/serverless/errors#volume-removal-id-reused","title":"Conflict","status":409,"detail":"the removal id was used for a different request"}`
+)
+
+// removalBody decodes the body of a removal request the stub received.
+func removalBody(t *testing.T, r volumeRequest) (id string, paths []any, recursive any) {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal([]byte(r.body), &body); err != nil {
+		t.Fatalf("body %q: %v", r.body, err)
+	}
+	id, _ = body["removalId"].(string)
+	paths, _ = body["paths"].([]any)
+	return id, paths, body["recursive"]
+}
+
+func TestVolumesRmReportsMissingPathsOnStderrAndSucceeds(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"POST " + testRemovePath: ok(testRemovedBody),
+	})
+
+	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin", "gone.bin", "--env", "staging")
+
+	if run.err != nil {
+		t.Fatalf("err = %v, want success although a path was missing", run.err)
+	}
+	requireOutput(t, run.stderr, "1 path(s) matched no file", "gone.bin")
+	requireRow(t, run.stdout, "Paths removed", "1")
+	requireRow(t, run.stdout, "Paths not found", "1")
+	requireRow(t, run.stdout, "Volume changed", "yes")
+	sent := api.sent(http.MethodPost, testRemovePath)
+	if len(sent) != 1 {
+		t.Fatalf("removals sent = %d, want 1", len(sent))
+	}
+	if got := sent[0].query.Get(testEnvironmentParam); got != "staging" {
+		t.Errorf("environment = %q, want staging", got)
+	}
+	id, paths, recursive := removalBody(t, sent[0])
+	if _, err := uuid.Parse(id); err != nil {
+		t.Errorf("removalId = %q, want a UUID", id)
+	}
+	if !reflect.DeepEqual(paths, []any{"keep.bin", "gone.bin"}) {
+		t.Errorf("paths = %v", paths)
+	}
+	if recursive != nil {
+		t.Errorf("recursive = %v, want it omitted without -r", recursive)
+	}
+}
+
+func TestVolumesRmPrintsTheAnswerAsJSON(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"POST " + testRemovePath: ok(testRemovedBody),
+	})
+
+	run := runVolumes(t, api, testFormatJSON, strings.NewReader(""), testRemoveCommand, testVolume, "keep.bin")
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal([]byte(run.stdout), &got); err != nil {
+		t.Fatalf("stdout %q: %v", run.stdout, err)
+	}
+	if got["removalId"] != testRemovalID || got["changed"] != true || !reflect.DeepEqual(got["missingPaths"], []any{"gone.bin"}) {
+		t.Errorf("json = %v", got)
+	}
+}
+
+func TestVolumesRmSendsRecursive(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"POST " + testRemovePath: ok(`{"removalId":"` + testRemovalID + `","volumeId":"` + testVolumeID + `","changed":true,"missingPaths":[]}`),
+	})
+
+	run := runVolumesTable(t, api, testRemoveCommand, "-r", testVolume, "checkpoints/")
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	if strings.Contains(run.stderr, "matched no file") {
+		t.Errorf("stderr warns without a missing path:\n%s", run.stderr)
+	}
+	sent := api.sent(http.MethodPost, testRemovePath)
+	if len(sent) != 1 {
+		t.Fatalf("removals sent = %d, want 1", len(sent))
+	}
+	if _, _, recursive := removalBody(t, sent[0]); recursive != true {
+		t.Errorf("recursive = %v, want true", recursive)
+	}
+}
+
+func TestVolumesRmExplainsAFolderRefusal(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"POST " + testRemovePath: answer(http.StatusConflict, testFolderRefused),
+	})
+
+	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin", "checkpoints")
+
+	requireErr(t, run, `"checkpoints" is a folder`, "nothing was removed", "-r")
+}
+
+func TestVolumesRmExplainsAReusedRemovalID(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"POST " + testRemovePath: answer(http.StatusConflict, testRemovalReused),
+	})
+
+	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin")
+
+	requireErr(t, run, "removal id", "nothing was removed", "run the command again")
+}
+
+func TestVolumesRmRetriesWithTheSameRemovalID(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"POST " + testRemovePath: {
+			{status: http.StatusServiceUnavailable, body: `{"type":"https://docs.runware.ai/serverless/errors#unavailable","title":"Service Unavailable","status":503}`},
+			{status: http.StatusOK, body: testRemovedBody},
+		},
+	})
+
+	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin", "gone.bin")
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	sent := api.sent(http.MethodPost, testRemovePath)
+	if len(sent) != 2 {
+		t.Fatalf("requests = %d, want 2", len(sent))
+	}
+	first, _, _ := removalBody(t, sent[0])
+	second, _, _ := removalBody(t, sent[1])
+	if first == "" || first != second {
+		t.Errorf("removal ids = %q and %q, want the same one", first, second)
+	}
+}
+
+func TestVolumesRmNeedsAVolumeAndAPath(t *testing.T) {
+	api := newVolumeAPI(t, nil)
+
+	run := runVolumesTable(t, api, testRemoveCommand, testVolume)
+
+	if run.err == nil {
+		t.Fatal("err = nil, want an arguments error")
+	}
+	if len(api.requests) != 0 {
+		t.Fatalf("requests = %+v, want none", api.requests)
+	}
 }

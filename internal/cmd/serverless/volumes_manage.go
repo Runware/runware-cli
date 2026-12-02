@@ -48,8 +48,8 @@ const volumesHelpLong = `Manage Shared Volumes: named sets of files that apps mo
 
 Create a Volume with 'volumes create', upload files with 'volumes put', then
 mount it into an app with 'deploy --mount'. Workers mount the Volume's latest
-files when they start. Rolling an app back does not bring back older files. To
-start clean, create a new Volume.
+files when they start. Rolling an app back does not bring back older files.
+Remove files with 'volumes rm'.
 
 A Volume belongs to one environment (--env) and is not the node-local folder
 'deploy --volume' declares.

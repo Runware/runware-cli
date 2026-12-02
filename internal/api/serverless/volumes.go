@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/runware/runware-cli/internal/api/serverless/gen"
 	"github.com/runware/runware-cli/internal/api/transport"
@@ -53,6 +54,14 @@ type VolumeFile = gen.VolumeFile
 // file list it was read from.
 type VolumeFilePage = gen.VolumeFilePage
 
+// VolumeFileRemoval is the request body for removeVolumeFiles. RemovalID is
+// chosen by the caller, one per removal, so a retry sends the same one.
+type VolumeFileRemoval = gen.VolumeFileRemoval
+
+// VolumeFileRemovalResult is what a removal did: whether the Volume changed
+// and which requested paths matched no file.
+type VolumeFileRemovalResult = gen.VolumeFileRemovalResult
+
 // VolumeSettings are the organization's Shared Volume access, effective
 // limits and stored-byte usage.
 type VolumeSettings = gen.VolumeSettings
@@ -74,6 +83,8 @@ const (
 	ProblemVolumeInUse                        = "https://docs.runware.ai/serverless/errors#volume-in-use"
 	ProblemVolumeRollbackConfirmationRequired = "https://docs.runware.ai/serverless/errors#volume-rollback-confirmation-required"
 	ProblemVolumeNameTaken                    = "https://docs.runware.ai/serverless/errors#volume-name-taken"
+	ProblemVolumeRemovalIDReused              = "https://docs.runware.ai/serverless/errors#volume-removal-id-reused"
+	ProblemVolumeRemovalPathIsFolder          = "https://docs.runware.ai/serverless/errors#volume-removal-path-is-folder"
 )
 
 // ListVolumes returns a page of the Volumes in the client's environment.
@@ -203,6 +214,58 @@ func (c *Client) DeleteVolume(ctx context.Context, name string, id VolumeID, con
 		return problemFromBody(resp.Body, resp.StatusCode())
 	}
 	return nil
+}
+
+// removeVolumeFilesAttempts is how many times RemoveVolumeFiles sends one
+// removal before it gives up on a transport failure or a 503.
+const removeVolumeFilesAttempts = 3
+
+// removeVolumeFilesRetryDelay is the pause before the first retry; each
+// further retry waits twice as long.
+const removeVolumeFilesRetryDelay = 200 * time.Millisecond
+
+// RemoveVolumeFiles removes files, or with body.Recursive folders, from the
+// latest files of one Volume of the client's environment. A transport failure
+// or a 503 is retried with the same body, so the same removal id: the API
+// applies one removal id once and answers a retry with the original result.
+func (c *Client) RemoveVolumeFiles(ctx context.Context, name string, body VolumeFileRemoval) (*VolumeFileRemovalResult, error) {
+	if c.apiKey == "" {
+		return nil, transport.ErrNoAPIKey
+	}
+
+	params := gen.RemoveVolumeFilesParams{
+		Environment: c.environmentParam(),
+	}
+	delay := removeVolumeFilesRetryDelay
+	for attempt := 1; ; attempt++ {
+		resp, err := c.inner.RemoveVolumeFilesWithResponse(ctx, name, &params, body)
+		retry := false
+		switch {
+		case err != nil:
+			err = fmt.Errorf("remove volume files: %w", err)
+			retry = ctx.Err() == nil
+		default:
+			c.logResponse(ctx, resp.HTTPResponse, resp.Body)
+			switch {
+			case resp.StatusCode() == http.StatusOK && resp.JSON200 != nil:
+				return resp.JSON200, nil
+			case resp.StatusCode() == http.StatusOK:
+				return nil, errors.New("remove volume files: empty 200 response")
+			default:
+				err = problemFromBody(resp.Body, resp.StatusCode())
+				retry = resp.StatusCode() == http.StatusServiceUnavailable
+			}
+		}
+		if !retry || attempt >= removeVolumeFilesAttempts {
+			return nil, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(delay):
+		}
+		delay *= 2
+	}
 }
 
 // GetVolumeReferences returns a page of the uses of one Volume of the

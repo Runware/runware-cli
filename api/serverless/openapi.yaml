@@ -304,11 +304,11 @@ paths:
         - Volumes
       summary: Delete a Volume
       description: |
-        Logically deletes the whole Volume: its latest files and every upload session still open on it. Individual files cannot be deleted. Requires the immutable `volumeId` returned by a read, so a retry cannot delete a replacement Volume with the same name. Retrying an already-deleted matching identity returns 204. Currently a delete succeeds only for a Volume that has never had files published and that no app references; any other delete that passes the conflicts below answers `501` for now.
+        Logically deletes the whole Volume: its latest files and every upload session still open on it. To remove individual files, use `POST /v1/volumes/{volumeName}/files/remove`. Requires the immutable `volumeId` returned by a read, so a retry cannot delete a replacement Volume with the same name. Retrying an already-deleted matching identity returns 204.
 
-        A delete returns `409` typed `volume-in-use` while a current app version, a deploy in progress or a running worker uses it. When only older app versions use it, the delete returns `409` typed `volume-rollback-confirmation-required` unless `confirmRollbackLoss=true`. Confirmed deletion currently returns 501; when implemented, those app versions lose their rollback. Both conflicts carry a plain `detail`; `GET /v1/volumes/{volumeName}/references` lists the uses. Reading the references does not authorize the delete: the delete is checked again against concurrent mounts when it commits.
+        A delete returns `409` typed `volume-in-use` while a current app version, a deploy in progress or a running worker uses it. When only older app versions use it, the delete returns `409` typed `volume-rollback-confirmation-required` unless `confirmRollbackLoss=true`. Confirmed deletion makes those app versions ineligible for rollback with this Volume. Both conflicts carry a plain `detail`; `GET /v1/volumes/{volumeName}/references` lists the uses. Reading the references does not authorize the delete: the delete is checked again against concurrent mounts, deployments, worker starts and checkpoint restores when it commits.
 
-        A successful empty delete commits its deleted identity before it answers. It is then excluded from listings, and new mounts and uploads of it are refused. Deletion does not promise immediate erasure: encrypted objects may be retained and reclaimed later, and content another Volume's latest files or an open upload session still reference stays usable. The name is reserved until the logical deletion commits, not until physical reclamation. A new Volume with the same name gets a new id and never satisfies a mount of the old one. Organization purge is a separate operation. Deleting an app never deletes its Volumes.
+        A successful delete commits its deleted identity before it answers. It is then excluded from listings and cannot be selected for new mounts, uploads or restores. Deletion does not promise immediate erasure: encrypted objects may be retained and reclaimed later, and content referenced by another Volume's latest files, an open upload session or an active preparation stays usable. The name is reserved until the logical deletion commits, not until physical reclamation. A new Volume with the same name gets a new id and never satisfies a mount of the old one. Organization purge is a separate operation. Deleting an app never deletes its Volumes.
       operationId: deleteVolume
       parameters:
         - $ref: '#/components/parameters/VolumeName'
@@ -330,8 +330,6 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '500':
           $ref: '#/components/responses/InternalServerError'
-        '501':
-          $ref: '#/components/responses/VolumeNotImplemented'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /v1/volumes/{volumeName}/references:
@@ -388,7 +386,7 @@ paths:
       description: |
         Returns a page of the Volume's latest files, in byte-wise lexicographic order by path (UTF-8), read from its latest manifest. The API reads file metadata only and never decrypts file contents; there is no download route. File paths never appear in a query parameter, so this route has no path filter.
 
-        Each page names the `manifestSha256` it was read from. An upload that completes between two pages changes the latest files, and a cursor issued before it answers `400`: the client starts again from the first page, whose different `manifestSha256` names the new file list. A Volume with no files yet answers an empty page without `manifestSha256`.
+        Each page names the `manifestSha256` it was read from. An upload that completes between two pages changes the latest files, and a cursor issued before it answers `400`: the client starts again from the first page, whose different `manifestSha256` names the new file list. A Volume that has never published files answers an empty page without `manifestSha256`; one whose files were all removed answers an empty page with it.
 
         The file list is served only after its digest and the organization and Volume it names are verified. A latest file list that is missing or fails that check answers `500`, and storage that fails or cannot be read in time answers `503`; neither falls back to another list. Until manifest storage is deployed, a Volume with files answers `501`.
       operationId: listVolumeFiles
@@ -425,6 +423,82 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '501':
+          $ref: '#/components/responses/VolumeNotImplemented'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/volumes/{volumeName}/files/remove:
+    post:
+      tags:
+        - Volumes
+      summary: Remove files from the latest files
+      description: |
+        Removes paths from the Volume's latest files and makes the result the latest files, in one step. A path names a file; with `recursive` it may also name a folder, which removes every file under it. Paths and folders are matched against the latest files when the removal is applied, so a folder means what it holds at that moment. A path that matches nothing changes nothing and is listed in `missingPaths`; it is not an error. Without `recursive`, a path that names a folder and no file returns `409` typed `volume-removal-path-is-folder` and nothing is removed. Removing every file leaves the Volume with an empty file list: apps that mount it get an empty folder.
+
+        The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
+
+        A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+      operationId: removeVolumeFiles
+      parameters:
+        - $ref: '#/components/parameters/VolumeName'
+        - $ref: '#/components/parameters/VolumeEnvironment'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VolumeFileRemoval'
+            examples:
+              files-and-folder:
+                summary: Remove one file and one folder
+                value:
+                  removalId: 7d9f1b3c-5e7a-4c9e-8b1d-3f5a7c9e1b55
+                  paths:
+                    - vae/diffusion_pytorch_model.safetensors
+                    - text_encoder
+                  recursive: true
+      responses:
+        '200':
+          description: What the removal did to the latest files
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolumeFileRemovalResult'
+              examples:
+                changed:
+                  summary: Files were removed; one path matched nothing
+                  value:
+                    removalId: 7d9f1b3c-5e7a-4c9e-8b1d-3f5a7c9e1b55
+                    volumeId: 6a1f0d6e-5c1b-4f69-9a39-0f4c1c8b2d11
+                    changed: true
+                    manifestSha256: 1b3d5f7a9c0e2a4c6e8b0d2f4a6c8e1b3d5f7a9c0e2a4c6e8b0d2f4a6c8e0a2c
+                    missingPaths:
+                      - text_encoder
+                no-op:
+                  summary: Nothing matched; the latest files stay as they were
+                  value:
+                    removalId: 8e0a2c4d-6f8b-4dab-9c2e-4a6b8d0f2c66
+                    volumeId: 6a1f0d6e-5c1b-4f69-9a39-0f4c1c8b2d11
+                    changed: false
+                    manifestSha256: 9f2c4e1a7b3d5f8e0c6a2b4d1e3f5a7c9b0d2e4f6a8c1b3d5e7f9a0c2e4b6d8f
+                    missingPaths:
+                      - old/model.bin
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/VolumeNotFound'
+        '409':
+          $ref: '#/components/responses/VolumeFileRemovalConflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationError'
         '500':
@@ -585,7 +659,7 @@ paths:
 
         Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 
-        Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither can replace the other. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+        Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse, so remove the other path first. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 
         Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 
@@ -838,9 +912,9 @@ paths:
         - Volumes
       summary: Apply the upload to the latest files
       description: |
-        Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither replaces the other. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
+        Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
 
-        Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. No upload removes a file: to start from an empty file set, create a new Volume. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
+        Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. An upload removes no file: `POST /v1/volumes/{volumeName}/files/remove` does. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
 
         A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Turning beta access off, organization disablement and purge all stop completion, and a part token never authorizes it. With beta access off this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
       operationId: completeVolumeUpload
@@ -4027,7 +4101,7 @@ components:
       in: query
       required: false
       description: |
-        Accepts losing rollback for older app versions. Confirmed older-app-only deletion currently returns 501. This flag never overrides a current app version, a deploy in progress or a running worker.
+        Confirms that older app versions can no longer roll back with this Volume after deletion. This flag never overrides a current app version, a deploy in progress or a running worker.
       schema:
         type: boolean
         default: false
@@ -4409,7 +4483,7 @@ components:
                 type: https://docs.runware.ai/serverless/errors#volume-rollback-confirmation-required
                 title: Conflict
                 status: 409
-                detail: older app versions would lose their rollback; confirmed deletion is not available yet
+                detail: older app versions would lose their rollback; confirm the deletion to proceed
     VolumeKeyPairNotReady:
       description: |
         The organization has no Volumes key pair yet. Turning its beta access on creates the first key pair; until it exists the key-pair route answers this. Retry with backoff; there is nothing to fix in the request. Clients switch on `type`; `detail` is plain text.
@@ -4507,9 +4581,9 @@ components:
                 type: https://docs.runware.ai/serverless/errors#volume-upload-path-conflict
                 title: Conflict
                 status: 409
-                detail: the path and a path in the latest files or this session are a file and a directory; no upload removes a file
+                detail: the path and a path in the latest files or this session are a file and a directory; remove the other path first
                 errors:
-                  - detail: the path and a path in the latest files or this session are a file and a directory; no upload removes a file
+                  - detail: the path and a path in the latest files or this session are a file and a directory; remove the other path first
                     pointer: /files/0/path
             volume-upload-path-declared:
               summary: A path already declared in this session was declared differently
@@ -4644,6 +4718,34 @@ components:
                 title: Conflict
                 status: 409
                 detail: part 12 has no valid acknowledgement for this file; send it again and complete the file
+    VolumeFileRemovalConflict:
+      description: |
+        The removal cannot be applied: its `removalId` is already used for another request, or without `recursive` a path names a folder. Retrying a removal is not a conflict: it returns the original `200`. Clients switch on `type`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          examples:
+            volume-removal-id-reused:
+              summary: The removal id was used for other paths, another Volume or an upload
+              value:
+                type: https://docs.runware.ai/serverless/errors#volume-removal-id-reused
+                title: Conflict
+                status: 409
+                detail: the removal id is already used for another request; choose a new removalId
+                errors:
+                  - pointer: /removalId
+                    detail: the removal id is already used for another request; choose a new removalId
+            volume-removal-path-is-folder:
+              summary: Without recursive, a path names a folder
+              value:
+                type: https://docs.runware.ai/serverless/errors#volume-removal-path-is-folder
+                title: Conflict
+                status: 409
+                detail: the path names a folder of the latest files; set recursive to remove it
+                errors:
+                  - pointer: /paths/1
+                    detail: the path names a folder of the latest files; set recursive to remove it
     VolumeUploadPublishConflict:
       description: |
         The session cannot be completed: it was aborted or has expired, a declared file is not verified, a session path is a file where the latest files hold a directory (or the reverse), the resulting file set is over `maxFilesPerVolume`, or the grown Volume would take a current app version mounting it past `maxMountedBytesPerAppVersion`. Retrying a completed session is not a conflict: it returns the original `200`. `GET` on the session names the files still pending or failed. Clients switch on `type`.
@@ -4672,7 +4774,7 @@ components:
                 type: https://docs.runware.ai/serverless/errors#volume-upload-path-conflict
                 title: Conflict
                 status: 409
-                detail: a session path and a path in the latest files are a file and a directory; no upload removes a file
+                detail: a session path and a path in the latest files are a file and a directory; remove the other path first
             volume-limit-exceeded:
               summary: The resulting file set has too many files
               value:
@@ -5031,7 +5133,7 @@ components:
                 detail: 'the environment is paused: its spend this UTC month has reached its monthly budget; raise the budget or wait for the month to turn'
     PayloadTooLarge:
       description: |
-        The request body exceeds its size limit: 10 MiB on `invoke-sync` and `invoke-async`, whose body carries the endpoint's payload, and 1 MiB on the other operations that answer with this response. `detail` names the limit in bytes.
+        The request body exceeds its size limit: 10 MiB on `invoke-sync` and `invoke-async`, whose body carries the endpoint's payload, 16 MiB on `invoke-direct`, whose body is the engine's own request, and 1 MiB on the other operations that answer with this response. `detail` names the limit in bytes.
       content:
         application/problem+json:
           schema:
@@ -5237,14 +5339,14 @@ components:
                   - detail: value is not one of the allowed values [true]
                     pointer: /mounts/0/readOnly
             mount-volume-empty:
-              summary: A Shared Volume mount names a Volume with no files yet
+              summary: A Shared Volume mount names a Volume that has never published files
               value:
                 type: https://docs.runware.ai/serverless/errors#unprocessable-entity
                 title: Unprocessable Entity
                 status: 422
-                detail: '/mounts/0/name: Volume ''model-weights'' has no files yet; upload files before mounting it'
+                detail: '/mounts/0/name: Volume ''model-weights'' has never published files; upload files before mounting it'
                 errors:
-                  - detail: Volume 'model-weights' has no files yet; upload files before mounting it
+                  - detail: Volume 'model-weights' has never published files; upload files before mounting it
                     pointer: /mounts/0/name
             unprocessable-entity:
               summary: A field broke the schema
@@ -5782,7 +5884,7 @@ components:
               allOf:
                 - $ref: '#/components/schemas/VolumeSha256'
               description: |
-                Digest of the file list this page was read from. Absent when the Volume has no files yet.
+                Digest of the file list this page was read from. Absent when the Volume has never published files.
             data:
               type: array
               items:
@@ -6237,6 +6339,64 @@ components:
                 maxLength: 1024
                 description: |
                   The upload endpoint's acknowledgement of the part, as it returned it, opaque to the client. It is not a storage ETag; this API maps it to the stored part at completion.
+    VolumeFileRemoval:
+      type: object
+      description: |
+        Draft: this part of the upload contract may still change before it is final.
+      additionalProperties: false
+      required:
+        - removalId
+        - paths
+      properties:
+        removalId:
+          type: string
+          format: uuid
+          description: |
+            Chosen by the client, a fresh UUID for each removal and unique within the organization. A retry sends the same one.
+        paths:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          description: |
+            Files to remove, or with `recursive` folders, at most 1000 per removal; a path listed twice counts once. The request body is also bounded at 1 MiB, which a list of long paths can reach first (`413`).
+          items:
+            $ref: '#/components/schemas/VolumeFilePath'
+        recursive:
+          type: boolean
+          default: false
+          description: |
+            Lets a path name a folder, removing every file under it.
+    VolumeFileRemovalResult:
+      type: object
+      description: |
+        Draft: this part of the upload contract may still change before it is final.
+      additionalProperties: false
+      required:
+        - removalId
+        - volumeId
+        - changed
+        - missingPaths
+      properties:
+        removalId:
+          type: string
+          format: uuid
+        volumeId:
+          $ref: '#/components/schemas/VolumeId'
+        changed:
+          type: boolean
+          description: |
+            True when the removal dropped files from the latest file set; false when no path matched a file.
+        manifestSha256:
+          allOf:
+            - $ref: '#/components/schemas/VolumeSha256'
+          description: |
+            Digest of the latest file list this removal produced, or found when nothing changed. A retry returns the original removal's digest, which a later upload or removal may since have replaced. Absent only when nothing changed on a Volume that has never published files.
+        missingPaths:
+          type: array
+          description: |
+            The requested paths that matched no file when the removal was applied, sorted; empty when every path matched. A retry returns the original list.
+          items:
+            $ref: '#/components/schemas/VolumeFilePath'
     VolumeUploadResult:
       type: object
       description: |
@@ -6256,7 +6416,7 @@ components:
           allOf:
             - $ref: '#/components/schemas/VolumeSha256'
           description: |
-            Digest of the latest file list this completion produced, or found when nothing changed. A retry returns the original completion's digest, which a later upload may since have replaced. Absent only when nothing changed on a Volume that has no files yet.
+            Digest of the latest file list this completion produced, or found when nothing changed. A retry returns the original completion's digest, which a later upload may since have replaced. Absent only when nothing changed on a Volume that has never published files.
     VolumeMount:
       type: object
       additionalProperties: false
@@ -7698,7 +7858,7 @@ components:
           default: 0
           minimum: 0
           description: |
-            Floor for scale-down. 0 = scale to zero. At 0 a deploy starts no worker: the first request after it, or after the app scaled to zero, starts one and waits for its start. Set 1 or more to keep that many workers started.
+            Floor for scale-down. 0 = scale to zero. At 0 a deploy starts no worker: the first request after it, or after the app scaled to zero, starts one and waits for its start. Set 1 or more to keep that many workers started. For an LLM app (one served on invoke-direct), the autoscaler reads its router, and while the router does not answer (just after a new version deploys, or while it restarts) it keeps one worker started at 0 too, which is billed until the router answers again.
         maxWorkers:
           type: integer
           format: int32
@@ -8302,6 +8462,7 @@ components:
         - volume.upload.open
         - volume.upload.complete
         - volume.upload.abort
+        - volume.files.remove
       x-enum-varnames:
         - AuditLogActionAppCreate
         - AuditLogActionAppUpdate
@@ -8337,6 +8498,7 @@ components:
         - AuditLogActionVolumeUploadOpen
         - AuditLogActionVolumeUploadComplete
         - AuditLogActionVolumeUploadAbort
+        - AuditLogActionVolumeFilesRemove
     AuditLogStatus:
       type: string
       description: |
@@ -8513,7 +8675,7 @@ components:
           maxLength: 512
           pattern: ^(([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*:[0-9]+|[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[0-9]+)?|\[(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(:[0-9a-fA-F]{1,4}){1,6}|:((:[0-9a-fA-F]{1,4}){1,7}|:))\](:[0-9]+)?)/)?[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*(\/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)*(:[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127})?(@sha256:[a-f0-9]{64})?$
           description: |
-            Base image of the served image, as an image reference `[host[:port]/]name[:tag][@sha256:digest]`, e.g. `python:3.12-slim`. The repository name must be 2 to 255 characters, excluding the host, tag and digest. It must provide `python` 3.12 or newer on its PATH, and the build fails if it does not. The build imports the model file under Python 3.12. If the `.python-version` or the `requires-python` of `pyproject.toml` in the codebase excludes 3.12, the build uses a version that it permits. The Python of the base image must then also be one that they permit, and a `.python-version` sets the oldest one. A port other than 443, or an image with no linux/amd64 child, is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
+            Base image of the served image, as an image reference `[host[:port]/]name[:tag][@sha256:digest]`, e.g. `python:3.12-slim`. The repository name must be 2 to 255 characters, excluding the host, tag and digest. It must provide `python` 3.12 on its PATH and use glibc, and the build fails if it does not. The build imports the model file under Python 3.12. If the `.python-version` or the `requires-python` of `pyproject.toml` in the codebase excludes 3.12, the build fails. A port other than 443, or an image with no linux/amd64 child, is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
         requirements:
           type: array
           items:
