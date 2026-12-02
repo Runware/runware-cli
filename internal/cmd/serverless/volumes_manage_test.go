@@ -1081,8 +1081,12 @@ func TestVolumesSettingsJSONLeavesUsageToUsage(t *testing.T) {
 	if _, ok := got["usage"]; ok {
 		t.Fatalf("settings prints the usage, which 'volumes usage' shows:\n%s", run.stdout)
 	}
-	if _, ok := got["limits"]; !ok {
-		t.Fatalf("settings lacks the limits:\n%s", run.stdout)
+	var settings serverlessapi.VolumeSettings
+	if err := json.Unmarshal([]byte(run.stdout), &settings); err != nil {
+		t.Fatalf("decode: %v\n%s", err, run.stdout)
+	}
+	if !settings.Available || settings.Limits.MaxStoredBytes != 1099511627776 {
+		t.Fatalf("settings lacks the access or the limits:\n%s", run.stdout)
 	}
 }
 
