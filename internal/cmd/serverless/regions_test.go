@@ -230,14 +230,32 @@ func TestRegionsAndAppDisplay(t *testing.T) {
 }
 
 func TestRegionTableCells(t *testing.T) {
-	regions := regionsResult{{Code: globalRegion, Name: "Global"}, {Code: "eu", Name: "Europe"}}
+	regions := regionsResult{
+		{
+			Code: globalRegion,
+			Name: "Global",
+		},
+		{
+			Code: "eu",
+			Name: "Europe",
+		},
+	}
 	if !reflect.DeepEqual(regions.Headers(), []string{colCode, colName}) || !reflect.DeepEqual(regions.Rows(), [][]any{{globalRegion, "Global"}, {"eu", "Europe"}}) {
 		t.Fatalf("regions table: %v %v", regions.Headers(), regions.Rows())
 	}
 	apps := appsResult{
-		{AppId: "app-global", Regions: new([]string{globalRegion})},
-		{AppId: "app-na", Regions: new([]string{"na"})},
-		{AppId: "app-empty", Regions: new([]string{})},
+		{
+			AppId:   "app-global",
+			Regions: new([]string{globalRegion}),
+		},
+		{
+			AppId:   "app-na",
+			Regions: new([]string{"na"}),
+		},
+		{
+			AppId:   "app-empty",
+			Regions: new([]string{}),
+		},
 		{AppId: "app-omitted"},
 	}
 	want := []string{globalRegion, "na", noValue, noValue}
