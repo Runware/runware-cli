@@ -740,8 +740,10 @@ func TestPutHelpText(t *testing.T) {
 			t.Errorf("help lacks %q", want)
 		}
 	}
-	for _, banned := range []string{"delet", "prune", "sync"} {
-		if strings.Contains(strings.ToLower(help), banned) {
+	// The pointer to 'volumes rm' is the one place help may talk of removing.
+	rest := strings.ToLower(strings.Replace(help, "to remove files, use 'volumes rm'", "", 1))
+	for _, banned := range []string{"delet", "prune", "sync", "remov"} {
+		if strings.Contains(rest, banned) {
 			t.Errorf("help mentions %q, which reads as a promise that put takes files out of a Volume", banned)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -1685,7 +1686,7 @@ func TestVolumesRmReportsMissingPathsOnStderrAndSucceeds(t *testing.T) {
 		t.Fatalf("err = %v, want success although a path was missing", run.err)
 	}
 	requireOutput(t, run.stderr, "1 path(s) matched no file", "gone.bin")
-	requireRow(t, run.stdout, "Paths removed", "1")
+	requireRow(t, run.stdout, "Paths matched", "1")
 	requireRow(t, run.stdout, "Paths not found", "1")
 	requireRow(t, run.stdout, "Volume changed", "yes")
 	sent := api.sent(http.MethodPost, testRemovePath)
@@ -1743,8 +1744,62 @@ func TestVolumesRmSendsRecursive(t *testing.T) {
 	if len(sent) != 1 {
 		t.Fatalf("removals sent = %d, want 1", len(sent))
 	}
-	if _, _, recursive := removalBody(t, sent[0]); recursive != true {
+	_, paths, recursive := removalBody(t, sent[0])
+	if recursive != true {
 		t.Errorf("recursive = %v, want true", recursive)
+	}
+	if !reflect.DeepEqual(paths, []any{"checkpoints"}) {
+		t.Errorf("paths = %v, want the trailing slash dropped", paths)
+	}
+}
+
+// TestVolumesRmWritesPathsAsTheAPITakesThem: the API refuses a leading "./"
+// and a trailing slash, which shells add.
+func TestVolumesRmWritesPathsAsTheAPITakesThem(t *testing.T) {
+	for in, want := range map[string]string{
+		"./w.bin":     "w.bin",
+		"././dir//":   "dir",
+		"dir/b.bin":   "dir/b.bin",
+		"../w.bin":    "../w.bin",
+		"/abs/a.bin/": "/abs/a.bin",
+	} {
+		if got := removalPaths([]string{in})[0]; got != want {
+			t.Errorf("removalPaths(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestVolumesRmRefusesMoreThanTheAPITakes(t *testing.T) {
+	api := newVolumeAPI(t, nil)
+	args := []string{testRemoveCommand, testVolume}
+	for i := range maxRemovalPaths + 1 {
+		args = append(args, fmt.Sprintf("f%d.bin", i))
+	}
+	// A repeated path counts once, as the API counts it.
+	args = append(args, "f0.bin")
+
+	run := runVolumesTable(t, api, args...)
+
+	requireErr(t, run, "1001 paths given", "at most 1000")
+	if len(api.requests) != 0 {
+		t.Fatalf("requests = %d, want none", len(api.requests))
+	}
+}
+
+func TestVolumesRmAfterARetryDoesNotClaimNothingWasRemoved(t *testing.T) {
+	gone := stubResponse{status: http.StatusBadGateway, body: `{"type":"about:blank","title":"Bad Gateway","status":502}`}
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"POST " + testRemovePath: {gone, {status: http.StatusNotImplemented, body: `{"type":"about:blank","title":"Not Implemented","status":501}`}},
+	})
+
+	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin")
+
+	requireErr(t, run, "may have been applied")
+	if strings.Contains(run.err.Error(), "nothing was removed") {
+		t.Errorf("err = %v, claims nothing was removed after a retry", run.err)
+	}
+	if n := len(api.sent(http.MethodPost, testRemovePath)); n != 2 {
+		t.Fatalf("requests = %d, want 2: a 502 is retried", n)
 	}
 }
 

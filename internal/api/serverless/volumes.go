@@ -217,17 +217,40 @@ func (c *Client) DeleteVolume(ctx context.Context, name string, id VolumeID, con
 }
 
 // removeVolumeFilesAttempts is how many times RemoveVolumeFiles sends one
-// removal before it gives up on a transport failure or a 503.
+// removal before it gives up on a transport failure or a gateway status.
 const removeVolumeFilesAttempts = 3
 
 // removeVolumeFilesRetryDelay is the pause before the first retry; each
 // further retry waits twice as long.
 const removeVolumeFilesRetryDelay = 200 * time.Millisecond
 
+// RemovalRetriedError is the last error of a removal that was sent more than
+// once: an earlier attempt may have been applied although no answer arrived.
+type RemovalRetriedError struct {
+	Attempts int
+	Err      error
+}
+
+func (e *RemovalRetriedError) Error() string { return e.Err.Error() }
+
+func (e *RemovalRetriedError) Unwrap() error { return e.Err }
+
+// retryableRemovalStatus reports whether a removal answered with status may
+// not have reached the API or may have been cut off by a gateway: 502, 503,
+// 504 and the Cloudflare origin errors 520-524.
+func retryableRemovalStatus(status int) bool {
+	switch status {
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		return true
+	}
+	return status >= 520 && status <= 524
+}
+
 // RemoveVolumeFiles removes files, or with body.Recursive folders, from the
 // latest files of one Volume of the client's environment. A transport failure
-// or a 503 is retried with the same body, so the same removal id: the API
-// applies one removal id once and answers a retry with the original result.
+// or a gateway status is retried with the same body, so the same removal id:
+// the API applies one removal id once and answers a retry with the original
+// result. An error after a retry is a *RemovalRetriedError.
 func (c *Client) RemoveVolumeFiles(ctx context.Context, name string, body VolumeFileRemoval) (*VolumeFileRemovalResult, error) {
 	if c.apiKey == "" {
 		return nil, transport.ErrNoAPIKey
@@ -253,10 +276,13 @@ func (c *Client) RemoveVolumeFiles(ctx context.Context, name string, body Volume
 				return nil, errors.New("remove volume files: empty 200 response")
 			default:
 				err = problemFromBody(resp.Body, resp.StatusCode())
-				retry = resp.StatusCode() == http.StatusServiceUnavailable
+				retry = retryableRemovalStatus(resp.StatusCode())
 			}
 		}
 		if !retry || attempt >= removeVolumeFilesAttempts {
+			if attempt > 1 {
+				err = &RemovalRetriedError{Attempts: attempt, Err: err}
+			}
 			return nil, err
 		}
 		select {

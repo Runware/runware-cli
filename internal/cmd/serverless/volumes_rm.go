@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/charmbracelet/log"
 	"github.com/google/uuid"
@@ -21,9 +22,12 @@ import (
 
 const recursiveFlag = "recursive"
 
+// maxRemovalPaths is how many distinct paths the API takes in one removal.
+const maxRemovalPaths = 1000
+
 // removalPathPointer finds the index of the path a removal refusal points at,
-// in the "/paths/<i>" line of the error message.
-var removalPathPointer = regexp.MustCompile(`/paths/(\d+)`)
+// in the "/paths/<i>:" line of the error message.
+var removalPathPointer = regexp.MustCompile(`(?m)^\s*/paths/(\d+):`)
 
 func newVolumesRmCmd(logger *log.Logger) *cobra.Command {
 	var recursive bool
@@ -46,9 +50,12 @@ applied twice. A command removes at most 1000 paths.`,
   runware serverless volumes rm -r model-weights checkpoints/ tmp/`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			name, paths := args[0], args[1:]
+			name, paths := args[0], removalPaths(args[1:])
 			if !volumeNamePattern.MatchString(name) {
 				return errVolumeName
+			}
+			if n := len(uniquePaths(paths)); n > maxRemovalPaths {
+				return fmt.Errorf("%d paths given; a command removes at most %d, so split them over several commands", n, maxRemovalPaths)
 			}
 			body := serverlessapi.VolumeFileRemoval{
 				RemovalId: uuid.New(),
@@ -80,6 +87,28 @@ applied twice. A command removes at most 1000 paths.`,
 	return cmd
 }
 
+// removalPaths writes each path as 'volumes files' lists it: shell completion
+// leaves a trailing slash on a folder and a leading "./" is common, and the API
+// takes neither.
+func removalPaths(args []string) []string {
+	paths := make([]string, len(args))
+	for i, p := range args {
+		for strings.HasPrefix(p, "./") {
+			p = p[len("./"):]
+		}
+		paths[i] = strings.TrimRight(p, "/")
+	}
+	return paths
+}
+
+// uniquePaths is paths sorted with repeats dropped: the API counts a path
+// listed twice once.
+func uniquePaths(paths []string) []string {
+	unique := slices.Clone(paths)
+	slices.Sort(unique)
+	return slices.Compact(unique)
+}
+
 // writeMissingPaths warns about the requested paths that matched no file.
 func writeMissingPaths(w io.Writer, missing []string) {
 	_, _ = fmt.Fprintf(w, "Warning: %d path(s) matched no file:\n", len(missing))
@@ -88,8 +117,8 @@ func writeMissingPaths(w io.Writer, missing []string) {
 	}
 }
 
-// volumeRemoveError explains a refused removal. Nothing is removed by a
-// refused request.
+// volumeRemoveError explains a refused removal. A refused request removes
+// nothing, but after a retry an earlier attempt may have been applied.
 func volumeRemoveError(cmd *cobra.Command, client *serverlessapi.Client, err error, name string, paths []string) error {
 	if re, ok := errors.AsType[*transport.RunwareError](err); ok && re.StatusCode == http.StatusConflict {
 		switch re.ProblemType {
@@ -105,10 +134,14 @@ func volumeRemoveError(cmd *cobra.Command, client *serverlessapi.Client, err err
 			return withMessage(re, "the API already holds a different removal under this removal id, so nothing was removed; run the command again")
 		}
 	}
+	unchanged := "nothing was removed"
+	if _, retried := errors.AsType[*serverlessapi.RemovalRetriedError](err); retried {
+		unchanged = "an earlier attempt may have been applied; check with 'volumes files' or run the command again"
+	}
 	return volumeError(cmd, client, err, volumeOperation{
 		action:    "Removing Volume files",
 		name:      name,
-		unchanged: "nothing was removed",
+		unchanged: unchanged,
 	})
 }
 
@@ -126,10 +159,7 @@ func newVolumeRemovedResult(volume, environment string, paths []string, res *ser
 	if res.MissingPaths == nil {
 		res.MissingPaths = []string{}
 	}
-	// The API counts a path listed twice once.
-	unique := slices.Clone(paths)
-	slices.Sort(unique)
-	unique = slices.Compact(unique)
+	unique := uniquePaths(paths)
 	return volumeRemovedResult{
 		volume:      volume,
 		environment: environment,
@@ -150,7 +180,7 @@ func (r volumeRemovedResult) Rows() [][]any {
 	return [][]any{
 		{colVolume, r.volume},
 		{colEnvironment, r.environment},
-		{"Paths removed", r.matched},
+		{"Paths matched", r.matched},
 		{"Paths not found", len(r.result.MissingPaths)},
 		{"Volume changed", formatYesNo(r.result.Changed)},
 		{colFilesDigest, digest},
