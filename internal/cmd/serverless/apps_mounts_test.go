@@ -523,7 +523,7 @@ func TestDeployReportsTheAPIRefusalOfAMount(t *testing.T) {
 
 // apps show prints the mounts the app read returns, also without an active
 // version, marks a deleted Volume's, and reads no version to find them. A read
-// that omits mounts may mean none or no beta access, so it prints neither.
+// that omits mounts may mean none or no beta access, so it prints no row.
 func TestAppsShowPrintsTheActiveVersionMounts(t *testing.T) {
 	for _, tc := range []struct {
 		name, appMounts, want string
@@ -531,7 +531,7 @@ func TestAppsShowPrintsTheActiveVersionMounts(t *testing.T) {
 	}{
 		{"mounted", `[{"kind":"volume","name":"model-weights","mountPath":"/models","readOnly":true}]`, testMountWeights, false},
 		{"deleted", `[{"kind":"volume","name":"model-weights","mountPath":"/models","readOnly":true,"deleted":true}]`, testMountWeights + deletedMountSuffix, false},
-		{"omitted", "", noValue, false},
+		{"omitted", "", "", false},
 		// After a create whose first rollout failed there is no active
 		// version, and the read returns the latest version's mounts.
 		{"unpinned", `[{"kind":"volume","name":"model-weights","mountPath":"/models","readOnly":true}]`, testMountWeights, true},
@@ -550,7 +550,11 @@ func TestAppsShowPrintsTheActiveVersionMounts(t *testing.T) {
 			if err != nil {
 				t.Fatalf("show: %v", err)
 			}
-			if !regexp.MustCompile(colMounts + `\s+│\s+` + regexp.QuoteMeta(tc.want) + `\s`).MatchString(out) {
+			if tc.want == "" {
+				if strings.Contains(out, colMounts) {
+					t.Fatalf("stdout = %q, want no %s row", out, colMounts)
+				}
+			} else if !regexp.MustCompile(colMounts + `\s+│\s+` + regexp.QuoteMeta(tc.want) + `\s`).MatchString(out) {
 				t.Fatalf("stdout = %q, want a %s row of %q", out, colMounts, tc.want)
 			}
 			for _, req := range stub.requests {

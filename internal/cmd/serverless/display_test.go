@@ -640,14 +640,14 @@ func TestVersionResult_NilBuildID(t *testing.T) {
 		VersionNumber: 1,
 		CreatedAt:     time.Date(2026, 7, 30, 12, 0, 0, 0, time.UTC),
 	}).Rows()
-	if len(rows) != 6 {
-		t.Fatalf("expected 6 rows, got %d", len(rows))
+	if len(rows) != 5 {
+		t.Fatalf("expected 5 rows, got %d", len(rows))
 	}
 	if rows[3][1] != "" {
 		t.Fatalf("nil BuildId should render empty, got %#v", rows[3][1])
 	}
-	if rows[4][0] != colMounts || rows[4][1] != noValue {
-		t.Fatalf("omitted mounts should render %q, got %#v", noValue, rows[4])
+	if rows[4][0] != colCreated {
+		t.Fatalf("omitted mounts should print no row, got %#v", rows[4])
 	}
 	if rows[0][1] != int32(1) {
 		t.Fatalf("version number: got %#v", rows[0][1])
@@ -779,8 +779,8 @@ func TestWorkerResult_NilOptionalFields(t *testing.T) {
 		CreatedAt:        created,
 		StatusOccurredAt: created,
 	}).Rows()
-	if len(rows) != 13 {
-		t.Fatalf("expected 13 rows, got %d", len(rows))
+	if len(rows) != 12 {
+		t.Fatalf("expected 12 rows, got %d", len(rows))
 	}
 	if rows[4][1] != "" {
 		t.Fatalf("nil NodeName should render empty, got %#v", rows[4][1])
@@ -788,14 +788,11 @@ func TestWorkerResult_NilOptionalFields(t *testing.T) {
 	if rows[5][1] != "" {
 		t.Fatalf("nil GpuType should render empty, got %#v", rows[5][1])
 	}
-	if rows[8][0] != colMounts || rows[8][1] != noValue {
-		t.Fatalf("no mounts should render %q, got %#v", noValue, rows[8])
+	if rows[8][0] != "Last seen" || rows[8][1] != "" {
+		t.Fatalf("no mounts should print no row before an empty Last seen, got %#v", rows[8])
 	}
-	if rows[9][1] != "" {
-		t.Fatalf("nil LastSeenAt should render empty, got %#v", rows[9][1])
-	}
-	if rows[12][1] != "" {
-		t.Fatalf("nil StatusReason should render empty, got %#v", rows[12][1])
+	if rows[11][1] != "" {
+		t.Fatalf("nil StatusReason should render empty, got %#v", rows[11][1])
 	}
 }
 
@@ -861,6 +858,41 @@ func TestAppResultKeepsAnOmittedServingWorkersOmitted(t *testing.T) {
 			}
 			if got := strings.Contains(string(out), `"servingWorkers":0`); got != tc.want {
 				t.Fatalf("output = %s, want servingWorkers printed: %v", out, tc.want)
+			}
+		})
+	}
+}
+
+// A list prints a mounts column only when an item has mounts, so an
+// organization without Shared Volumes never sees one, and an item without
+// mounts in a list that has the column prints noValue.
+func TestListsPrintAMountsColumnOnlyWithMounts(t *testing.T) {
+	versionMounts := &[]serverlessapi.VolumeMount{{Name: "model-weights", MountPath: "/models"}}
+	workerMounts := &[]serverlessapi.VolumeWorkerMount{{Name: "model-weights", MountPath: "/models"}}
+	for _, tc := range []struct {
+		name  string
+		table output.Tabular
+		want  bool
+	}{
+		{"versions without mounts", versionsResult{{VersionNumber: 1}, {VersionNumber: 2}}, false},
+		{"versions with mounts", versionsResult{{VersionNumber: 1}, {VersionNumber: 2, Mounts: versionMounts}}, true},
+		{"workers without mounts", workersResult{{PodName: "a"}, {PodName: "b"}}, false},
+		{"workers with mounts", workersResult{{PodName: "a"}, {PodName: "b", Mounts: workerMounts}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			headers := tc.table.Headers()
+			col := slices.Index(headers, colMounts)
+			if got := col >= 0; got != tc.want {
+				t.Fatalf("headers = %v, want a %s column: %v", headers, colMounts, tc.want)
+			}
+			rows := tc.table.Rows()
+			for _, row := range rows {
+				if len(row) != len(headers) {
+					t.Fatalf("row %v has %d cells, want %d", row, len(row), len(headers))
+				}
+			}
+			if tc.want && rows[0][col] != noValue {
+				t.Fatalf("item without mounts = %#v, want %q", rows[0][col], noValue)
 			}
 		})
 	}
