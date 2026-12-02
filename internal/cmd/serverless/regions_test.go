@@ -6,10 +6,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/charmbracelet/log"
+	"github.com/runware/runware-cli/internal/output"
 )
 
 const regionFlag = "--region"
@@ -21,7 +24,7 @@ func TestDeployRegionCreateAndRead(t *testing.T) {
 			writeTree(t, dir, map[string]string{testModelFile: testPySource})
 			stored := ""
 			uploads := newSourceUploadStub(t)
-			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if uploads(w, r) {
 					return
 				}
@@ -60,23 +63,20 @@ func TestDeployRegionCreateAndRead(t *testing.T) {
 					return
 				}
 				_, _ = io.WriteString(w, regionAppBody(stored))
-			}))
-			defer api.Close()
-			t.Setenv("RUNWARE_API_KEY", "test-key")
-			t.Setenv("RUNWARE_SERVERLESS_BASE_URL", api.URL)
+			})
 			args := []string{testDeployCommand, testModelFile, testSrcDirFlag, dir, testIDFlag, testAppID, testGPUTypeFlag, testGPUType}
 			if region != "" {
 				args = append(args, regionFlag, region)
 			}
-			if _, err := runRegionCommand(t, args...); err != nil {
-				t.Fatal(err)
+			if r := runServerlessFormatted(t, handler, nil, output.FormatJSON, args...); r.err != nil {
+				t.Fatal(r.err)
 			}
-			out, err := runRegionCommand(t, testAppsGroup, testShowCmd, testAppID, "--format", formatJSON)
-			if err != nil {
-				t.Fatal(err)
+			r := runServerlessFormatted(t, handler, nil, output.FormatJSON, testAppsGroup, testShowCmd, testAppID)
+			if r.err != nil {
+				t.Fatal(r.err)
 			}
-			if !strings.Contains(out, `"`+stored+`"`) {
-				t.Fatalf("show = %s, want region %s", out, stored)
+			if !strings.Contains(r.stdout, `"`+stored+`"`) {
+				t.Fatalf("show = %s, want region %s", r.stdout, stored)
 			}
 		})
 	}
@@ -140,89 +140,118 @@ func TestPinRegionWarnsBeforePatch(t *testing.T) {
 }
 
 func TestRegionRejections(t *testing.T) {
-	for _, args := range [][]string{
-		{testDeployCommand, regionFlag, ""},
-		{testDeployCommand, regionFlag, "na,eu"},
-		{testAppsGroup, "pin-region", testAppID, globalRegion},
-		{testAppsGroup, "pin-region", testAppID, "EU"},
-	} {
-		t.Run(strings.Join(args, " "), func(t *testing.T) {
-			if _, err := runRegionCommand(t, args...); err == nil {
-				t.Fatal("invalid region accepted")
-			}
-		})
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{testModelFile: testPySource})
+	for _, value := range []string{"", "na,eu", "EU", strings.Repeat("a", 33)} {
+		args := []string{testDeployCommand, testModelFile, testSrcDirFlag, dir, testIDFlag, testAppID, testGPUTypeFlag, testGPUType, regionFlag, value}
+		handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+		r := runServerlessFormatted(t, handler, nil, output.FormatJSON, args...)
+		if r.err == nil || !strings.Contains(r.err.Error(), "region must be a code") || len(r.requests) != 0 {
+			t.Fatalf("region %q: error=%v requests=%v", value, r.err, r.requests)
+		}
+	}
+	r := runServerlessFormatted(t, nil, nil, output.FormatJSON, testAppsGroup, "pin-region", testAppID, globalRegion)
+	if r.err == nil || !strings.Contains(r.err.Error(), "pinning cannot be undone") || len(r.requests) != 0 {
+		t.Fatalf("global pin: error=%v requests=%v", r.err, r.requests)
+	}
+}
+
+func TestRegionSyntaxMatchesSpec(t *testing.T) {
+	schema := regexp.MustCompile(loadOpenAPISpec(t).Components.Schemas["RegionCode"].Pattern)
+	values := []string{"a", "a1-b", strings.Repeat("a", 32), "", strings.Repeat("a", 33), "1a", "-a", "na,eu", "EU", "a_", "a\n"}
+	for _, value := range values {
+		if got, want := validateRegion(value) == nil, schema.MatchString(value); got != want {
+			t.Errorf("region %q accepted=%v, spec=%v", value, got, want)
+		}
 	}
 }
 
 func TestRegionProblemDetails(t *testing.T) {
 	const detail = `GPU type h100 has no pool in region eu`
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/problem+json")
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		_, _ = io.WriteString(w, `{"title":"Unprocessable Entity","status":422,"detail":"`+detail+`","errors":[{"pointer":"/regions/0","detail":"region eu is not allowed"}]}`)
-	}))
-	defer api.Close()
-	t.Setenv("RUNWARE_API_KEY", "test-key")
-	t.Setenv("RUNWARE_SERVERLESS_BASE_URL", api.URL)
-	_, err := runRegionCommand(t, testAppsGroup, "pin-region", testAppID, "eu")
-	if err == nil || !strings.Contains(err.Error(), detail) || !strings.Contains(err.Error(), "/regions/0: region eu is not allowed") {
-		t.Fatalf("error = %v", err)
+	})
+	r := runServerlessFormatted(t, handler, nil, output.FormatJSON, testAppsGroup, "pin-region", testAppID, "eu")
+	if r.err == nil || !strings.Contains(r.err.Error(), detail) || !strings.Contains(r.err.Error(), "/regions/0: region eu is not allowed") {
+		t.Fatalf("error = %v", r.err)
+	}
+}
+
+func TestRegionsListErrors(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusInternalServerError} {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, `{"title":"Refused","detail":"region list unavailable"}`)
+		})
+		r := runServerlessFormatted(t, handler, nil, output.FormatJSON, "regions", testListCmd)
+		if r.err == nil || !strings.Contains(r.err.Error(), "region list unavailable") {
+			t.Fatalf("status %d: error=%v", status, r.err)
+		}
 	}
 }
 
 func TestRegionsAndAppDisplay(t *testing.T) {
-	for _, format := range []string{testTableFormat, formatJSON, formatYAML} {
-		t.Run(format, func(t *testing.T) {
-			api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				w.Header().Set("Content-Type", "application/json")
-				switch r.URL.Path {
-				case "/v1/regions":
-					if r.Header.Get("Authorization") != "Bearer test-key" {
-						t.Error("missing authentication")
-					}
-					_, _ = io.WriteString(w, `{"data":[{"code":"global","name":"Global"},{"code":"eu","name":"Europe"}]}`)
-				case testAppsPath:
-					_, _ = io.WriteString(w, `{"data":[`+regionAppBody("eu")+`]}`)
-				case testAppsPath + "/" + testAppID:
-					_, _ = io.WriteString(w, regionAppBody("eu"))
-				case testAppsPath + "/" + testAppID + "/workers":
-					_, _ = io.WriteString(w, `{"data":[]}`)
-				default:
-					t.Errorf("unexpected %s", r.URL)
-					w.WriteHeader(http.StatusNotFound)
-				}
-			}))
-			defer api.Close()
-			t.Setenv("RUNWARE_API_KEY", "test-key")
-			t.Setenv("RUNWARE_SERVERLESS_BASE_URL", api.URL)
-			for _, args := range [][]string{{"regions", testListCmd}, {testAppsGroup, testListCmd}, {testAppsGroup, testShowCmd, testAppID}} {
-				out, err := runRegionCommand(t, append(args, "--format", format)...)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if !strings.Contains(out, "eu") {
-					t.Fatalf("output = %s", out)
-				}
-				if args[0] == "regions" && !strings.Contains(out, "Europe") {
-					t.Fatalf("regions = %s", out)
-				}
-				if args[0] == testAppsGroup && format == testTableFormat && !strings.Contains(strings.ToLower(out), "region") {
-					t.Fatalf("app = %s", out)
-				}
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/v1/regions":
+			if r.Header.Get("Authorization") != "Bearer test-key" {
+				t.Error("missing authentication")
 			}
-		})
+			_, _ = io.WriteString(w, `{"data":[{"code":"global","name":"Global"},{"code":"eu","name":"Europe"}]}`)
+		case testAppsPath:
+			_, _ = io.WriteString(w, `{"data":[`+regionAppBody("eu")+`]}`)
+		case testAppsPath + "/" + testAppID:
+			_, _ = io.WriteString(w, regionAppBody("eu"))
+		case testAppsPath + "/" + testAppID + "/workers":
+			_, _ = io.WriteString(w, `{"data":[]}`)
+		default:
+			t.Errorf("unexpected %s", r.URL)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+	for _, format := range []output.Format{output.FormatTable, output.FormatJSON, output.FormatYAML} {
+		for _, args := range [][]string{{"regions", testListCmd}, {testAppsGroup, testListCmd}, {testAppsGroup, testShowCmd, testAppID}} {
+			r := runServerlessFormatted(t, handler, nil, format, args...)
+			if r.err != nil {
+				t.Fatal(r.err)
+			}
+			if !strings.Contains(r.stdout, "eu") {
+				t.Fatalf("output=%s", r.stdout)
+			}
+			if args[0] == "regions" && !strings.Contains(r.stdout, "Europe") {
+				t.Fatalf("regions=%s", r.stdout)
+			}
+		}
+	}
+}
+
+func TestRegionTableCells(t *testing.T) {
+	regions := regionsResult{{Code: globalRegion, Name: "Global"}, {Code: "eu", Name: "Europe"}}
+	if !reflect.DeepEqual(regions.Headers(), []string{colCode, colName}) || !reflect.DeepEqual(regions.Rows(), [][]any{{globalRegion, "Global"}, {"eu", "Europe"}}) {
+		t.Fatalf("regions table: %v %v", regions.Headers(), regions.Rows())
+	}
+	apps := appsResult{
+		{AppId: "app-global", Regions: new([]string{globalRegion})},
+		{AppId: "app-na", Regions: new([]string{"na"})},
+		{AppId: "app-empty", Regions: new([]string{})},
+		{AppId: "app-omitted"},
+	}
+	want := []string{globalRegion, "na", noValue, noValue}
+	for i, row := range apps.Rows() {
+		cells := map[string]any{}
+		for j, header := range apps.Headers() {
+			cells[header] = row[j]
+		}
+		if cells[colID] != apps[i].AppId || cells[colRegion] != want[i] {
+			t.Errorf("app row=%v, want region=%s", cells, want[i])
+		}
 	}
 }
 
 func regionAppBody(region string) string {
 	return strings.TrimSuffix(strings.TrimSpace(activeAppBody("")), "}") + `,"regions":["` + region + `"]}`
-}
-
-func runRegionCommand(t *testing.T, args ...string) (string, error) {
-	t.Helper()
-	cmd := NewCmd(log.New(io.Discard))
-	cmd.PersistentFlags().String("format", testTableFormat, "")
-	cmd.SetErr(io.Discard)
-	cmd.SetArgs(args)
-	return captureStdout(t, cmd.Execute)
 }

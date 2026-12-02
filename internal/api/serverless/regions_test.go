@@ -29,6 +29,25 @@ func TestListRegionsErrors(t *testing.T) {
 			if !errors.As(err, &re) || !strings.Contains(err.Error(), "region list unavailable") {
 				t.Fatalf("error = %v", err)
 			}
+			wantCode := transport.CodeAuth
+			if status == http.StatusInternalServerError {
+				wantCode = transport.CodeServerError
+			}
+			if re.StatusCode != status || re.Code != wantCode {
+				t.Fatalf("status=%d code=%s, want status=%d code=%s", re.StatusCode, re.Code, status, wantCode)
+			}
 		})
+	}
+}
+
+func TestListRegionsUndecodedSuccess(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer srv.Close()
+	_, err := NewClient("test-key", srv.URL, nil).ListRegions(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "empty 200 response") {
+		t.Fatalf("error = %v", err)
 	}
 }
