@@ -5,10 +5,14 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 
@@ -124,6 +128,62 @@ func TestShippedKeysCheckFailsOnABadPEM(t *testing.T) {
 	}
 	if err := parseShipped(bad); err == nil {
 		t.Fatal("the check passed a PEM that does not parse")
+	}
+}
+
+// productionKeyFingerprints is the SHA-256 of the DER SubjectPublicKeyInfo of each production
+// verification key, by signing key version.
+var productionKeyFingerprints = map[uint32]string{
+	1: "689ccb438808495b1d661c57dac89a23465b7167e323107a92dfdb299266205b",
+	2: "6e0272fbac169a51d9876cb5b36049b26ae71e3b16c57d0e1a01ada5d5f48457",
+}
+
+func fingerprints(t *testing.T, keys map[uint32]*ecdsa.PublicKey) map[uint32]string {
+	t.Helper()
+	got := make(map[uint32]string, len(keys))
+	for version, key := range keys {
+		der, err := x509.MarshalPKIXPublicKey(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(der)
+		got[version] = hex.EncodeToString(sum[:])
+	}
+	return got
+}
+
+// requireProductionKeys fails unless keys are exactly the pinned production keys, each under
+// its own version.
+func requireProductionKeys(t *testing.T, keys map[uint32]*ecdsa.PublicKey) {
+	t.Helper()
+	if got := fingerprints(t, keys); !maps.Equal(got, productionKeyFingerprints) {
+		t.Fatalf("production keys by version = %v, want %v", got, productionKeyFingerprints)
+	}
+}
+
+// TestProductionKeysArePinned: the production host ships exactly the pinned keys, each under
+// its own version, and no other host in the table ships one of them. A production key cannot
+// move to another version or another host, and no other key can take its place.
+func TestProductionKeysArePinned(t *testing.T) {
+	keys, err := parseKeys(verificationKeys[productionHost])
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireProductionKeys(t, keys)
+	pinned := slices.Collect(maps.Values(productionKeyFingerprints))
+	for host, pems := range verificationKeys {
+		if host == productionHost {
+			continue
+		}
+		keys, err := parseKeys(pems)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for version, fingerprint := range fingerprints(t, keys) {
+			if slices.Contains(pinned, fingerprint) {
+				t.Errorf("%s ships a production key as version %d", host, version)
+			}
+		}
 	}
 }
 

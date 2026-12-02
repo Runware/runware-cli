@@ -57,9 +57,9 @@ func newHTTPPartTransport(client *http.Client, serverlessBaseURL string, logger 
 
 // newVerifiedVolumeKeys verifies statements with the release keys for the
 // platform at serverlessBaseURL, recording accepted sequences in stateDir.
-// A release ships no keys for the production host yet, so every statement
-// from it is refused: the volumes group must stay hidden until the production
-// verification keys ship.
+// A release without keys for the production host refuses every statement
+// from it, so the volumes group may be shown only in a release that ships
+// them.
 func newVerifiedVolumeKeys(serverlessBaseURL, stateDir string) (put.Keys, error) {
 	verifier, err := keypair.NewVerifier(serverlessBaseURL, stateDir)
 	if err != nil {
@@ -69,10 +69,10 @@ func newVerifiedVolumeKeys(serverlessBaseURL, stateDir string) (put.Keys, error)
 }
 
 // newVolumesCmd returns the "serverless volumes" command group for Shared
-// Volumes. It is hidden, and every command in it inherits that. Keep it
-// hidden until the production verification keys ship (see
-// newVerifiedVolumeKeys); TestVisibleVolumesNeedProductionKeys in
-// internal/volumes/keypair fails if it is shown before then.
+// Volumes. It is hidden, and every command in it inherits that.
+// TestVisibleVolumesNeedProductionKeys in internal/volumes/keypair fails if
+// it is shown in a release without production verification keys (see
+// newVerifiedVolumeKeys).
 func newVolumesCmd(logger *log.Logger) *cobra.Command {
 	cmd := stubGroup("volumes", "Manage Shared Volumes (beta)")
 	cmd.Hidden = true
