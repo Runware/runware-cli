@@ -863,17 +863,19 @@ func TestAppResultKeepsAnOmittedServingWorkersOmitted(t *testing.T) {
 	}
 }
 
+type mountsColumnCase struct {
+	name  string
+	table output.Tabular
+	want  bool
+}
+
 // A list prints a mounts column only when an item has mounts, so an
 // organization without Shared Volumes never sees one, and an item without
 // mounts in a list that has the column prints noValue.
 func TestListsPrintAMountsColumnOnlyWithMounts(t *testing.T) {
 	versionMounts := &[]serverlessapi.VolumeMount{{Name: "model-weights", MountPath: "/models"}}
 	workerMounts := &[]serverlessapi.VolumeWorkerMount{{Name: "model-weights", MountPath: "/models"}}
-	for _, tc := range []struct {
-		name  string
-		table output.Tabular
-		want  bool
-	}{
+	for _, tc := range []mountsColumnCase{
 		{"versions without mounts", versionsResult{{VersionNumber: 1}, {VersionNumber: 2}}, false},
 		{"versions with mounts", versionsResult{{VersionNumber: 1}, {VersionNumber: 2, Mounts: versionMounts}}, true},
 		{"workers without mounts", workersResult{{PodName: "a"}, {PodName: "b"}}, false},
