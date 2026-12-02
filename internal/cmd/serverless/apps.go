@@ -36,6 +36,7 @@ func newAppsCmd(logger *log.Logger) *cobra.Command {
 		newAppsWorkersCmd(logger),
 		newAppsScaleCmd(logger),
 		newAppsRenameCmd(logger),
+		newAppsPinRegionCmd(logger),
 		newAppsUsageCmd(logger),
 		newAppsStopCmd(logger),
 		newAppsResumeCmd(logger),
