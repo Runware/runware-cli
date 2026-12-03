@@ -35,6 +35,7 @@ const (
 	colApp            = "App"
 	colCanceled       = "Canceled"
 	colEnvironment    = "Environment"
+	colRegion         = "Region"
 	colKey            = "Key"
 	colEnvVar         = "Env var"
 	colError          = "Error"
@@ -85,6 +86,7 @@ const (
 	colAvailableWorkersPct = "Available workers %"
 	colIdleTTL             = "Idle TTL (s)"
 	colScalingDelay        = "Scaling delay (s)"
+	colShmSize             = "/dev/shm (MiB)"
 	colEffectiveMaxWorkers = "Effective max workers"
 	colActiveWorkers       = "Active workers"
 	colQueueDepth          = "Queue depth"
@@ -110,6 +112,7 @@ func (r appResult) Rows() [][]any {
 	rows := [][]any{
 		{colID, r.AppId},
 		{colEnvironment, r.Environment},
+		{colRegion, formatRegions(r.Regions)},
 		{colName, r.AppName},
 		{colStatus, string(r.Status)},
 		{colHealth, formatAppHealth(r.Health)},
@@ -126,6 +129,7 @@ func (r appResult) Rows() [][]any {
 		{colAvailableWorkersPct, formatOptionalInt32(cfg.AvailableWorkersPct)},
 		{colIdleTTL, cfg.IdleTtlSecs},
 		{colScalingDelay, cfg.ScalingDelaySecs},
+		{colShmSize, cfg.ShmSizeMib},
 		{colEffectiveMaxWorkers, formatOptionalInt32(r.EffectiveMaxWorkers)},
 		{colActiveWorkers, r.Runtime.ActiveWorkers},
 		{colQueueDepth, formatOptionalInt64(r.Runtime.QueueDepth)},
@@ -158,9 +162,10 @@ func (r appShowResult) Rows() [][]any {
 			// not on every printed app. Without an active version the read
 			// returns the latest version's mounts, such as after a create
 			// whose first rollout failed.
-			out = append(out,
-				[]any{colServingVersion, r.serving},
-				[]any{colMounts, formatMounts(r.Mounts)})
+			out = append(out, []any{colServingVersion, r.serving})
+			if r.Mounts != nil {
+				out = append(out, []any{colMounts, formatMounts(r.Mounts)})
+			}
 		}
 	}
 	return out
@@ -200,8 +205,10 @@ func (r deployResult) MarshalJSON() ([]byte, error) {
 
 // noMounts is the table value of a mount list the CLI knows is empty: one a
 // deploy sent. A read omits the list both when there are no mounts and when
-// Shared Volumes are not available to the organization, so an omitted list
-// prints noValue instead.
+// Shared Volumes are not available to the organization, so a read with no
+// list prints no mounts row, and a list column prints noValue for it. The
+// column itself appears only when a listed item has mounts, so an organization
+// without Shared Volumes never sees one.
 const noMounts = "none"
 
 // deletedMountSuffix marks a mount whose Volume has been deleted since. It
@@ -283,7 +290,7 @@ func (r appResult) withRedactedEnv() serverlessapi.App {
 type appsResult []serverlessapi.App
 
 func (r appsResult) Headers() []string {
-	return []string{colID, colName, colStatus, colHealth, colCreated}
+	return []string{colID, colName, colRegion, colStatus, colHealth, colCreated}
 }
 
 func (r appsResult) Rows() [][]any {
@@ -293,12 +300,20 @@ func (r appsResult) Rows() [][]any {
 		rows[i] = []any{
 			d.AppId,
 			d.AppName,
+			formatRegions(d.Regions),
 			string(d.Status),
 			formatAppHealth(d.Health),
 			d.CreatedAt.Format(time.RFC3339),
 		}
 	}
 	return rows
+}
+
+func formatRegions(regions []string) string {
+	if len(regions) == 0 {
+		return noValue
+	}
+	return strings.Join(regions, ", ")
 }
 
 // An absent verdict never means healthy. Older servers and lifecycle transitions
@@ -359,22 +374,35 @@ func (r endpointResult) Rows() [][]any {
 type versionsResult []serverlessapi.Version
 
 func (r versionsResult) Headers() []string {
+	if !r.hasMounts() {
+		return []string{colVersion, colID, "Build", colCreated}
+	}
 	return []string{colVersion, colID, "Build", colMounts, colCreated}
 }
 
 func (r versionsResult) Rows() [][]any {
+	mounts := r.hasMounts()
 	rows := make([][]any, len(r))
 	for i := range r {
 		v := &r[i]
-		rows[i] = []any{
-			v.VersionNumber,
-			v.Id.String(),
-			formatOptionalUUID(v.BuildId),
-			formatMounts(v.Mounts),
-			v.CreatedAt.Format(time.RFC3339),
+		row := []any{v.VersionNumber, v.Id.String(), formatOptionalUUID(v.BuildId)}
+		if mounts {
+			row = append(row, formatMounts(v.Mounts))
 		}
+		rows[i] = append(row, v.CreatedAt.Format(time.RFC3339))
 	}
 	return rows
+}
+
+// hasMounts reports whether any listed version has mounts, which decides
+// whether the table has a mounts column.
+func (r versionsResult) hasMounts() bool {
+	for i := range r {
+		if r[i].Mounts != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // versionResult wraps a single version for table/json/yaml display.
@@ -385,14 +413,16 @@ func (r versionResult) Headers() []string {
 }
 
 func (r versionResult) Rows() [][]any {
-	return [][]any{
+	rows := [][]any{
 		{colVersion, r.VersionNumber},
 		{colID, r.Id.String()},
 		{colApp, r.AppId},
 		{"Build", formatOptionalUUID(r.BuildId)},
-		{colMounts, formatMounts(r.Mounts)},
-		{colCreated, r.CreatedAt.Format(time.RFC3339)},
 	}
+	if r.Mounts != nil {
+		rows = append(rows, []any{colMounts, formatMounts(r.Mounts)})
+	}
+	return append(rows, []any{colCreated, r.CreatedAt.Format(time.RFC3339)})
 }
 
 // versionDeletedResult is the success payload for deleting a version.
@@ -435,24 +465,41 @@ func (r eventsResult) Rows() [][]any {
 type workersResult []serverlessapi.Worker
 
 func (r workersResult) Headers() []string {
+	if !r.hasMounts() {
+		return []string{colID, colStatus, colStatusReason, "Pod", "Node", "Last Seen"}
+	}
 	return []string{colID, colStatus, colStatusReason, "Pod", "Node", colMounts, "Last Seen"}
 }
 
 func (r workersResult) Rows() [][]any {
+	mounts := r.hasMounts()
 	rows := make([][]any, len(r))
 	for i := range r {
 		w := &r[i]
-		rows[i] = []any{
+		row := []any{
 			w.Id.String(),
 			string(w.Status),
 			formatOptionalString(w.StatusReason),
 			w.PodName,
 			formatOptionalString(w.NodeName),
-			formatWorkerMounts(w.Mounts, true),
-			formatOptionalTime(w.LastSeenAt),
 		}
+		if mounts {
+			row = append(row, formatWorkerMounts(w.Mounts, true))
+		}
+		rows[i] = append(row, formatOptionalTime(w.LastSeenAt))
 	}
 	return rows
+}
+
+// hasMounts reports whether any listed worker has mounts, which decides
+// whether the table has a mounts column.
+func (r workersResult) hasMounts() bool {
+	for i := range r {
+		if r[i].Mounts != nil {
+			return true
+		}
+	}
+	return false
 }
 
 // workerResult wraps a single worker for table/json/yaml display.
@@ -463,7 +510,7 @@ func (r workerResult) Headers() []string {
 }
 
 func (r workerResult) Rows() [][]any {
-	return [][]any{
+	rows := [][]any{
 		{colID, r.Id.String()},
 		{colApp, r.AppId},
 		{colStatus, string(r.Status)},
@@ -472,12 +519,16 @@ func (r workerResult) Rows() [][]any {
 		{colGPUType, formatOptionalString(r.GpuType)},
 		{"GPU count", r.GpuCount},
 		{"Version ID", r.VersionId.String()},
-		{colMounts, formatWorkerMounts(r.Mounts, false)},
-		{"Last seen", formatOptionalTime(r.LastSeenAt)},
-		{colCreated, r.CreatedAt.Format(time.RFC3339)},
-		{"Status occurred", r.StatusOccurredAt.Format(time.RFC3339)},
-		{colStatusReason, formatOptionalString(r.StatusReason)},
 	}
+	if r.Mounts != nil {
+		rows = append(rows, []any{colMounts, formatWorkerMounts(r.Mounts, false)})
+	}
+	return append(rows,
+		[]any{"Last seen", formatOptionalTime(r.LastSeenAt)},
+		[]any{colCreated, r.CreatedAt.Format(time.RFC3339)},
+		[]any{"Status occurred", r.StatusOccurredAt.Format(time.RFC3339)},
+		[]any{colStatusReason, formatOptionalString(r.StatusReason)},
+	)
 }
 
 // tasksResult wraps task lists for table display. Output is omitted.

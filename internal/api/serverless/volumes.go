@@ -53,9 +53,12 @@ type VolumeFile = gen.VolumeFile
 // file list it was read from.
 type VolumeFilePage = gen.VolumeFilePage
 
-// VolumeSettings are the organization's Shared Volume access and effective
-// limits.
+// VolumeSettings are the organization's Shared Volume access, effective
+// limits and stored-byte usage.
 type VolumeSettings = gen.VolumeSettings
+
+// VolumeLimits are the organization's effective Shared Volume limits.
+type VolumeLimits = gen.VolumeLimits
 
 // GetVolumeReferencesParams are the query parameters for getVolumeReferences.
 type GetVolumeReferencesParams = gen.GetVolumeReferencesParams
@@ -251,9 +254,9 @@ func (c *Client) ListVolumeFiles(ctx context.Context, name string, params ListVo
 	return resp.JSON200, nil
 }
 
-// GetVolumeSettings returns the organization's Shared Volume access and
-// effective limits. Settings belong to the organization, so the request
-// carries no environment.
+// GetVolumeSettings returns the organization's Shared Volume access,
+// effective limits and stored-byte usage. Settings belong to the
+// organization, so the request carries no environment.
 func (c *Client) GetVolumeSettings(ctx context.Context) (*VolumeSettings, error) {
 	if c.apiKey == "" {
 		return nil, transport.ErrNoAPIKey

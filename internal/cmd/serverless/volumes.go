@@ -71,7 +71,8 @@ func newVerifiedVolumeKeys(serverlessBaseURL, stateDir string) (put.Keys, error)
 // newVolumesCmd returns the "serverless volumes" command group for Shared
 // Volumes. It is hidden, and every command in it inherits that. Keep it
 // hidden until the production verification keys ship (see
-// newVerifiedVolumeKeys).
+// newVerifiedVolumeKeys); TestVisibleVolumesNeedProductionKeys in
+// internal/volumes/keypair fails if it is shown before then.
 func newVolumesCmd(logger *log.Logger) *cobra.Command {
 	cmd := stubGroup("volumes", "Manage Shared Volumes (beta)")
 	cmd.Hidden = true
@@ -86,6 +87,7 @@ func newVolumesCmd(logger *log.Logger) *cobra.Command {
 		newVolumesFilesCmd(logger),
 		newVolumesPutCmd(logger),
 		newVolumesSettingsCmd(logger),
+		newVolumesUsageCmd(logger),
 	)
 	return cmd
 }
@@ -147,9 +149,8 @@ func newVolumesPutCmd(logger *log.Logger) *cobra.Command {
 			return printPutSummary(cmd.OutOrStdout(), cmdutil.FormatFor(cmd), summary)
 		},
 	}
-	cmd.Flags().StringVar(&to, toFlag, "", "Directory in the Volume the paths land under (default the Volume root)")
-	cmd.Flags().IntVar(&concurrency, concurrencyFlag, put.DefaultParallelism,
-		fmt.Sprintf("Parts to upload at once (1-%d); each part in flight holds about 1 MiB of memory", put.MaxParallelism))
+	cmd.Flags().StringVar(&to, toFlag, "", "Volume directory to upload under (default the root)")
+	cmd.Flags().IntVar(&concurrency, concurrencyFlag, put.DefaultParallelism, fmt.Sprintf("Parts to upload at once (1-%d)", put.MaxParallelism))
 	addVolumeEnvironmentFlag(cmd, logger)
 	return cmd
 }

@@ -42,6 +42,7 @@ const (
 	testIdleTTLFlag             = "--idle-ttl"
 	testScalingDelayFlag        = "--scaling-delay"
 	testGPUsPerWorkerFlag       = "--gpus-per-worker"
+	testShmSizeFlag             = "--" + shmSizeFlag
 	testFallbackGPUTypeFlag     = "--fallback-gpu-type"
 	testMinAvailableWorkersFlag = "--min-available-workers"
 	testAvailableWorkersPctFlag = "--available-workers-pct"
@@ -389,58 +390,29 @@ func TestDeployCreate_RejectsAvailableWorkersPctBeforeUpload(t *testing.T) {
 	}
 }
 
-func TestDeployCreate_SendsSecretsAndMinAvailableWorkers(t *testing.T) {
-	dir := t.TempDir()
-	writeTree(t, dir, map[string]string{testModelFile: testPySource})
-
-	var created serverlessapi.AppCreate
-	var creates int
-	serveSourceUpload := newSourceUploadStub(t)
-
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if serveSourceUpload(w, r) {
-			return
-		}
-		switch {
-		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/apps/"):
-			w.Header().Set("Content-Type", "application/problem+json")
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"type":"about:blank","title":"Not Found","status":404}`))
-		case r.Method == http.MethodPost && r.URL.Path == testAppsPath:
-			creates++
-			if err := json.NewDecoder(r.Body).Decode(&created); err != nil {
-				t.Errorf("decode create: %v", err)
-				return
-			}
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(activeAppBody("")))
-		default:
-			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	defer api.Close()
-
-	t.Setenv("RUNWARE_API_KEY", "test-key")
-	t.Setenv("RUNWARE_SERVERLESS_BASE_URL", api.URL)
-
-	cmd := newDeployCmd(log.New(io.Discard))
+// A /dev/shm under the API's minimum is refused before the build and upload,
+// from the flag and from runware.yaml alike.
+func TestDeployCreate_RejectsShmSizeBeforeUpload(t *testing.T) {
+	cmd := newDeployCmd(nil)
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
-	cmd.SetArgs([]string{
-		testModelFile,
-		"--src-dir", dir,
-		testIDFlag, testAppID,
-		testGPUTypeFlag, testGPUType,
+	cmd.SetArgs([]string{testModelFile, testIDFlag, testAppID, testShmSizeFlag, "32"})
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "at least 64") {
+		t.Fatalf("err = %v, want the minimum", err)
+	}
+	if err := validateShmSize(minShmSizeMib); err != nil {
+		t.Fatalf("validateShmSize(%d) = %v, want nil", minShmSizeMib, err)
+	}
+}
+
+func TestDeployCreate_SendsSecretsAndMinAvailableWorkers(t *testing.T) {
+	var created serverlessapi.AppCreate
+	body := runDeployCreate(t, append(codeDeployArgs(t),
 		testSecretFlag, "API_KEY=INFERENCE_KEY",
 		testMinAvailableWorkersFlag, "1",
-	})
-	if err := cmd.Execute(); err != nil {
-		t.Fatalf("deploy: %v", err)
-	}
-	if creates != 1 {
-		t.Fatalf("creates = %d, want 1", creates)
+	)...)
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatalf("decode create: %v", err)
 	}
 	if created.Secrets == nil || len(*created.Secrets) != 1 {
 		t.Fatalf("secrets = %#v", created.Secrets)
@@ -452,6 +424,119 @@ func TestDeployCreate_SendsSecretsAndMinAvailableWorkers(t *testing.T) {
 	if created.Configuration.MinAvailableWorkers == nil || *created.Configuration.MinAvailableWorkers != 1 {
 		t.Fatalf("minAvailableWorkers = %#v", created.Configuration.MinAvailableWorkers)
 	}
+}
+
+// codeDeployArgs are the arguments of a code deploy that creates testAppID
+// from a new source directory.
+func codeDeployArgs(t *testing.T) []string {
+	t.Helper()
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{testModelFile: testPySource})
+	return []string{testModelFile, testSrcDirFlag, dir, testIDFlag, testAppID, testGPUTypeFlag, testGPUType}
+}
+
+// runDeployCreate runs deploy with args against an API that has no such app,
+// and returns the body of the one create it sent.
+func runDeployCreate(t *testing.T, args ...string) []byte {
+	t.Helper()
+	var created []byte
+	var creates int
+	serveSourceUpload := newSourceUploadStub(t)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if serveSourceUpload(w, r) {
+			return
+		}
+		switch {
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, testAppsPath+"/"):
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"type":"about:blank","title":"Not Found","status":404}`))
+		case r.Method == http.MethodPost && r.URL.Path == testAppsPath:
+			creates++
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Errorf("read create: %v", err)
+				return
+			}
+			created = body
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(activeAppBody("")))
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(api.Close)
+
+	t.Setenv("RUNWARE_API_KEY", "test-key")
+	t.Setenv("RUNWARE_SERVERLESS_BASE_URL", api.URL)
+
+	cmd := newDeployCmd(log.New(io.Discard))
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs(args)
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	if creates != 1 {
+		t.Fatalf("creates = %d, want 1", creates)
+	}
+	return created
+}
+
+// rawCreateConfig is a create body with its configuration kept as sent, so a
+// test can tell an omitted key from a zero value.
+type rawCreateConfig struct {
+	Configuration map[string]json.RawMessage `json:"configuration"`
+}
+
+// createdShmSize returns the create's configuration.shmSizeMib as sent, and
+// whether the key was there at all.
+func createdShmSize(t *testing.T, body []byte) (string, bool) {
+	t.Helper()
+	var create rawCreateConfig
+	if err := json.Unmarshal(body, &create); err != nil {
+		t.Fatalf("decode create: %v", err)
+	}
+	got, ok := create.Configuration["shmSizeMib"]
+	return string(got), ok
+}
+
+// --shm-size reaches the create, and without it the key stays out so the
+// server's own default applies.
+func TestDeployCreate_ShmSize(t *testing.T) {
+	t.Run("flag sets it", func(t *testing.T) {
+		got, _ := createdShmSize(t, runDeployCreate(t, append(codeDeployArgs(t), testShmSizeFlag, "4096")...))
+		if got != "4096" {
+			t.Fatalf("shmSizeMib = %s, want 4096", got)
+		}
+	})
+	t.Run("absent flag sends nothing", func(t *testing.T) {
+		if got, ok := createdShmSize(t, runDeployCreate(t, codeDeployArgs(t)...)); ok {
+			t.Fatalf("shmSizeMib = %s, want the key omitted", got)
+		}
+	})
+}
+
+// compute.shmSizeMib in runware.yaml reaches the create, and --shm-size wins
+// over it.
+func TestDeployFrom_ShmSizeFromManifest(t *testing.T) {
+	url := serveArchive(t, buildTestArchive(t, []archiveEntry{
+		{name: manifestFile, body: "configVersion: 1\nid: " + testAppID + "\nsource:\n  type: code\n  entry: " + testModelFile + "\ncompute:\n  gpuType: " + testGPUType + "\n  shmSizeMib: 8192\n"},
+		{name: testModelFile, body: testPySource},
+	}))
+
+	t.Run("manifest sets it", func(t *testing.T) {
+		if got, _ := createdShmSize(t, runDeployCreate(t, testFromFlag, url)); got != "8192" {
+			t.Fatalf("shmSizeMib = %s, want the manifest's 8192", got)
+		}
+	})
+	t.Run("flag wins", func(t *testing.T) {
+		if got, _ := createdShmSize(t, runDeployCreate(t, testFromFlag, url, testShmSizeFlag, "4096")); got != "4096" {
+			t.Fatalf("shmSizeMib = %s, want the passed 4096", got)
+		}
+	})
 }
 
 // storedDeployAppBody is a getApp response whose create-only settings differ
@@ -867,6 +952,7 @@ func TestValidateUpdateDeployFlagsAcceptsAStoredValue(t *testing.T) {
 			GpusPerWorker:       2,
 			MinAvailableWorkers: &minAvailable,
 			AvailableWorkersPct: &availablePct,
+			ShmSizeMib:          4096,
 		},
 		EnvironmentVariables: []serverlessapi.EnvironmentVariable{{Key: "FOO", Value: "bar"}},
 		Secrets:              []serverlessapi.SecretAttachment{{Name: testOrgToken}},
@@ -902,6 +988,8 @@ func TestValidateUpdateDeployFlagsAcceptsAStoredValue(t *testing.T) {
 		{name: "min available workers differs", flags: []string{testMinAvailableWorkersFlag, "3"}, wantErr: testMinAvailableWorkersFlag},
 		{name: "available workers pct matches", flags: []string{testAvailableWorkersPctFlag, "15"}},
 		{name: "available workers pct differs", flags: []string{testAvailableWorkersPctFlag, "20"}, wantErr: testAvailableWorkersPctFlag},
+		{name: "shm size matches", flags: []string{testShmSizeFlag, "4096"}},
+		{name: "shm size differs", flags: []string{testShmSizeFlag, "8192"}, wantErr: testShmSizeFlag},
 		{name: "secret name matches", flags: []string{testSecretFlag, testOrgToken}},
 		{name: "secret env equal to its name matches", flags: []string{testSecretFlag, "ORG_TOKEN=ORG_TOKEN"}},
 		{name: "secret env override differs", flags: []string{testSecretFlag, "ORG_TOKEN=OTHER"}, wantErr: testSecretFlag},
@@ -1083,7 +1171,7 @@ func TestWaitForAppDeploy_ContinuesWhenBuildsFail(t *testing.T) {
 }
 
 func TestAppFailedErr(t *testing.T) {
-	if err := appFailedErr(context.Background(), nil, nil, ""); err != nil {
+	if err := appFailedErr(context.Background(), nil, nil, "", ""); err != nil {
 		t.Fatalf("nil app: %v", err)
 	}
 
@@ -1091,7 +1179,7 @@ func TestAppFailedErr(t *testing.T) {
 		AppId:  testAppID,
 		Status: serverlessapi.AppStatusActive,
 	}
-	if err := appFailedErr(context.Background(), nil, active, ""); err != nil {
+	if err := appFailedErr(context.Background(), nil, active, "", ""); err != nil {
 		t.Fatalf("active: %v", err)
 	}
 
@@ -1099,7 +1187,7 @@ func TestAppFailedErr(t *testing.T) {
 		AppId:  testAppID,
 		Status: serverlessapi.AppStatusStopped,
 	}
-	err := appFailedErr(context.Background(), nil, stopped, "")
+	err := appFailedErr(context.Background(), nil, stopped, "", "")
 	if err == nil || !strings.Contains(err.Error(), "stopped") {
 		t.Fatalf("stopped: %v", err)
 	}
@@ -1118,7 +1206,7 @@ func TestAppFailedErr(t *testing.T) {
 		AppId:  testAppID,
 		Status: serverlessapi.AppStatusFailed,
 	}
-	err = appFailedErr(context.Background(), client, failed, "")
+	err = appFailedErr(context.Background(), client, failed, "", "")
 	if err == nil || !strings.Contains(err.Error(), "pip install failed") {
 		t.Fatalf("failed with build error: %v", err)
 	}
@@ -1163,7 +1251,7 @@ func TestAppFailedErr_BuildsHintAddressesTheSameCopy(t *testing.T) {
 				Status:      serverlessapi.AppStatusFailed,
 			}
 
-			err := appFailedErr(context.Background(), serverlessapi.NewClient("test-key", empty.URL, slog.Default()), failed, tc.defaultEnvironment)
+			err := appFailedErr(context.Background(), serverlessapi.NewClient("test-key", empty.URL, slog.Default()), failed, tc.defaultEnvironment, "")
 
 			if err == nil || !strings.Contains(err.Error(), tc.wantHint) {
 				t.Fatalf("err = %v, want it to contain %q", err, tc.wantHint)

@@ -15,6 +15,8 @@ import (
 
 const (
 	maxTargetBytes = 4096
+	// escapingSymlinkAdvice says how to fix a link that points outside an uploaded directory.
+	escapingSymlinkAdvice = "remove the link or replace it with a copy of its target"
 	// modeMask keeps the read and execute bits, the only ones a Volume file mode holds.
 	modeMask = 0o555
 )

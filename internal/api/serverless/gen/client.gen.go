@@ -1411,6 +1411,9 @@ type App struct {
 	// Mounts The Shared Volumes of the version an update copies, in byte order of `mountPath`, as that version's `mounts` lists them: the version `activeVersionId` names, or the latest version while it is null, such as after a create whose first rollout failed. Populated on the app reads only: `GET /v1/apps/{appId}` and `GET /v1/apps`. Every other response that carries an app omits it; read the app again after a mutation. Within those two reads it is omitted when that version mounts no Shared Volume, the app is deleted, or Shared Volumes are not available to the organization. Beta: Shared Volumes must be enabled for the organization, and this field may change before general availability.
 	Mounts *[]VolumeMount `json:"mounts,omitempty"`
 
+	// Regions Where the app runs: `["global"]` when the create named no region, else the region it named or the app was pinned to.
+	Regions AppRegions `json:"regions"`
+
 	// Runtime Observed state for one app at `calculatedAt`. Desired worker scale remains in `configuration`. Worker and GPU counts are always present. Traffic, duration, and queue fields are omitted when their backing data is unavailable.
 	Runtime AppRuntime `json:"runtime"`
 
@@ -1453,6 +1456,9 @@ type AppCreate struct {
 	//
 	// Example: [{"kind":"volume","mountPath":"/mnt/models","name":"model-weights"}]
 	Mounts *[]VolumeMount `json:"mounts,omitempty"`
+
+	// Regions Where the app runs. Omitted is `["global"]`. A named region places every worker there, on a pool of `configuration.gpuType` in that region. A code the organization may not use returns `422` pointing at `/regions/0`, and a GPU type with no pool in the region returns `422` that names both.
+	Regions *AppRegions `json:"regions,omitempty"`
 
 	// Secrets Existing secrets of this app's environment to attach to it, with an optional env-var name override per entry. This is the app's initial attachment set, so the first rollout carries the values into the worker. The secret must already exist and be `active`. This route does not create one. An unknown or inactive name returns `422` typed `secret-not-found`, and `errors[]` points at that entry's `secretName`. A `registry` secret returns `422` `secret-not-attachable`. Shape matches `POST /apps/{appId}/secrets` so create and attach share one contract. Each injected name must not collide with a key in `environmentVariables`. See `SecretAttach`. Each secret can also be attached to at most 25 deployments total, shared with every other route that attaches it. An entry that would push a secret past that returns `422`.
 	Secrets *[]SecretAttach `json:"secrets,omitempty"`
@@ -1607,6 +1613,9 @@ type AppOidcConnector struct {
 	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
+// AppRegions Where the app runs, as codes from `GET /v1/regions`. `["global"]` lets the platform pick; one region keeps the app's workers in that region. Only one entry is accepted for now: more than one returns `422`. Set when the app is created; an update can only pin a global app to the region it runs in.
+type AppRegions = []RegionCode
+
 // AppRuntime Observed state for one app at `calculatedAt`. Desired worker scale remains in `configuration`. Worker and GPU counts are always present. Traffic, duration, and queue fields are omitted when their backing data is unavailable.
 type AppRuntime struct {
 	// ActiveWorkers Non-terminal workers (`status` other than `stopped`) on this app's active version. Pending workers count because they appear in the active-version workers list before Kubernetes assigns a GPU. So do workers that cannot take a task yet or any more, such as `loading` or `unhealthy`: `servingWorkers` is the count of those that can. Outgoing-version workers are excluded because the default workers list omits them. A deleted app reports zero.
@@ -1634,7 +1643,7 @@ type AppRuntime struct {
 	Requests24h *int64 `json:"requests24h,omitempty"`
 
 	// ServingWorkers Workers among `activeWorkers` that are serving, those whose `status` is `ready` (idle) or `busy` (running a task): the statuses health counts as able to serve. It is not free capacity. Like `activeWorkers` it counts only the active version, where health counts every version's workers and is derived from a periodic observation, so during a rollout, or for the moment after a worker changes status, the two can disagree. A deploy, rollback or configuration change moves `activeVersionId` before a worker of the new version exists, so on a live app this reads zero until a worker of the new version can take a request, while `answeringVersionId` names the previous version. It is only as fresh as the last observation of each worker: a worker whose pod went away unseen still counts until the stale sweep stops it, five minutes by default. A deleted app reports zero.
-	ServingWorkers *int64 `json:"servingWorkers,omitempty"`
+	ServingWorkers int64 `json:"servingWorkers"`
 }
 
 // AppSort Ordering for `listApps`. Favorited apps appear before non-favorited apps, and the selected ordering applies within each group. Every ordering is total (ties broken by `appId`), so a page is reproducible and its cursor stable.
@@ -1712,6 +1721,9 @@ type AppUpdate struct {
 
 	// Mounts Replaces the app's Shared Volume mounts in the version this update records, which then rolls out as a configuration change does. An empty array removes them; omitted keeps the mounts of the version the update copies. Beta: Shared Volumes must be enabled for the organization, and this field may change before general availability. Without Shared Volume beta access, a non-empty array is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`. An empty array is accepted without access, so an app whose organization lost access can remove its mounts. Refusals are those of `AppCreate.mounts`, judged against the node-local `volumes` the new version keeps, except that the `409` for `maxMountedBytesPerAppVersion` answers only an update that makes its version current, or a source update when it records the version before its build; an update copied onto a build that is not ready is checked by the deploy that makes it current. An update that keeps mounts of a Volume deleted since is refused with `422` pointing at `/mounts`; send `mounts` to replace them. An update without `mounts` that moves `gpuType` or `gpusPerWorker` to one whose workers cannot mount Shared Volumes, while the app keeps mounts, is refused with `422` pointing at that field. An update that makes a version with mounts current while Shared Volumes are not available to the organization is refused with `409`.
 	Mounts *[]VolumeMount `json:"mounts,omitempty"`
+
+	// Regions Pins a `global` app to the region it runs in, named as its one entry. A `global` app's `regions` does not show that region; a `422` for another region names it. The pin moves nothing: on its own it records no version and restarts no worker. A pin cannot be undone. Sending the app's current `regions` changes nothing. More than one entry returns `422` pointing at `/regions/1`. Any other change returns `422` pointing at `/regions/0`: back to `global`, another region than the one the app runs in (create a new app to move it), a region the organization may not use, an app that runs in no region, or a region the app cannot be pinned to yet. A pin together with `appSource` returns `422`; send it in its own update.
+	Regions *AppRegions `json:"regions,omitempty"`
 
 	// Secrets Replaces the app's secret attachments. Same `SecretAttach` shape as create and `POST /apps/{appId}/secrets`. An unknown or inactive name returns `422` typed `secret-not-found`, and `errors[]` points at that entry's `secretName`. A `registry` secret returns `422` `secret-not-attachable`. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name. A secrets-only change records a version and does not pin it. This field does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves. An app holds at most 100 environment bindings in total. This array cannot exceed that ceiling on its own. Each individual secret can also be attached to at most 25 deployments total, shared with every other route that attaches it.
 	Secrets *[]SecretAttach `json:"secrets,omitempty"`
@@ -1943,7 +1955,7 @@ type CodeSourceUpsert struct {
 	// Requirements Additional pip packages to install alongside the codebase.
 	Requirements *[]string `json:"requirements,omitempty"`
 
-	// SourceImageCredential A `registry` secret in this environment. The build uses it to pull a private `baseImage`. Naming one when this environment has not enabled registry credentials is `422` `source-image-credential-not-enabled`. An unknown or inactive name is `422` `secret-not-found`. A secret of another type is `422` `secret-wrong-type`. Deleting or replacing the secret does not rebuild a version that names it. A deleted secret is `422` `secret-not-found`, and no build starts.
+	// SourceImageCredential Name of a `registry` secret in this environment. The build presents it only to the hosts the secret lists, and only for a digest-pinned `baseImage`. An explicit `:443` is the same host as no port; any other port is not. A registry that refuses it fails the build with `failureSlug` `base-image-unauthorized`. A base it does not cover fails as `base-image-unreadable`. A registry that does not answer fails as `base-image-registry-unavailable`. Naming one when this environment has not enabled registry credentials is `422` `source-image-credential-not-enabled`. An unknown or inactive name is `422` `secret-not-found`. A secret of another type is `422` `secret-wrong-type`. Deleting or replacing the secret does not rebuild a version that names it. A request that names a deleted secret is `422` `secret-not-found` before any build Job.
 	SourceImageCredential *SourceImageCredentialName `json:"sourceImageCredential,omitempty"`
 }
 
@@ -1977,10 +1989,10 @@ type ComputeType string
 
 // ContainerSource defines model for ContainerSource.
 type ContainerSource struct {
-	// SourceId Id of a source published by a completed upload in this organization (`POST /v1/source-uploads`, then `complete`). The archive it names carries a wrapper `Dockerfile` and a `container.yaml` config document at its root, plus any build-context files the Dockerfile copies in. Runware builds the image from it, resolving the Dockerfile's base images to immutable digests, and hosts the result. The customer supplies no image to run. A private base image names `sourceImageCredential`, a registry secret in this environment. An invalid `container.yaml` rejects the create: `400` where the document could not be parsed, `422` where it parsed and broke a rule, with `errors[]` entries carrying `configPointer` into the document. The endpoint set it declares becomes visible once the first build is ready and deployed. A source is immutable and reusable: the same `sourceId` may back any number of apps and versions in the organization.
+	// SourceId Id of a source published by a completed upload in this organization (`POST /v1/source-uploads`, then `complete`). The archive it names carries a wrapper `Dockerfile` and a `container.yaml` config document at its root, plus any build-context files the Dockerfile copies in. Runware builds the image from it, resolving base images it can read to immutable digests, and hosts the result. The customer supplies no image to run. A private base is a `FROM` pinned to a digest (`image@sha256:…`). An explicit `:443` is the same host as no port, and `sourceImageCredential` names the registry secret that pulls it. A private base whose labels cannot be read is not classified as vLLM or SGLang and is not served under Dynamo. A `COPY --from` resolves when it names a stage (`FROM image@sha256:… AS src`, then `COPY --from=src`). An invalid `container.yaml` rejects the create: `400` where the document could not be parsed, `422` where it parsed and broke a rule, with `errors[]` entries carrying `configPointer` into the document. The endpoint set it declares becomes visible once the first build is ready and deployed. A source is immutable and reusable: the same `sourceId` may back any number of apps and versions in the organization.
 	SourceId SourceId `json:"sourceId"`
 
-	// SourceImageCredential A `registry` secret in this environment. The build uses it to pull the Dockerfile's private base images. Naming one when this environment has not enabled registry credentials is `422` `source-image-credential-not-enabled`. An unknown or inactive name is `422` `secret-not-found`. A secret of another type is `422` `secret-wrong-type`. Deleting or replacing the secret does not rebuild a version that names it. A deleted secret is `422` `secret-not-found`, and no build starts.
+	// SourceImageCredential Name of a `registry` secret in this environment. The build presents it only to the hosts the secret lists, and only for a digest-pinned base. An explicit `:443` is the same host as no port; any other port is not. A registry that refuses it fails the build with `failureSlug` `base-image-unauthorized`. A base it does not cover fails as `base-image-unreadable`. A registry that does not answer fails as `base-image-registry-unavailable`. Naming one when this environment has not enabled registry credentials is `422` `source-image-credential-not-enabled`. An unknown or inactive name is `422` `secret-not-found`. A secret of another type is `422` `secret-wrong-type`. Deleting or replacing the secret does not rebuild a version that names it. A request that names a deleted secret is `422` `secret-not-found` before any build Job.
 	SourceImageCredential *SourceImageCredentialName `json:"sourceImageCredential,omitempty"`
 }
 
@@ -2560,6 +2572,23 @@ type QueryCatalog struct {
 	Metrics []CatalogEntry `json:"metrics"`
 }
 
+// Region defines model for Region.
+type Region struct {
+	// Code Code of a region in the region catalog (e.g. `eu`, `na`, `global`).
+	Code RegionCode `json:"code"`
+
+	// Name Human-readable region name (e.g. `Europe`).
+	Name string `json:"name"`
+}
+
+// RegionCode Code of a region in the region catalog (e.g. `eu`, `na`, `global`).
+type RegionCode = string
+
+// RegionList defines model for RegionList.
+type RegionList struct {
+	Data []Region `json:"data"`
+}
+
 // ReservedCapacity One commitment scope, a GPU type in a region, with what it reserves, what is using it and what overflowed past it.
 //
 // The counts belong to the scope rather than to a term, because two overlapping terms cover an allocation between them and neither can claim it alone.
@@ -2598,7 +2627,7 @@ type ReservedCapacity struct {
 	// PaygSpend Provisional overflow accrual, excluding finalization rounding and ledger adjustments.
 	PaygSpend MoneyAmount `json:"paygSpend"`
 
-	// Region The region a capacity commitment applies to. One value until app placement selects a region.
+	// Region The billing region a capacity commitment applies to, not a region of the region catalog.
 	Region UsageRegion      `json:"region"`
 	Terms  []CommitmentTerm `json:"terms"`
 
@@ -2624,7 +2653,7 @@ type Secret struct {
 	// Names the platform sets in the worker's environment (for example `RUNTIME`, `DISABLE_NGINX`, `MLFLOW_MODELS_WORKERS`, `UVICORN_HOST`) are rejected with `422`: an accepted collision would replace a platform value the app depends on, be silently dropped in its favour, or reach the app under a name the platform uses for its own value, with no error anywhere. Same guard as plain environment variables. Enforced by the server (not expressible as a pattern here).
 	Name SecretName `json:"name"`
 
-	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
+	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
 	Type      SecretType `json:"type"`
 	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
 }
@@ -2657,7 +2686,7 @@ type SecretAttachment struct {
 	// Names the platform sets in the worker's environment (for example `RUNTIME`, `DISABLE_NGINX`, `MLFLOW_MODELS_WORKERS`, `UVICORN_HOST`) are rejected with `422`: an accepted collision would replace a platform value the app depends on, be silently dropped in its favour, or reach the app under a name the platform uses for its own value, with no error anywhere. Same guard as plain environment variables. Enforced by the server (not expressible as a pattern here).
 	Name SecretName `json:"name"`
 
-	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
+	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
 	Type      SecretType `json:"type"`
 	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
 }
@@ -2694,7 +2723,7 @@ type SecretCreate struct {
 	// Names the platform sets in the worker's environment (for example `RUNTIME`, `DISABLE_NGINX`, `MLFLOW_MODELS_WORKERS`, `UVICORN_HOST`) are rejected with `422`: an accepted collision would replace a platform value the app depends on, be silently dropped in its favour, or reach the app under a name the platform uses for its own value, with no error anywhere. Same guard as plain environment variables. Enforced by the server (not expressible as a pattern here).
 	Name SecretName `json:"name"`
 
-	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
+	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
 	Type SecretType `json:"type"`
 
 	// Value Plain-text value. Encrypted at rest by the platform. Capped at 64 KiB, Cloud KMS Encrypt's plaintext ceiling, and the reason the design needs no envelope encryption (ADR-019).
@@ -2706,7 +2735,7 @@ type SecretCreate struct {
 // Names the platform sets in the worker's environment (for example `RUNTIME`, `DISABLE_NGINX`, `MLFLOW_MODELS_WORKERS`, `UVICORN_HOST`) are rejected with `422`: an accepted collision would replace a platform value the app depends on, be silently dropped in its favour, or reach the app under a name the platform uses for its own value, with no error anywhere. Same guard as plain environment variables. Enforced by the server (not expressible as a pattern here).
 type SecretName = string
 
-// SecretType Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
+// SecretType Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
 type SecretType string
 
 // SecretUpdate defines model for SecretUpdate.
@@ -2834,7 +2863,7 @@ type Task struct {
 	CompletedAt *time.Time `json:"completedAt,omitempty"`
 	CreatedAt   time.Time  `json:"createdAt"`
 
-	// EndpointId Allocated endpoint row, the same UUID as `Endpoint.id`. Present when the live row at `endpointPath` was created at or before this task. Omitted when that path has no live row, when this task has no creation time, and when this task predates the live row: a path removed and added again is a different endpoint, and this id must not name it. Metrics filters take this id, not `endpointPath`.
+	// EndpointId Allocated endpoint row, the same UUID as `Endpoint.id`. Present when the live row at `endpointPath` was created at or before this task. Omitted when that path has no live row, when this task has no creation time, and when this task predates the live row: a path removed and added again is a different endpoint, and this id must not name it. Read from a cache, so it is best effort: also omitted when the cached endpoint rows are older than this task and could not be read again (a later read returns it), and a removed endpoint's id can still be returned for a short while after the removal. Metrics filters take this id, not `endpointPath`.
 	EndpointId *openapi_types.UUID `json:"endpointId,omitempty"`
 
 	// EndpointPath Path of the endpoint to route the task to: one or more bare lowercase segments joined by slashes, such as `generate` or `v1/chat/completions`, with no leading or trailing slash. Send those slashes unencoded. A generated client that escapes `/` as `%2F` is rejected with `422`.
@@ -2954,7 +2983,7 @@ type UsageEvent struct {
 	WorkerId       openapi_types.UUID `json:"workerId"`
 }
 
-// UsageRegion The region a capacity commitment applies to. One value until app placement selects a region.
+// UsageRegion The billing region a capacity commitment applies to, not a region of the region catalog.
 type UsageRegion string
 
 // UsageSummary Aggregated usage for one half-open window. Display amounts carry fractions smaller than one ledger unit across buckets in response order, so their sum equals `total`.
@@ -3350,6 +3379,7 @@ type VolumeSettings struct {
 	// Available Effective access including the saved beta switch, tenancy and organization lifecycle.
 	Available bool         `json:"available"`
 	Limits    VolumeLimits `json:"limits"`
+	Usage     VolumeUsage  `json:"usage"`
 }
 
 // VolumeSha256 SHA-256 digest as 64 lowercase hexadecimal characters.
@@ -3502,6 +3532,12 @@ type VolumeUploadTargets struct {
 	UploadTargets []VolumeUploadTarget `json:"uploadTargets"`
 }
 
+// VolumeUsage defines model for VolumeUsage.
+type VolumeUsage struct {
+	// StoredBytes Stored bytes: the plaintext sizes of the distinct files the latest files of the organization's Volumes reference. A file counts once however many Volumes, apps or environments use it, and stops counting when no Volume references it. This is the usage `maxStoredBytes` limits. An upload is admitted against it plus the content unfinished upload sessions hold and the content upload sessions, finished or not, left in storage until cleanup removes it, so an upload can be refused before `storedBytes` reaches `maxStoredBytes`.
+	StoredBytes int64 `json:"storedBytes"`
+}
+
 // VolumeWorkerMount One Shared Volume as a worker mounts it.
 type VolumeWorkerMount struct {
 	// ManifestSha256 Digest of the file list the worker prepared when it started, the `manifestSha256` the Volume had then. Absent only while the worker is still preparing.
@@ -3586,7 +3622,7 @@ type WorkerConfig struct {
 	GpusPerWorker int32              `json:"gpusPerWorker"`
 	Id            openapi_types.UUID `json:"id"`
 
-	// IdleTtlSecs Seconds an app at `minWorkers` 0 waits after its last task before it scales to zero, removing every worker still running. `scalingDelaySecs` can remove workers above one sooner. It has no effect while `minWorkers` is above 0: `scalingDelaySecs` alone decides when workers above `minWorkers` are removed.
+	// IdleTtlSecs Seconds an app at `minWorkers` 0 waits after its last task before it scales to zero, removing every worker still running. A value below 15 is applied as 15. `scalingDelaySecs` can remove workers above one sooner. It has no effect while `minWorkers` is above 0: `scalingDelaySecs` alone decides when workers above `minWorkers` are removed.
 	IdleTtlSecs int32 `json:"idleTtlSecs"`
 	MaxWorkers  int32 `json:"maxWorkers"`
 
@@ -3627,7 +3663,7 @@ type WorkerConfigCreate struct {
 	// GpusPerWorker GPUs granted to one worker pod. A worker holds its GPUs as one group the cluster grants indivisibly, so the count is one of 1, 2, 4 or 8. `GET /v1/gpu-types` lists the accepted counts on `GpuType.gpusPerWorker`. A count that list omits is rejected with a 422 naming `/configuration/gpusPerWorker` and detail `must be one of the gpusPerWorker counts GPU type "<gpuType>" serves: <counts>`, or `GPU type "<gpuType>" serves no gpusPerWorker count` when the list is empty. A listed count can still be rejected when the cluster has published worker shapes that omit it, with detail `must be one of the worker shapes available for GPU type "<gpuType>": <shapes>`, or `no multi-GPU worker shape is available for GPU type "<gpuType>"` when that cluster grants none. A cluster that has published no shapes accepts a listed count. `multiGpuSupport` false rejects a count above 1 with detail `GPU type "<gpuType>" does not support multiple GPUs per worker`, or `fallback GPU type "<gpuType>" does not support multiple GPUs per worker` when the fallback type refuses it. A value above 1 requires an image built after the multi-GPU worker entrypoint. Older images serve a single rank while holding every granted GPU.
 	GpusPerWorker *int32 `json:"gpusPerWorker,omitempty"`
 
-	// IdleTtlSecs Seconds an app at `minWorkers` 0 waits after its last task before it scales to zero, removing every worker still running. `scalingDelaySecs` can remove workers above one sooner. It has no effect while `minWorkers` is above 0: `scalingDelaySecs` alone decides when workers above `minWorkers` are removed.
+	// IdleTtlSecs Seconds an app at `minWorkers` 0 waits after its last task before it scales to zero, removing every worker still running. A value below 15 is applied as 15. `scalingDelaySecs` can remove workers above one sooner. It has no effect while `minWorkers` is above 0: `scalingDelaySecs` alone decides when workers above `minWorkers` are removed.
 	IdleTtlSecs int32 `json:"idleTtlSecs"`
 	MaxWorkers  int32 `json:"maxWorkers"`
 
@@ -3662,7 +3698,7 @@ type WorkerConfigPatch struct {
 	// GpusPerWorker GPUs granted to one worker pod. A worker holds its GPUs as one group the cluster grants indivisibly, so the count is one of 1, 2, 4 or 8. `GET /v1/gpu-types` lists the accepted counts on `GpuType.gpusPerWorker`. A count that list omits is rejected with a 422 naming `/configuration/gpusPerWorker` and detail `must be one of the gpusPerWorker counts GPU type "<gpuType>" serves: <counts>`, or `GPU type "<gpuType>" serves no gpusPerWorker count` when the list is empty. A listed count can still be rejected when the cluster has published worker shapes that omit it, with detail `must be one of the worker shapes available for GPU type "<gpuType>": <shapes>`, or `no multi-GPU worker shape is available for GPU type "<gpuType>"` when that cluster grants none. A cluster that has published no shapes accepts a listed count. `multiGpuSupport` false rejects a count above 1 with detail `GPU type "<gpuType>" does not support multiple GPUs per worker`, or `fallback GPU type "<gpuType>" does not support multiple GPUs per worker` when the fallback type refuses it. A value above 1 requires an image built after the multi-GPU worker entrypoint. Older images serve a single rank while holding every granted GPU.
 	GpusPerWorker *int32 `json:"gpusPerWorker,omitempty"`
 
-	// IdleTtlSecs Seconds an app at `minWorkers` 0 waits after its last task before it scales to zero, removing every worker still running. `scalingDelaySecs` can remove workers above one sooner. It has no effect while `minWorkers` is above 0: `scalingDelaySecs` alone decides when workers above `minWorkers` are removed. Omit to leave unchanged.
+	// IdleTtlSecs Seconds an app at `minWorkers` 0 waits after its last task before it scales to zero, removing every worker still running. A value below 15 is applied as 15. `scalingDelaySecs` can remove workers above one sooner. It has no effect while `minWorkers` is above 0: `scalingDelaySecs` alone decides when workers above `minWorkers` are removed. Omit to leave unchanged.
 	IdleTtlSecs *int32 `json:"idleTtlSecs,omitempty"`
 	MaxWorkers  *int32 `json:"maxWorkers,omitempty"`
 
@@ -5586,6 +5622,13 @@ type ClientInterface interface {
 	// Corresponds with PUT /v1/oidc-connectors/{connectorName} (the `UpdateOidcConnector` operationId).
 	UpdateOidcConnector(ctx context.Context, connectorName OidcConnectorName, params *UpdateOidcConnectorParams, body UpdateOidcConnectorJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListRegions List regions
+	//
+	// Returns the regions the caller's organization may name. The request requires authentication. By default that is `global`, where the platform picks where to run, and every open region. An organization can be limited to fewer regions, or let into a region that is not open yet; then exactly those are listed. The list is small, so the response is the whole list, `global` first, then by `code`.
+	//
+	// Corresponds with GET /v1/regions (the `ListRegions` operationId).
+	ListRegions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListReservedCapacity Report reserved capacity and its use
 	//
 	// What the authenticated organization has reserved, what it is using of it now, and what overflowed to pay-as-you-go.
@@ -5796,9 +5839,9 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/volumes-key-pair (the `GetVolumeKeyPair` operationId).
 	GetVolumeKeyPair(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// GetVolumeSettings Read Shared Volume access and limits
+	// GetVolumeSettings Read Shared Volume access, limits and usage
 	//
-	// Returns effective access and limits for the authenticated organization. The two are read separately, so a change made while the request runs can show access and limits that never held together. This setting does not indicate whether Shared Volume operations are deployed.
+	// Returns effective access, limits and stored-byte usage for the authenticated organization. The three are read separately, so a change made while the request runs can show values that never held together. This setting does not indicate whether Shared Volume operations are deployed.
 	//
 	// Corresponds with GET /v1/volumes-settings (the `GetVolumeSettings` operationId).
 	GetVolumeSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7509,6 +7552,23 @@ func (c *Client) UpdateOidcConnector(ctx context.Context, connectorName OidcConn
 	return c.Client.Do(req)
 }
 
+// ListRegions List regions
+//
+// Returns the regions the caller's organization may name. The request requires authentication. By default that is `global`, where the platform picks where to run, and every open region. An organization can be limited to fewer regions, or let into a region that is not open yet; then exactly those are listed. The list is small, so the response is the whole list, `global` first, then by `code`.
+//
+// Corresponds with GET /v1/regions (the `ListRegions` operationId).
+func (c *Client) ListRegions(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRegionsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListReservedCapacity Report reserved capacity and its use
 //
 // What the authenticated organization has reserved, what it is using of it now, and what overflowed to pay-as-you-go.
@@ -7959,9 +8019,9 @@ func (c *Client) GetVolumeKeyPair(ctx context.Context, reqEditors ...RequestEdit
 	return c.Client.Do(req)
 }
 
-// GetVolumeSettings Read Shared Volume access and limits
+// GetVolumeSettings Read Shared Volume access, limits and usage
 //
-// Returns effective access and limits for the authenticated organization. The two are read separately, so a change made while the request runs can show access and limits that never held together. This setting does not indicate whether Shared Volume operations are deployed.
+// Returns effective access, limits and stored-byte usage for the authenticated organization. The three are read separately, so a change made while the request runs can show values that never held together. This setting does not indicate whether Shared Volume operations are deployed.
 //
 // Corresponds with GET /v1/volumes-settings (the `GetVolumeSettings` operationId).
 func (c *Client) GetVolumeSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12647,6 +12707,33 @@ func NewUpdateOidcConnectorRequestWithBody(server string, connectorName OidcConn
 	return req, nil
 }
 
+// NewListRegionsRequest constructs an http.Request for the ListRegions method
+func NewListRegionsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/regions")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListReservedCapacityRequest constructs an http.Request for the ListReservedCapacity method
 func NewListReservedCapacityRequest(server string, params *ListReservedCapacityParams) (*http.Request, error) {
 	var err error
@@ -15622,6 +15709,15 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PUT /v1/oidc-connectors/{connectorName} (the `UpdateOidcConnector` operationId).
 	UpdateOidcConnectorWithResponse(ctx context.Context, connectorName OidcConnectorName, params *UpdateOidcConnectorParams, body UpdateOidcConnectorJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateOidcConnectorResponse, error)
 
+	// ListRegionsWithResponse List regions
+	//
+	// Returns the regions the caller's organization may name. The request requires authentication. By default that is `global`, where the platform picks where to run, and every open region. An organization can be limited to fewer regions, or let into a region that is not open yet; then exactly those are listed. The list is small, so the response is the whole list, `global` first, then by `code`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/regions (the `ListRegions` operationId).
+	ListRegionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRegionsResponse, error)
+
 	// ListReservedCapacityWithResponse Report reserved capacity and its use
 	//
 	// What the authenticated organization has reserved, what it is using of it now, and what overflowed to pay-as-you-go.
@@ -15856,9 +15952,9 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/volumes-key-pair (the `GetVolumeKeyPair` operationId).
 	GetVolumeKeyPairWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetVolumeKeyPairResponse, error)
 
-	// GetVolumeSettingsWithResponse Read Shared Volume access and limits
+	// GetVolumeSettingsWithResponse Read Shared Volume access, limits and usage
 	//
-	// Returns effective access and limits for the authenticated organization. The two are read separately, so a change made while the request runs can show access and limits that never held together. This setting does not indicate whether Shared Volume operations are deployed.
+	// Returns effective access, limits and stored-byte usage for the authenticated organization. The three are read separately, so a change made while the request runs can show values that never held together. This setting does not indicate whether Shared Volume operations are deployed.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -22002,6 +22098,68 @@ func (r UpdateOidcConnectorResponse) ContentType() string {
 	return ""
 }
 
+type ListRegionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RegionList
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *InternalServerError
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ServiceUnavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRegionsResponse) GetJSON200() *RegionList {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListRegionsResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ListRegionsResponse) GetApplicationproblemJSON500() *InternalServerError {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListRegionsResponse) GetApplicationproblemJSON503() *ServiceUnavailable {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRegionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRegionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRegionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRegionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListReservedCapacityResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -26211,6 +26369,21 @@ func (c *ClientWithResponses) UpdateOidcConnectorWithResponse(ctx context.Contex
 	return ParseUpdateOidcConnectorResponse(rsp)
 }
 
+// ListRegionsWithResponse List regions
+//
+// Returns the regions the caller's organization may name. The request requires authentication. By default that is `global`, where the platform picks where to run, and every open region. An organization can be limited to fewer regions, or let into a region that is not open yet; then exactly those are listed. The list is small, so the response is the whole list, `global` first, then by `code`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/regions (the `ListRegions` operationId).
+func (c *ClientWithResponses) ListRegionsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListRegionsResponse, error) {
+	rsp, err := c.ListRegions(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRegionsResponse(rsp)
+}
+
 // ListReservedCapacityWithResponse Report reserved capacity and its use
 //
 // What the authenticated organization has reserved, what it is using of it now, and what overflowed to pay-as-you-go.
@@ -26589,9 +26762,9 @@ func (c *ClientWithResponses) GetVolumeKeyPairWithResponse(ctx context.Context, 
 	return ParseGetVolumeKeyPairResponse(rsp)
 }
 
-// GetVolumeSettingsWithResponse Read Shared Volume access and limits
+// GetVolumeSettingsWithResponse Read Shared Volume access, limits and usage
 //
-// Returns effective access and limits for the authenticated organization. The two are read separately, so a change made while the request runs can show access and limits that never held together. This setting does not indicate whether Shared Volume operations are deployed.
+// Returns effective access, limits and stored-byte usage for the authenticated organization. The three are read separately, so a change made while the request runs can show values that never held together. This setting does not indicate whether Shared Volume operations are deployed.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -31953,6 +32126,53 @@ func ParseUpdateOidcConnectorResponse(rsp *http.Response) (*UpdateOidcConnectorR
 			headers.ETag = value
 		}
 		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseListRegionsResponse parses an HTTP response from a ListRegionsWithResponse call
+func ParseListRegionsResponse(rsp *http.Response) (*ListRegionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRegionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RegionList
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ServiceUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
 	}
 
 	return response, nil

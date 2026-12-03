@@ -24,6 +24,8 @@ const (
 	colDeleted        = "Deleted"
 	colLostRollback   = "Lost rollback"
 	colAvailable      = "Enabled"
+	colStored         = "Stored"
+	colFree           = "Free"
 	colMaxStored      = "Max stored"
 	colMaxFileSize    = "Max file size"
 	colMaxFiles       = "Max files per Volume"
@@ -219,6 +221,8 @@ func (r volumeDeletedResult) Rows() [][]any {
 }
 
 // volumeSettingsResult is the organization's Shared Volume access and limits.
+// JSON and YAML print the API's settings without the usage, which 'volumes
+// usage' shows.
 type volumeSettingsResult serverlessapi.VolumeSettings
 
 func (r volumeSettingsResult) Headers() []string {
@@ -238,5 +242,38 @@ func (r volumeSettingsResult) Rows() [][]any {
 }
 
 func (r volumeSettingsResult) MarshalJSON() ([]byte, error) {
-	return json.Marshal(serverlessapi.VolumeSettings(r))
+	return json.Marshal(volumeSettingsWithoutUsage{Available: r.Available, Limits: r.Limits})
+}
+
+// volumeSettingsWithoutUsage is the settings JSON and YAML print.
+type volumeSettingsWithoutUsage struct {
+	Available bool                       `json:"available"`
+	Limits    serverlessapi.VolumeLimits `json:"limits"`
+}
+
+// volumeUsageResult is the organization's Shared Volume storage against its
+// limit.
+type volumeUsageResult struct {
+	StoredBytes    int64 `json:"storedBytes"`
+	MaxStoredBytes int64 `json:"maxStoredBytes"`
+}
+
+func (r volumeUsageResult) Headers() []string {
+	return []string{colField, colValue}
+}
+
+// Rows add the free bytes, so a table reader near the limit sees the headroom
+// that the two rounded sizes hide. JSON and YAML keep the exact bytes instead.
+func (r volumeUsageResult) Rows() [][]any {
+	return [][]any{
+		{colStored, humanBytes(r.StoredBytes)},
+		{colMaxStored, humanBytes(r.MaxStoredBytes)},
+		{colFree, humanBytes(r.freeBytes())},
+	}
+}
+
+// freeBytes is the limit minus the stored bytes, or zero when the stored bytes
+// reach or pass the limit (the API reads the two separately).
+func (r volumeUsageResult) freeBytes() int64 {
+	return max(r.MaxStoredBytes-r.StoredBytes, 0)
 }
