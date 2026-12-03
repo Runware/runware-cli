@@ -8,6 +8,8 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/http/httptrace"
+	"sync/atomic"
 	"time"
 
 	"github.com/runware/runware-cli/internal/agents"
@@ -96,7 +98,7 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 		return nil, ErrNoAPIKey
 	}
 
-	body, err := json.Marshal(tasks)
+	body, metas, err := marshalAndExtractTaskMeta(tasks)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
@@ -116,17 +118,32 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 	req.Header.Set("Authorization", "Bearer "+t.apiKey)
 	req.Header.Set("User-Agent", t.userAgent)
 
+	var sent atomic.Bool
+	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			if info.Err == nil {
+				sent.Store(true)
+			}
+		},
+	}))
+
 	start := time.Now()
 	resp, err := t.httpClient.Do(req)
 	elapsed := time.Since(start)
 
 	if err != nil {
+		if lost := t.replyLost(ctx, sent.Load(), metas, err); lost != nil {
+			return nil, lost
+		}
 		return nil, fmt.Errorf("request failed: %w", err)
 	}
 	defer resp.Body.Close() //nolint:errcheck,gosec
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
+		if lost := t.replyLost(ctx, sent.Load(), metas, err); lost != nil {
+			return nil, lost
+		}
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
@@ -157,4 +174,27 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 	}
 
 	return apiResp.Data, nil
+}
+
+// replyLost returns a ConnectionLostError for the first task when the request
+// was sent in full and its reply never came, the case where the API may have
+// received and run it. A request that never left, such as one whose connection
+// could not be opened, or one the caller canceled, keeps its own error.
+func (t *HTTPTransport) replyLost(ctx context.Context, sent bool, metas []taskMeta, cause error) *ConnectionLostError {
+	if !sent || len(metas) == 0 {
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return nil
+	default:
+	}
+	m := metas[0]
+	if t.logger != nil {
+		t.logger.Debug("reply lost after the request was sent", "taskUUID", m.UUID, "err", cause)
+	}
+	return &ConnectionLostError{
+		TaskUUID: m.UUID,
+		TaskType: m.TaskType,
+	}
 }

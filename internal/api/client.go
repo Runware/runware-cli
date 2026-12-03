@@ -20,13 +20,20 @@ type Client struct {
 	transport             transport.Transport
 	logger                *slog.Logger
 	schemaBaseURLOverride string // non-empty overrides the package-level schemaBaseURL constant
+	lostReplyNotFoundWait time.Duration
 }
+
+// lostReplyNotFoundWait is how long reading a lost reply back accepts
+// taskNotFound. getTaskDetails takes a few seconds to record a task, so a task
+// still unknown after this most likely never arrived.
+const lostReplyNotFoundWait = 30 * time.Second
 
 // NewClient creates a Client backed by the given transport.
 func NewClient(t transport.Transport, logger *slog.Logger) *Client {
 	return &Client{
-		transport: t,
-		logger:    logger,
+		transport:             t,
+		logger:                logger,
+		lostReplyNotFoundWait: lostReplyNotFoundWait,
 	}
 }
 
@@ -290,8 +297,13 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 	// Submit the request to the API.
 	initialResults, err := c.submit(ctx, payload)
 	if err != nil {
-		if _, lost := errors.AsType[*transport.ConnectionLostError](err); lost && deliveryMethod == string(DeliveryMethodAsync) {
-			return nil, fmt.Errorf("%w. If it was, wait for it with: runware result %s", err, taskUUID)
+		if _, lost := errors.AsType[*transport.ConnectionLostError](err); lost {
+			if deliveryMethod == string(DeliveryMethodAsync) {
+				return nil, fmt.Errorf("%w. If it was, wait for it with: runware result %s", err, taskUUID)
+			}
+			if canReadBack(taskType, payload) {
+				return c.readLostReply(ctx, taskUUID, opts.PollInterval, err)
+			}
 		}
 		return nil, err
 	}
@@ -307,6 +319,93 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 	}
 
 	return initialResults, nil
+}
+
+// detailsTaskTypes are the task types the API records for getTaskDetails. Any
+// other type answers taskNotFound.
+var detailsTaskTypes = map[string]struct{}{
+	"imageInference":         {},
+	"3dInference":            {},
+	"imageCaption":           {},
+	"videoCaption":           {},
+	"caption":                {},
+	"audioTranscription":     {},
+	"promptEnhance":          {},
+	"imageUpscale":           {},
+	"upscale":                {},
+	"imageBackgroundRemoval": {},
+	"removeBackground":       {},
+	"imageMasking":           {},
+	"photoMaker":             {},
+	"videoInference":         {},
+	"audioInference":         {},
+	"textInference":          {},
+	"vectorize":              {},
+	"training":               {},
+	"tools":                  {},
+}
+
+// canReadBack reports whether a sync task whose reply was lost can be read back
+// with getTaskDetails: its type must be recorded, and it must have one result,
+// since getTaskDetails returns only one result of a task that has several.
+func canReadBack(taskType string, payload map[string]any) bool {
+	_, recorded := detailsTaskTypes[taskType]
+	return recorded && extractInt(payload, "numberResults") <= 1
+}
+
+// readLostReply reads the result of a sync task whose reply was lost with
+// getTaskDetails, every interval, until it is there or the context ends. It
+// waits through taskNotFound for lostReplyNotFoundWait, and while the task is
+// recorded with no outcome yet. A task that failed comes back with its own
+// error, and any other failed read gives up with lost, which names the task.
+func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval time.Duration, lost error) ([]json.RawMessage, error) {
+	if interval == 0 {
+		interval = 2 * time.Second
+	}
+	c.logger.Info("reply lost, reading the result back with getTaskDetails", "taskUUID", taskID)
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	start := time.Now()
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-ticker.C:
+		}
+
+		data, err := c.transport.Send(ctx, []any{
+			&GetTaskDetailsRequest{
+				TaskType: taskTypeGetTaskDetails,
+				TaskUUID: taskID,
+			},
+		})
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			re, ok := errors.AsType[*transport.RunwareError](err)
+			if ok && re.Code == transport.CodeNotFound && time.Since(start) < c.lostReplyNotFoundWait {
+				continue
+			}
+			return nil, lost
+		}
+		if len(data) == 0 {
+			continue
+		}
+
+		var details taskDetailsItem
+		if err := json.Unmarshal(data[0], &details); err != nil {
+			return nil, lost
+		}
+		if len(details.Response.Errors) > 0 {
+			return nil, pollTerminalError(details.Response.Errors[0])
+		}
+		if len(details.Response.Data) > 0 {
+			return details.Response.Data, nil
+		}
+	}
 }
 
 func hasProcessingItem(items []json.RawMessage) bool {

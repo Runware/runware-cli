@@ -12,6 +12,7 @@ const (
 	taskTypeModelUpload       TaskType = "modelUpload"
 	taskTypePing              TaskType = "ping"
 	taskTypeGetResponse       TaskType = "getResponse"
+	taskTypeGetTaskDetails    TaskType = "getTaskDetails"
 	taskTypeAccountManagement TaskType = "accountManagement"
 	taskTypeImageUpload       TaskType = "imageUpload"
 	taskTypeMediaStorage      TaskType = "mediaStorage"

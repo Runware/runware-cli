@@ -210,6 +210,24 @@ type GetResponseRequest struct {
 	TaskUUID uuid.UUID `json:"taskUUID"`
 }
 
+// GetTaskDetailsRequest asks for the recorded request and response of a task.
+type GetTaskDetailsRequest struct {
+	TaskType TaskType  `json:"taskType"`
+	TaskUUID uuid.UUID `json:"taskUUID"`
+}
+
+// taskDetailsItem is the part of a getTaskDetails item that carries the task's
+// outcome: its results, or the errors it failed with. Both are empty while the
+// task runs.
+type taskDetailsItem struct {
+	Response taskDetailsResponse `json:"response"`
+}
+
+type taskDetailsResponse struct {
+	Data   []json.RawMessage  `json:"data"`
+	Errors []pollResponseItem `json:"errors"`
+}
+
 // pollResponseItem is the minimal shape of each item returned by a getResponse
 // poll call. Status is "success", "processing", or "error"; Progress is the
 // completion percentage reported for "processing" items.

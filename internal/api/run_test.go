@@ -638,12 +638,13 @@ func TestClientRun_AsyncSubmitLostNamesResult(t *testing.T) {
 }
 
 // TestClientRun_SyncSubmitLostHasNoResultHint: a sync task cannot be read back
-// with runware result, so its error does not point there.
+// with runware result, so its error does not point there. The type is one
+// getTaskDetails does not record, so the error comes back as it is.
 func TestClientRun_SyncSubmitLostHasNoResultHint(t *testing.T) {
-	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", "sync"))
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("controlNetPreprocess", "sync"))
 	lost := &transport.ConnectionLostError{
 		TaskUUID: "lost",
-		TaskType: "imageInference",
+		TaskType: "controlNetPreprocess",
 	}
 	mock := &mockTransport{
 		responses: []mockResponse{
@@ -660,5 +661,146 @@ func TestClientRun_SyncSubmitLostHasNoResultHint(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "runware result") {
 		t.Errorf("error %q points a sync task to runware result", err)
+	}
+}
+
+// detailsReply builds a getTaskDetails reply whose response holds data and
+// errors.
+func detailsReply(t *testing.T, data []json.RawMessage, errs []map[string]any) []json.RawMessage {
+	t.Helper()
+	return []json.RawMessage{rawJSON(t, map[string]any{
+		fieldTaskType: "getTaskDetails",
+		"response": map[string]any{
+			"data":   data,
+			"errors": errs,
+		},
+	})}
+}
+
+func taskNotFound() error {
+	return transport.CreateRunwareError("taskNotFound", "No task found for the provided taskUUID", transport.RunwareErrorDetails{})
+}
+
+// runLostSync runs a sync task of taskType whose submission fails with a lost
+// reply, then answers each getTaskDetails read with reads in turn.
+func runLostSync(t *testing.T, taskType string, args []string, configure func(*Client), reads ...mockResponse) (*mockTransport, []json.RawMessage, error, error) {
+	t.Helper()
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType(taskType, "sync"))
+	lost := &transport.ConnectionLostError{
+		TaskUUID: "lost",
+		TaskType: taskType,
+	}
+	mock := &mockTransport{
+		responses: append([]mockResponse{{err: lost}}, reads...),
+	}
+	c := NewClient(mock, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+	if configure != nil {
+		configure(c)
+	}
+	results, err := c.Run(context.Background(), testModelAIR, args, RunOptions{
+		PollInterval: time.Millisecond,
+	})
+	return mock, results, err, lost
+}
+
+// TestClientRun_LostSyncReplyIsReadBack: a sync task whose reply was lost is
+// read back with getTaskDetails, through taskNotFound and a recorded task with
+// no outcome yet.
+func TestClientRun_LostSyncReplyIsReadBack(t *testing.T) {
+	image := successItem(t, map[string]any{"imageUUID": "0b3a1f3e-6d1c-4f7a-9a51-6c0f1f5e8d21"})
+
+	mock, results, err, _ := runLostSync(t, "imageInference", nil, nil,
+		mockResponse{err: taskNotFound()},
+		mockResponse{data: detailsReply(t, nil, nil)},
+		mockResponse{data: detailsReply(t, []json.RawMessage{image}, nil)},
+	)
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 1 || string(results[0]) != string(image) {
+		t.Fatalf("expected the recorded result, got %s", results)
+	}
+	read, ok := mock.captured[1][0].(*GetTaskDetailsRequest)
+	if !ok {
+		t.Fatalf("second call sent %T, want *GetTaskDetailsRequest", mock.captured[1][0])
+	}
+	if read.TaskUUID.String() != submittedTaskUUID(t, mock) {
+		t.Errorf("getTaskDetails asked for %s, want the submitted task %s", read.TaskUUID, submittedTaskUUID(t, mock))
+	}
+}
+
+// TestClientRun_LostSyncReplyGivesUpOnNotFound: a task still unknown after the
+// wait most likely never arrived, so the original error comes back.
+func TestClientRun_LostSyncReplyGivesUpOnNotFound(t *testing.T) {
+	noWait := func(c *Client) { c.lostReplyNotFoundWait = 0 }
+
+	_, _, err, lost := runLostSync(t, "imageInference", nil, noWait,
+		mockResponse{err: taskNotFound()},
+	)
+
+	if !errors.Is(err, lost) {
+		t.Fatalf("expected the lost reply's error, got %v", err)
+	}
+}
+
+// TestClientRun_LostSyncReplyReturnsTheTaskError: a task that failed comes back
+// with its own error.
+func TestClientRun_LostSyncReplyReturnsTheTaskError(t *testing.T) {
+	failure := map[string]any{
+		"code":    "invalidPrompt",
+		"message": "The prompt was refused",
+	}
+
+	_, _, err, lost := runLostSync(t, "imageInference", nil, nil,
+		mockResponse{data: detailsReply(t, nil, []map[string]any{failure})},
+	)
+
+	if err == nil || errors.Is(err, lost) {
+		t.Fatalf("expected the task's own error, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "invalidPrompt") {
+		t.Errorf("error %q does not carry the task's code", err)
+	}
+}
+
+// TestClientRun_LostSyncReplyGivesUpOnAFailedRead: any read failure other than
+// taskNotFound gives up with the original error.
+func TestClientRun_LostSyncReplyGivesUpOnAFailedRead(t *testing.T) {
+	serverError := transport.CreateRunwareError("internalServerError", "boom", transport.RunwareErrorDetails{})
+
+	_, _, err, lost := runLostSync(t, "imageInference", nil, nil,
+		mockResponse{err: serverError},
+	)
+
+	if !errors.Is(err, lost) {
+		t.Fatalf("expected the lost reply's error, got %v", err)
+	}
+}
+
+// TestClientRun_LostReplyOfASeveralResultTaskIsNotReadBack: getTaskDetails
+// returns one result of a task with several, so such a task is not read back.
+func TestClientRun_LostReplyOfASeveralResultTaskIsNotReadBack(t *testing.T) {
+	mock, _, err, lost := runLostSync(t, "imageInference", []string{"numberResults=2"}, nil)
+
+	if !errors.Is(err, lost) {
+		t.Fatalf("expected the lost reply's error, got %v", err)
+	}
+	if mock.callCount != 1 {
+		t.Errorf("expected no getTaskDetails read, got %d transport calls", mock.callCount)
+	}
+}
+
+// TestClientRun_LostReplyOfAnUnrecordedTypeIsNotReadBack: getTaskDetails has no
+// record of this task type, so it is not read back.
+func TestClientRun_LostReplyOfAnUnrecordedTypeIsNotReadBack(t *testing.T) {
+	mock, _, err, lost := runLostSync(t, "controlNetPreprocess", nil, nil)
+
+	if !errors.Is(err, lost) {
+		t.Fatalf("expected the lost reply's error, got %v", err)
+	}
+	if mock.callCount != 1 {
+		t.Errorf("expected no getTaskDetails read, got %d transport calls", mock.callCount)
 	}
 }
