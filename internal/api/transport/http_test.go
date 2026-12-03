@@ -76,8 +76,9 @@ const lostTaskUUID = "aaaaaaaa-0000-0000-0000-000000000040"
 // lostTask is a sync task whose reply the tests below lose.
 func lostTask() []any {
 	return []any{map[string]string{
-		"taskType": "imageInference",
-		"taskUUID": lostTaskUUID,
+		"taskType":       "imageInference",
+		"taskUUID":       lostTaskUUID,
+		"deliveryMethod": "sync",
 	}}
 }
 
@@ -111,8 +112,8 @@ func TestHTTPTransport_ReplyLostAfterTheRequestWasSent(t *testing.T) {
 	if !ok {
 		t.Fatalf("expected a ConnectionLostError, got %v", err)
 	}
-	if lost.TaskUUID != lostTaskUUID || lost.TaskType != "imageInference" {
-		t.Errorf("ConnectionLostError names %s %s, want imageInference %s", lost.TaskType, lost.TaskUUID, lostTaskUUID)
+	if lost.TaskUUID != lostTaskUUID || lost.TaskType != "imageInference" || lost.DeliveryMethod != "sync" {
+		t.Errorf("ConnectionLostError names %s %s %s, want sync imageInference %s", lost.DeliveryMethod, lost.TaskType, lost.TaskUUID, lostTaskUUID)
 	}
 }
 

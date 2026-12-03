@@ -217,9 +217,10 @@ func (t *HTTPTransport) replyLost(ctx context.Context, sent bool, metas []taskMe
 		t.logger.Debug("reply lost after the request was sent", "taskUUID", m.UUID, "err", cause)
 	}
 	return &ConnectionLostError{
-		TaskUUID: m.UUID,
-		TaskType: m.TaskType,
-		Cause:    cause,
+		TaskUUID:       m.UUID,
+		TaskType:       m.TaskType,
+		DeliveryMethod: m.DeliveryMethod,
+		Cause:          cause,
 	}
 }
 
