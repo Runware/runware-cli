@@ -170,20 +170,28 @@ func TestClientPoll_ContextTimeout(t *testing.T) {
 }
 
 // scriptedTransport answers each Send with the next reply of script, repeating
-// the last one, and moves clock forward by step before answering.
+// the last one, and moves clock forward by step before answering. A send whose
+// index is in errs fails with that error instead, taking no reply.
 type scriptedTransport struct {
-	script [][]json.RawMessage
-	clock  *fakeClock
-	step   time.Duration
-	sends  int
+	script  [][]json.RawMessage
+	errs    map[int]error
+	clock   *fakeClock
+	step    time.Duration
+	sends   int
+	replies int
 }
 
 func (s *scriptedTransport) Close() error { return nil }
 
 func (s *scriptedTransport) Send(_ context.Context, _ []any) ([]json.RawMessage, error) {
 	s.clock.now = s.clock.now.Add(s.step)
-	reply := s.script[min(s.sends, len(s.script)-1)]
+	if err, ok := s.errs[s.sends]; ok {
+		s.sends++
+		return nil, err
+	}
+	reply := s.script[min(s.replies, len(s.script)-1)]
 	s.sends++
+	s.replies++
 	return reply, nil
 }
 
@@ -256,6 +264,38 @@ func TestClientPoll_UnknownTaskFailsAfterWait(t *testing.T) {
 	}
 	if !strings.Contains(notFound.Error(), scriptedTaskUUID) || !strings.Contains(notFound.Error(), "30s") {
 		t.Errorf("error %q does not name the task and the wait", notFound.Error())
+	}
+}
+
+// TestClientPoll_FailedSendRestartsTheWait: a send that fails is no answer, so
+// the answers with no record before it and after it are not counted as one
+// stretch, as a link that drops for a while would otherwise make them.
+func TestClientPoll_FailedSendRestartsTheWait(t *testing.T) {
+	clock := &fakeClock{now: time.Unix(0, 0)}
+	tr := &scriptedTransport{
+		script: [][]json.RawMessage{{unknownItem(t)}},
+		// The third send, at 30s, fails.
+		errs: map[int]error{
+			2: errors.New("connection reset"),
+		},
+		clock: clock,
+		step:  10 * time.Second,
+	}
+	c := NewClient(tr, slog.Default())
+	c.now = clock.Now
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, err := c.Poll(ctx, uuid.MustParse(scriptedTaskUUID), time.Millisecond, 1, nil)
+
+	notFound, ok := errors.AsType[*TaskNotFoundError](err)
+	if !ok {
+		t.Fatalf("expected a TaskNotFoundError, got %v", err)
+	}
+	// No record at 10s and 20s, no answer at 30s, then no record from 40s: the
+	// wait counts from 40s and ends at 70s, the 7th send.
+	if tr.sends != 7 || notFound.Waited != 30*time.Second {
+		t.Errorf("failed on send %d after %s, want send 7 after 30s", tr.sends, notFound.Waited)
 	}
 }
 

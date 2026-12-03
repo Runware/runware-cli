@@ -599,8 +599,8 @@ func TestClientRun_SyncHandedOffTaskFails(t *testing.T) {
 }
 
 // TestClientRun_SyncHandedOffKeepsWaitingOnNoRecord: a sync task the server
-// handed back still processing is polled for however long getResponse has no
-// record of it, since nothing shows whether getResponse lists such a task.
+// handed back still processing, which the API continues as async, is polled
+// for however long getResponse has no record of it, as an async one is.
 func TestClientRun_SyncHandedOffKeepsWaitingOnNoRecord(t *testing.T) {
 	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", "sync"))
 	unknown := []json.RawMessage{unknownItem(t)}
@@ -635,22 +635,26 @@ func TestClientRun_SyncHandedOffKeepsWaitingOnNoRecord(t *testing.T) {
 	}
 }
 
-// TestClientRun_AsyncTaskWithNoRecordFails: an async task the API acknowledged
-// and then has no record of fails, as runware result does.
-func TestClientRun_AsyncTaskWithNoRecordFails(t *testing.T) {
+// TestClientRun_AsyncTaskKeepsWaitingOnNoRecord: an async task the API
+// acknowledged is polled for however long getResponse has no record of it,
+// since the acknowledgment shows the API received it. Failing would leave it
+// running and billed while the user ran it again.
+func TestClientRun_AsyncTaskKeepsWaitingOnNoRecord(t *testing.T) {
 	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("videoInference", "async"))
 	ack := rawJSON(t, map[string]any{
 		fieldTaskType: "videoInference",
 		fieldTaskUUID: "some-uuid",
 	})
+	script := [][]json.RawMessage{{ack}}
+	for range 9 {
+		script = append(script, []json.RawMessage{unknownItem(t)})
+	}
+	script = append(script, []json.RawMessage{successItem(t, nil)})
 	clock := &fakeClock{now: time.Unix(0, 0)}
 	tr := &scriptedTransport{
-		script: [][]json.RawMessage{
-			{ack},
-			{unknownItem(t)},
-		},
-		clock: clock,
-		step:  10 * time.Second,
+		script: script,
+		clock:  clock,
+		step:   10 * time.Second,
 	}
 	c := NewClient(tr, slog.Default())
 	c.schemaBaseURLOverride = srv.URL + "/"
@@ -658,11 +662,14 @@ func TestClientRun_AsyncTaskWithNoRecordFails(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	_, err := c.Run(ctx, testModelAIR, nil, RunOptions{
+	results, err := c.Run(ctx, testModelAIR, nil, RunOptions{
 		PollInterval: time.Millisecond,
 	})
 
-	if _, ok := errors.AsType[*TaskNotFoundError](err); !ok {
-		t.Fatalf("expected a TaskNotFoundError, got %v", err)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(results))
 	}
 }

@@ -13,8 +13,9 @@ For async delivery, use this to resume waiting when "runware run" was
 interrupted before the task completed. The taskUUID is printed when the
 task is first submitted.
 
-Only an async task can be read back. The API keeps no record of a sync task
-for this, so for one, as for a taskUUID it never received, the command fails
+Only an async task can be read back, or a sync one that came back still
+processing, which the API continues as async. It keeps no record of any other
+sync task, so for one, as for a taskUUID it never received, the command fails
 once the API has answered for 30 seconds that it has no record of it.
 
 ```

@@ -26,8 +26,9 @@ type Client struct {
 
 // unknownTaskWait is how long Poll accepts getResponse rows with no record of
 // the task. A task the API received shows its own taskType within a second of
-// its acknowledgment, while a taskUUID it never received, or a sync task, gets
-// a "getResponse" row in "processing" for as long as it is asked.
+// its acknowledgment, while a taskUUID it never received, or a sync task that
+// finished in its own request, gets a "getResponse" row in "processing" for as
+// long as it is asked.
 const unknownTaskWait = 30 * time.Second
 
 // NewClient creates a Client backed by the given transport.
@@ -190,8 +191,9 @@ func (c *Client) submit(ctx context.Context, payload map[string]any) ([]json.Raw
 // For async delivery Run polls until a success result is received or the context
 // is canceled. For sync delivery the submit response is returned directly, unless
 // the task was still processing when the server stopped waiting, in which case
-// Run polls for it the same way, except that a task getResponse has no record of
-// is waited for rather than failed: nothing shows whether it lists such a task.
+// the API continues it as async and Run polls for it the same way. Unlike Poll,
+// Run never fails a task for getResponse having no record of it: its submission
+// already showed that the API received it.
 func (c *Client) Run(ctx context.Context, model string, args []string, opts RunOptions) ([]json.RawMessage, error) {
 	if model == "" {
 		return nil, ErrModelRequired
@@ -311,8 +313,7 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 		}
 		interval := opts.PollInterval
 		minResults := max(extractInt(payload, "numberResults"), 1)
-		failUnknown := deliveryMethod == string(DeliveryMethodAsync)
-		return c.poll(ctx, taskUUID, interval, minResults, opts.OnProgress, failUnknown)
+		return c.poll(ctx, taskUUID, interval, minResults, opts.OnProgress, false)
 	}
 
 	return initialResults, nil
@@ -484,6 +485,9 @@ func (c *Client) poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 			if c.logger.Enabled(ctx, slog.LevelDebug) {
 				c.logger.Debug("poll error", "err", err)
 			}
+			// A failed send is no answer, so the answers with no record of the
+			// task start over, as after an empty reply.
+			unknownSince = time.Time{}
 		} else {
 			// Evaluate each poll cycle independently: the server re-sends all
 			// completed results on every getResponse call, so accumulating across
