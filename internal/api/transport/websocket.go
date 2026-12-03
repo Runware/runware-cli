@@ -1091,12 +1091,15 @@ func (t *WSTransport) retireConn(conn *websocket.Conn) {
 		reconnect = make(chan struct{})
 		t.reconnectCh = reconnect
 	}
-	// Detached under mu, which the reconnect needs, so no request of the next
-	// connection can be among them, whatever order the rest runs in.
+	// Closed before the requests in flight are detached: a Send that captured
+	// conn and registers after the detach then fails its write and goes again,
+	// instead of writing to a connection no reader answers for. Detached under
+	// mu, which the reconnect needs, so no request of the next connection can be
+	// among them, whatever order the rest runs in.
+	conn.Close() //nolint:errcheck,gosec
 	lost := t.detachInflight()
 	t.mu.Unlock()
 
-	conn.Close() //nolint:errcheck,gosec
 	if reconnect != nil {
 		go t.reconnectLoop(reconnect) //nolint:contextcheck
 	}
