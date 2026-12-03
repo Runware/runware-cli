@@ -22,10 +22,7 @@ var ErrModelUploadTransport = errors.New("model upload requires the WebSocket tr
 
 // readBackStoppedError is how reading a lost reply back ends when the caller
 // stops it. The task may still have run, so the error keeps lost, which names
-// it, and it is resumable, so the CLI prints it even when interrupted. Its text
-// says when runware result can still collect the task: getResponse follows a
-// sync task only when an HTTP request outlasts the server's sync wait and the
-// task goes on as async, never one whose WebSocket dropped.
+// it, and it is resumable, so the CLI prints it even when interrupted.
 type readBackStoppedError struct {
 	lost     error
 	cause    error
@@ -33,13 +30,35 @@ type readBackStoppedError struct {
 }
 
 func (e *readBackStoppedError) Error() string {
-	return fmt.Sprintf("%v. Reading it back stopped (%v) before it showed whether the task ran. runware result %s can still read it back only if it was sent over HTTP and ran past the server's 120 s sync wait", e.lost, e.cause, e.taskUUID)
+	return fmt.Sprintf("%v. Reading it back stopped (%v) before it showed the task's outcome. %s", e.lost, e.cause, readBackHint(e.taskUUID))
 }
 
 func (e *readBackStoppedError) Unwrap() []error { return []error{e.cause, e.lost} }
 
 // Resumable marks the error as one the CLI prints even when interrupted.
 func (*readBackStoppedError) Resumable() {}
+
+// readBackGaveUpError is how reading a lost reply back ends when it gives up
+// without the task's outcome. It keeps lost, which names the task and gives the
+// CLI its responseLost code.
+type readBackGaveUpError struct {
+	lost     error
+	taskUUID uuid.UUID
+}
+
+func (e *readBackGaveUpError) Error() string {
+	return fmt.Sprintf("%v. %s", e.lost, readBackHint(e.taskUUID))
+}
+
+func (e *readBackGaveUpError) Unwrap() error { return e.lost }
+
+// readBackHint says when runware result can still collect a sync task whose
+// reply was lost. getResponse follows a sync task only when it was sent over
+// HTTP and ran past the server's sync wait, which goes on as async even after
+// the connection dropped, and never one whose WebSocket dropped.
+func readBackHint(taskUUID uuid.UUID) string {
+	return fmt.Sprintf("runware result %s can still read it back only if it was sent over HTTP and ran past the server's 120 s sync wait", taskUUID)
+}
 
 // TaskNotFoundError is returned by Poll when getResponse kept answering
 // without any record of the task for the whole wait: a taskUUID the API never

@@ -47,10 +47,10 @@ const lostReplyNotFoundWait = 30 * time.Second
 const lostReplyUnreachableWait = 30 * time.Second
 
 // lostReplyOutcomeWait is how long reading a lost reply back accepts replies
-// in a row that show neither the task running nor an outcome, such as an empty
-// reply or a response with neither data nor errors. Those may never change,
-// unlike the record of a running task, which shows a null response until the
-// task ends.
+// that show neither the task running nor an outcome, such as an empty reply or
+// a response with neither data nor errors, from the first of them until one
+// shows the task running. Those may never change, unlike the record of a
+// running task, which shows a null response until the task ends.
 const lostReplyOutcomeWait = 30 * time.Second
 
 // NewClient creates a Client backed by the given transport.
@@ -431,15 +431,20 @@ func retryableRead(err error) bool {
 // lostReplyNotFoundWait from the start, through reads that fail in a way
 // retryableRead accepts for lostReplyUnreachableWait in a row, which also
 // bounds each read, and through replies that show neither a running task nor
-// an outcome for lostReplyOutcomeWait in a row. A task that failed comes back
-// with its own error, and any other failed read, or a wait that runs out,
-// gives up with lost, which names the task. Stopped by the caller, it still
-// names the task.
+// an outcome for lostReplyOutcomeWait from the first of them, until one shows
+// the task running. A task that failed comes back with its own error. Any
+// other failed read, or a wait that runs out, gives up with lost, which names
+// the task, and says when runware result can still collect it. Stopped by the
+// caller, it says the same.
 func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval time.Duration, lost error) ([]json.RawMessage, error) {
 	if interval <= 0 {
 		interval = 2 * time.Second
 	}
 	c.logger.Info("reply lost, reading the result back with getTaskDetails", "taskUUID", taskID)
+	gaveUp := &readBackGaveUpError{
+		lost:     lost,
+		taskUUID: taskID,
+	}
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
@@ -466,7 +471,7 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 			budget -= time.Since(unreachableSince)
 		}
 		if budget <= 0 {
-			return nil, lost
+			return nil, gaveUp
 		}
 		readCtx, cancelRead := context.WithTimeout(ctx, budget)
 		data, err := c.transport.Send(readCtx, []any{
@@ -498,14 +503,14 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 					continue
 				}
 			}
-			return nil, lost
+			return nil, gaveUp
 		}
 		unreachableSince = time.Time{}
 
 		if len(data) > 0 {
-			var details taskDetailsItem
-			if err := json.Unmarshal(data[0], &details); err != nil {
-				return nil, lost
+			var details *taskDetailsItem
+			if err := json.Unmarshal(data[0], &details); err != nil || details == nil {
+				return nil, gaveUp
 			}
 			if string(details.Response) == "null" {
 				noOutcomeSince = time.Time{}
@@ -514,7 +519,7 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 			var outcome taskDetailsResponse
 			if len(details.Response) > 0 {
 				if err := json.Unmarshal(details.Response, &outcome); err != nil {
-					return nil, lost
+					return nil, gaveUp
 				}
 			}
 			if len(outcome.Errors) > 0 {
@@ -528,7 +533,7 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 			noOutcomeSince = readStart
 		}
 		if time.Since(noOutcomeSince) >= c.lostReplyOutcomeWait {
-			return nil, lost
+			return nil, gaveUp
 		}
 	}
 }

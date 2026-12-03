@@ -797,12 +797,25 @@ const fieldResponse = "response"
 // lostTaskUUID names the task whose reply the tests below lose.
 const lostTaskUUID = "lost"
 
-// requireLost fails unless err is the lost reply's error itself, not a
-// read-back that ran out of time and wraps it.
+// requireLost fails unless err is the lost reply's error itself, from a task
+// that was not read back.
 func requireLost(t *testing.T, err, lost error) {
 	t.Helper()
-	if _, stopped := errors.AsType[*readBackStoppedError](err); stopped || !errors.Is(err, lost) {
+	if err != lost { //nolint:errorlint // the error itself, not one that wraps it
 		t.Fatalf("expected the lost reply's error, got %v", err)
+	}
+}
+
+// requireGaveUp fails unless err is a read-back that gave up: the lost reply's
+// error, with the command that may still collect the task.
+func requireGaveUp(t *testing.T, err, lost error) {
+	t.Helper()
+	gaveUp, ok := errors.AsType[*readBackGaveUpError](err)
+	if !ok || !errors.Is(err, lost) {
+		t.Fatalf("expected a read-back that gave up with the lost reply's error, got %v", err)
+	}
+	if want := lost.Error() + ". " + readBackHint(gaveUp.taskUUID); gaveUp.taskUUID == uuid.Nil || err.Error() != want {
+		t.Errorf("error %q, want %q for the submitted task", err, want)
 	}
 }
 
@@ -888,7 +901,7 @@ func TestClientRun_LostSyncReplyGivesUpOnNotFound(t *testing.T) {
 		mockResponse{err: taskNotFound()},
 	)
 
-	requireLost(t, err, lost)
+	requireGaveUp(t, err, lost)
 }
 
 // TestClientRun_LostSyncReplyReturnsTheTaskError: a task that failed comes back
@@ -921,7 +934,7 @@ func TestClientRun_LostSyncReplyGivesUpOnAFailedRead(t *testing.T) {
 		mockResponse{err: refused},
 	)
 
-	requireLost(t, err, lost)
+	requireGaveUp(t, err, lost)
 }
 
 // TestClientRun_LostSyncReplyRidesOutAPassingFailure: a server error, a rate
@@ -959,7 +972,7 @@ func TestClientRun_LostSyncReplyRidesOutAPassingFailure(t *testing.T) {
 			mockResponse{data: detailsReply(t, []json.RawMessage{image}, nil)},
 		)
 
-		requireLost(t, err, lost)
+		requireGaveUp(t, err, lost)
 	})
 }
 
@@ -1067,7 +1080,7 @@ func TestClientRun_LostReplyReadBackGivesUpOnRepliesWithNoOutcome(t *testing.T) 
 
 			mock, _, err, lost := runLostSync(t, "imageInference", nil, shortWait, reads...)
 
-			requireLost(t, err, lost)
+			requireGaveUp(t, err, lost)
 			if len(mock.captured) > len(reads) {
 				t.Errorf("the read-back ran through all %d reads instead of giving up after the wait", len(reads))
 			}
@@ -1122,6 +1135,7 @@ func TestClientRun_LostReplyRunningRecordRestartsTheOutcomeWait(t *testing.T) {
 func TestClientRun_LostReplyReadBackGivesUpOnAnUnreadableItem(t *testing.T) {
 	for name, item := range map[string]json.RawMessage{
 		"an item that is not an object":    json.RawMessage(`"not an object"`),
+		"an item that is null":             json.RawMessage(`null`),
 		"a response that is not an object": json.RawMessage(`{"taskType":"getTaskDetails","response":"not an object"}`),
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -1129,7 +1143,7 @@ func TestClientRun_LostReplyReadBackGivesUpOnAnUnreadableItem(t *testing.T) {
 				mockResponse{data: []json.RawMessage{item}},
 			)
 
-			requireLost(t, err, lost)
+			requireGaveUp(t, err, lost)
 		})
 	}
 }
@@ -1160,7 +1174,7 @@ func TestClientRun_LostReplyReadBackGivesUpOnAnotherError(t *testing.T) {
 		mockResponse{err: other},
 	)
 
-	requireLost(t, err, lost)
+	requireGaveUp(t, err, lost)
 	if len(mock.captured) != 2 {
 		t.Errorf("expected one read, got %d transport calls", len(mock.captured))
 	}
@@ -1234,7 +1248,7 @@ func TestClientRun_StoppedReadBackStillNamesTheTask(t *testing.T) {
 			// have run, and say when runware result can still collect it.
 			for _, want := range []string{
 				lost.Error(),
-				"Reading it back stopped (" + context.Canceled.Error() + ") before it showed whether the task ran",
+				"Reading it back stopped (" + context.Canceled.Error() + ") before it showed the task's outcome",
 				"runware result " + submittedTaskUUID(t, &tr.mockTransport) + " can still read it back only if it was sent over HTTP and ran past the server's 120 s sync wait",
 			} {
 				if !strings.Contains(err.Error(), want) {
@@ -1319,7 +1333,7 @@ func TestClientRun_LostReplyReadBackStopsRetryingAnUnreachableAPI(t *testing.T) 
 
 	mock, _, err, lost := runLostSync(t, "imageInference", nil, shortWait, reads...)
 
-	requireLost(t, err, lost)
+	requireGaveUp(t, err, lost)
 	if len(mock.captured) >= 500 {
 		t.Errorf("the read-back ran through all %d failing reads instead of giving up after the wait", len(mock.captured))
 	}
@@ -1388,7 +1402,7 @@ func TestClientRun_LostReplySpentWaitSendsNoRead(t *testing.T) {
 		mockResponse{err: refusedDial()},
 	)
 
-	requireLost(t, err, lost)
+	requireGaveUp(t, err, lost)
 	if len(mock.captured) != 2 {
 		t.Errorf("expected the submission and one read, got %d transport calls", len(mock.captured))
 	}
@@ -1447,7 +1461,7 @@ func TestClientRun_LostReplyReadGetsWhatIsLeftOfTheWait(t *testing.T) {
 		PollInterval: time.Millisecond,
 	})
 
-	requireLost(t, err, lost)
+	requireGaveUp(t, err, lost)
 	if len(tr.deadlines) != 2 {
 		t.Fatalf("expected two reads, got %d", len(tr.deadlines))
 	}
@@ -1508,7 +1522,7 @@ func TestClientRun_LostReplyReadThatStallsIsBounded(t *testing.T) {
 		PollInterval: interval,
 	})
 
-	requireLost(t, err, lost)
+	requireGaveUp(t, err, lost)
 	if tr.readStart.IsZero() {
 		t.Fatal("the read-back sent no read")
 	}
