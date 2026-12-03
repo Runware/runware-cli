@@ -1,15 +1,12 @@
 package serverless
 
 import (
-	"bytes"
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/log"
 	serverlessapi "github.com/runware/runware-cli/internal/api/serverless"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -128,7 +125,7 @@ func newScaleFlagCmd() (*cobra.Command, *scaleFlags) {
 // the only way a person learns how high --shm-size may go.
 func TestAppsScale_ShowsTheShmSizeLimit(t *testing.T) {
 	const limit = "must be at most 49152, the memory in MiB of a l40s worker with 1 GPUs"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	run := runServerlessAgainst(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPatch || r.URL.Path != testAppsPath+"/"+testAppID {
 			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -139,18 +136,8 @@ func TestAppsScale_ShowsTheShmSizeLimit(t *testing.T) {
 		_, _ = io.WriteString(w, `{"type":"about:blank","title":"Unprocessable Entity","status":422,`+
 			`"detail":"/configuration/shmSizeMib: `+limit+`",`+
 			`"errors":[{"pointer":"/configuration/shmSizeMib","detail":"`+limit+`"}]}`)
-	}))
-	defer srv.Close()
-
-	t.Setenv("RUNWARE_API_KEY", "test-key")
-	t.Setenv("RUNWARE_SERVERLESS_BASE_URL", srv.URL)
-
-	cmd := newAppsScaleCmd(log.New(io.Discard))
-	cmd.SetOut(&bytes.Buffer{})
-	cmd.SetErr(&bytes.Buffer{})
-	cmd.SetArgs([]string{testAppID, testShmSizeFlag, "10000000"})
-	err := cmd.Execute()
-	if err == nil || !strings.Contains(err.Error(), limit) {
-		t.Fatalf("err = %v, want it to name the limit", err)
+	}, testAppsGroup, "scale", testAppID, testShmSizeFlag, "10000000")
+	if got := printedError(t, run.err); !strings.Contains(got, limit) {
+		t.Fatalf("printed %q, want it to name the limit", got)
 	}
 }

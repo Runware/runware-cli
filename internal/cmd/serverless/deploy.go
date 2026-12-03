@@ -37,7 +37,7 @@ const appNameFlag = "name"
 // shmSizeFlag sets the worker's /dev/shm size in MiB on deploy and apps scale.
 const shmSizeFlag = "shm-size"
 
-const shmSizeHelp = "Size of the worker's /dev/shm in MiB (server default 2048; at most the worker's memory, which --gpu-type and --gpus-per-worker set). /dev/shm in use counts against the worker's memory, and a change makes the next worker start cold"
+const shmSizeHelp = "Size of the worker's /dev/shm in MiB (server default 2048, or the worker's memory when smaller; at least 64, at most the worker's memory, which --gpu-type and --gpus-per-worker set). /dev/shm in use counts against the worker's memory, and a change makes the next worker start cold"
 
 // createOnlyDeployFlags apply to CreateApp only. On an existing app a flag is
 // accepted when its value matches the app, and a changed value is rejected, so

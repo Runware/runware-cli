@@ -391,57 +391,13 @@ func TestDeployCreate_RejectsAvailableWorkersPctBeforeUpload(t *testing.T) {
 }
 
 func TestDeployCreate_SendsSecretsAndMinAvailableWorkers(t *testing.T) {
-	dir := t.TempDir()
-	writeTree(t, dir, map[string]string{testModelFile: testPySource})
-
 	var created serverlessapi.AppCreate
-	var creates int
-	serveSourceUpload := newSourceUploadStub(t)
-
-	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if serveSourceUpload(w, r) {
-			return
-		}
-		switch {
-		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/apps/"):
-			w.Header().Set("Content-Type", "application/problem+json")
-			w.WriteHeader(http.StatusNotFound)
-			_, _ = w.Write([]byte(`{"type":"about:blank","title":"Not Found","status":404}`))
-		case r.Method == http.MethodPost && r.URL.Path == testAppsPath:
-			creates++
-			if err := json.NewDecoder(r.Body).Decode(&created); err != nil {
-				t.Errorf("decode create: %v", err)
-				return
-			}
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusCreated)
-			_, _ = w.Write([]byte(activeAppBody("")))
-		default:
-			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	defer api.Close()
-
-	t.Setenv("RUNWARE_API_KEY", "test-key")
-	t.Setenv("RUNWARE_SERVERLESS_BASE_URL", api.URL)
-
-	cmd := newDeployCmd(log.New(io.Discard))
-	cmd.SetOut(&bytes.Buffer{})
-	cmd.SetErr(&bytes.Buffer{})
-	cmd.SetArgs([]string{
-		testModelFile,
-		"--src-dir", dir,
-		testIDFlag, testAppID,
-		testGPUTypeFlag, testGPUType,
+	body := runDeployCreate(t, append(codeDeployArgs(t),
 		testSecretFlag, "API_KEY=INFERENCE_KEY",
 		testMinAvailableWorkersFlag, "1",
-	})
-	if err := cmd.Execute(); err != nil {
-		t.Fatalf("deploy: %v", err)
-	}
-	if creates != 1 {
-		t.Fatalf("creates = %d, want 1", creates)
+	)...)
+	if err := json.Unmarshal(body, &created); err != nil {
+		t.Fatalf("decode create: %v", err)
 	}
 	if created.Secrets == nil || len(*created.Secrets) != 1 {
 		t.Fatalf("secrets = %#v", created.Secrets)
@@ -455,14 +411,21 @@ func TestDeployCreate_SendsSecretsAndMinAvailableWorkers(t *testing.T) {
 	}
 }
 
-// runDeployCreate runs a code deploy that creates testAppID with args added,
-// and returns the configuration object the create sent.
-func runDeployCreate(t *testing.T, args ...string) map[string]json.RawMessage {
+// codeDeployArgs are the arguments of a code deploy that creates testAppID
+// from a new source directory.
+func codeDeployArgs(t *testing.T) []string {
 	t.Helper()
 	dir := t.TempDir()
 	writeTree(t, dir, map[string]string{testModelFile: testPySource})
+	return []string{testModelFile, testSrcDirFlag, dir, testIDFlag, testAppID, testGPUTypeFlag, testGPUType}
+}
 
-	var created map[string]json.RawMessage
+// runDeployCreate runs deploy with args against an API that has no such app,
+// and returns the body of the one create it sent.
+func runDeployCreate(t *testing.T, args ...string) []byte {
+	t.Helper()
+	var created []byte
+	var creates int
 	serveSourceUpload := newSourceUploadStub(t)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if serveSourceUpload(w, r) {
@@ -474,14 +437,13 @@ func runDeployCreate(t *testing.T, args ...string) map[string]json.RawMessage {
 			w.WriteHeader(http.StatusNotFound)
 			_, _ = w.Write([]byte(`{"type":"about:blank","title":"Not Found","status":404}`))
 		case r.Method == http.MethodPost && r.URL.Path == testAppsPath:
-			var body map[string]json.RawMessage
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Errorf("decode create: %v", err)
+			creates++
+			body, err := io.ReadAll(r.Body)
+			if err != nil {
+				t.Errorf("read create: %v", err)
 				return
 			}
-			if err := json.Unmarshal(body["configuration"], &created); err != nil {
-				t.Errorf("decode configuration: %v", err)
-			}
+			created = body
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusCreated)
 			_, _ = w.Write([]byte(activeAppBody("")))
@@ -498,29 +460,62 @@ func runDeployCreate(t *testing.T, args ...string) map[string]json.RawMessage {
 	cmd := newDeployCmd(log.New(io.Discard))
 	cmd.SetOut(&bytes.Buffer{})
 	cmd.SetErr(&bytes.Buffer{})
-	cmd.SetArgs(append([]string{testModelFile, testSrcDirFlag, dir, testIDFlag, testAppID, testGPUTypeFlag, testGPUType}, args...))
+	cmd.SetArgs(args)
 	if err := cmd.Execute(); err != nil {
 		t.Fatalf("deploy: %v", err)
 	}
-	if created == nil {
-		t.Fatal("deploy did not create the app")
+	if creates != 1 {
+		t.Fatalf("creates = %d, want 1", creates)
 	}
 	return created
+}
+
+// createdShmSize returns the create's configuration.shmSizeMib as sent, and
+// whether the key was there at all.
+func createdShmSize(t *testing.T, body []byte) (string, bool) {
+	t.Helper()
+	var create struct {
+		Configuration map[string]json.RawMessage `json:"configuration"`
+	}
+	if err := json.Unmarshal(body, &create); err != nil {
+		t.Fatalf("decode create: %v", err)
+	}
+	got, ok := create.Configuration["shmSizeMib"]
+	return string(got), ok
 }
 
 // --shm-size reaches the create, and without it the key stays out so the
 // server's own default applies.
 func TestDeployCreate_ShmSize(t *testing.T) {
 	t.Run("flag sets it", func(t *testing.T) {
-		cfg := runDeployCreate(t, testShmSizeFlag, "4096")
-		if got := string(cfg["shmSizeMib"]); got != "4096" {
+		got, _ := createdShmSize(t, runDeployCreate(t, append(codeDeployArgs(t), testShmSizeFlag, "4096")...))
+		if got != "4096" {
 			t.Fatalf("shmSizeMib = %s, want 4096", got)
 		}
 	})
 	t.Run("absent flag sends nothing", func(t *testing.T) {
-		cfg := runDeployCreate(t)
-		if got, ok := cfg["shmSizeMib"]; ok {
+		if got, ok := createdShmSize(t, runDeployCreate(t, codeDeployArgs(t)...)); ok {
 			t.Fatalf("shmSizeMib = %s, want the key omitted", got)
+		}
+	})
+}
+
+// compute.shmSizeMib in runware.yaml reaches the create, and --shm-size wins
+// over it.
+func TestDeployFrom_ShmSizeFromManifest(t *testing.T) {
+	url := serveArchive(t, buildTestArchive(t, []archiveEntry{
+		{name: manifestFile, body: "configVersion: 1\nid: " + testAppID + "\nsource:\n  type: code\n  entry: " + testModelFile + "\ncompute:\n  gpuType: " + testGPUType + "\n  shmSizeMib: 8192\n"},
+		{name: testModelFile, body: testPySource},
+	}))
+
+	t.Run("manifest sets it", func(t *testing.T) {
+		if got, _ := createdShmSize(t, runDeployCreate(t, testFromFlag, url)); got != "8192" {
+			t.Fatalf("shmSizeMib = %s, want the manifest's 8192", got)
+		}
+	})
+	t.Run("flag wins", func(t *testing.T) {
+		if got, _ := createdShmSize(t, runDeployCreate(t, testFromFlag, url, testShmSizeFlag, "4096")); got != "4096" {
+			t.Fatalf("shmSizeMib = %s, want the passed 4096", got)
 		}
 	})
 }
