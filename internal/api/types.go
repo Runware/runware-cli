@@ -25,15 +25,28 @@ type RunOptions struct {
 	// polling. It may be nil.
 	OnProgress func(int)
 
-	// OnSubmit is called with the generated task UUID after the initial request is
-	// submitted but before async polling begins. It may be nil.
-	OnSubmit func(taskUUID uuid.UUID)
+	// OnSubmit is called with the task Run sent, once the API has taken it and
+	// before Run polls for its result or, with NoWait, returns. It may be nil.
+	OnSubmit func(Submission)
+
+	// NoWait makes Run return the acknowledgment of an async submission instead
+	// of polling for its result, which runware result collects later. A sync
+	// task (ErrNoWaitSync), or one whose schema offers no async delivery
+	// (ErrNoWaitNoAsync), is refused before it is sent, since it cannot be
+	// collected later.
+	NoWait bool
 
 	// Validate enables client-side validation of required and conditional
 	// constraints against the model schema. Off by default so the API remains the
 	// source of truth for requirements (the fetched schema can disagree with the
 	// live API).
 	Validate bool
+}
+
+// Submission is a task Run sent: the taskUUID and taskType it sent.
+type Submission struct {
+	TaskUUID uuid.UUID
+	TaskType string
 }
 
 // ImageInferenceRequest contains fields for the imageInference task type.
@@ -214,6 +227,7 @@ type GetResponseRequest struct {
 // poll call. Status is "success", "processing", or "error"; Progress is the
 // completion percentage reported for "processing" items.
 type pollResponseItem struct {
+	TaskType string `json:"taskType"`
 	Status   string `json:"status"`
 	Progress int    `json:"progress"`
 	Code     string `json:"code"`

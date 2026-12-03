@@ -14,6 +14,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/google/uuid"
+	"github.com/runware/runware-cli/internal/api"
 	"github.com/runware/runware-cli/internal/cmdutil"
 	runwarehttp "github.com/runware/runware-cli/internal/http"
 	"github.com/runware/runware-cli/internal/output"
@@ -109,6 +110,68 @@ func handleResults(cmd *cobra.Command, logger *log.Logger, results []json.RawMes
 		}
 	}
 	return nil
+}
+
+// printSubmitted prints the acknowledgment of a task sent with --no-wait and
+// says how to collect the result. The task runs whatever the reply looks like,
+// so its taskUUID must reach the user and a script: the printed acknowledgment
+// carries the taskUUID and taskType that were sent, whatever the reply says or
+// leaves out, a reply that is empty or not an object prints those alone, and
+// the collect command names the same task.
+func printSubmitted(cmd *cobra.Command, logger *log.Logger, sub api.Submission, acks []json.RawMessage) error {
+	if len(acks) == 0 {
+		acks = []json.RawMessage{json.RawMessage("{}")}
+	}
+	format := cmdutil.FormatFor(cmd)
+	for _, raw := range acks {
+		var parsed map[string]any
+		if err := json.Unmarshal(raw, &parsed); err != nil {
+			logger.Warn("The acknowledgment is not an object, so only the task that was sent is printed", "acknowledgment", string(raw))
+		}
+		if parsed == nil {
+			parsed = map[string]any{}
+		}
+		parsed[fieldTaskUUID] = sub.TaskUUID.String()
+		parsed[fieldTaskType] = sub.TaskType
+		if format == output.FormatJSON || format == output.FormatYAML {
+			if err := emitRaw(format, parsed); err != nil {
+				return err
+			}
+		} else if err := output.Print(format, ackResult(parsed)); err != nil {
+			return err
+		}
+	}
+	logger.Info("Collect the result with: " + resultCommand(sub))
+	return nil
+}
+
+// resultCommand is the runware result command that collects sub.
+func resultCommand(sub api.Submission) string {
+	return "runware result " + sub.TaskUUID.String()
+}
+
+// ackResult lays an acknowledgment out as a table: taskUUID and taskType first,
+// then every other field in key order. buildRunResult would leave taskType out
+// and put media fields first.
+func ackResult(parsed map[string]any) runResult {
+	var res runResult
+	for _, key := range []string{fieldTaskUUID, fieldTaskType} {
+		if v, ok := parsed[key]; ok {
+			res.fields = append(res.fields, runResultField{
+				key:   key,
+				value: formatValue(v),
+			})
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(parsed)) {
+		if key != fieldTaskUUID && key != fieldTaskType {
+			res.fields = append(res.fields, runResultField{
+				key:   key,
+				value: formatValue(parsed[key]),
+			})
+		}
+	}
+	return res
 }
 
 // emitRaw prints a single parsed result as JSON or YAML.

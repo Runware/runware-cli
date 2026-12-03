@@ -17,6 +17,9 @@ conditional constraints client-side before submitting.
 If the schema cannot determine the task type (e.g. for community or custom
 fine-tuned models), specify it explicitly with --task-type.
 
+Pass --no-wait to submit an async task and exit once the API has accepted it,
+printing its taskUUID. Collect the result later with "runware result".
+
 When --preset is provided, the preset's model and parameters are used as
 defaults. Any key=value arguments on the command line override the preset.
 The model positional argument may be omitted when --preset supplies one.
@@ -62,6 +65,10 @@ runware run <model> [key=value ...] [flags]
   # Caption (inspect returned fields/URLs)
   runware run memories:1@1 --task-type caption --format json --no-download inputs.video="https://assets.runware.ai/assets/inputs/42b64dcb-3c21-4b50-83ab-779d338dde47.mp4"
 
+  # Submit now, collect the result later
+  runware run klingai:kling-video@3.0-turbo positivePrompt="Ocean waves at sunset" width=1920 height=1080 --no-wait
+  runware result <taskUUID>
+
   # Load a saved preset, overriding individual params
   runware run --preset portrait positivePrompt="Sunset over the ocean"
 
@@ -78,6 +85,7 @@ runware run <model> [key=value ...] [flags]
       --delivery-method string   Delivery method (sync or async) (default "async")
   -h, --help                     help for run
       --no-download              Skip auto-downloading media files (imageURL, videoURL, audioURL, outputs.files[].url)
+      --no-wait                  Submit an async task and print its taskUUID without waiting for the result (collect it with runware result)
       --output-dir string        Directory to save downloaded output files (default "./outputs")
       --poll-interval duration   Polling interval while waiting for a result (default 2s)
       --preset string            Load parameters from a saved preset (model and params used as defaults)
