@@ -606,17 +606,17 @@ func TestPrintSubmitted_NoAcknowledgmentPrintsWhatWasSent(t *testing.T) {
 	}
 }
 
-// TestPrintSubmitted_CollectsWithTheSentTask: whatever taskUUID the
-// acknowledgment carries, none or another one, stdout names the one that was
-// sent, and so does the command that collects the result.
+// TestPrintSubmitted_CollectsWithTheSentTask: whatever task the acknowledgment
+// names, none or another one, stdout names the one that was sent, and so does
+// the command that collects the result.
 func TestPrintSubmitted_CollectsWithTheSentTask(t *testing.T) {
 	sub := submittedForTest()
 	for name, ack := range map[string]map[string]any{
 		"no taskUUID": {
 			fieldTaskType: taskTypeVideo,
 		},
-		"another taskUUID": {
-			fieldTaskType: taskTypeVideo,
+		"another taskUUID and taskType": {
+			fieldTaskType: "imageInference",
 			fieldTaskUUID: "7fbf4fc9-5b61-461c-84a4-1e496da4debb",
 		},
 	} {
@@ -637,8 +637,8 @@ func TestPrintSubmitted_CollectsWithTheSentTask(t *testing.T) {
 			if err := json.Unmarshal([]byte(out), &printed); err != nil {
 				t.Fatalf("stdout is not JSON: %v\n%s", err, out)
 			}
-			if printed[fieldTaskUUID] != sub.TaskUUID.String() {
-				t.Errorf("stdout = %v, want the taskUUID that was sent", printed)
+			if printed[fieldTaskUUID] != sub.TaskUUID.String() || printed[fieldTaskType] != sub.TaskType {
+				t.Errorf("stdout = %v, want the taskUUID and taskType that were sent", printed)
 			}
 			want := "runware result " + sub.TaskUUID.String()
 			if !strings.Contains(logged.String(), want) {

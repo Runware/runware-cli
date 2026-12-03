@@ -340,6 +340,86 @@ func TestPoll_WaitsForEveryListedRow(t *testing.T) {
 	}
 }
 
+// TestPoll_RowsThatCannotFinishAreNotWaitedFor: a row with a status other
+// than success or processing, or one that has no record of the task, never
+// turns success, so a cycle with a success item returns instead of waiting
+// for it.
+func TestPoll_RowsThatCannotFinishAreNotWaitedFor(t *testing.T) {
+	for name, row := range map[string]map[string]any{
+		"an unknown status": {
+			fieldTaskType: string(taskTypeImageInference),
+			fieldStatus:   "queued",
+		},
+		"no status": {
+			fieldTaskType: string(taskTypeImageInference),
+		},
+		"no record of the task": {
+			fieldTaskType: string(taskTypeGetResponse),
+			fieldStatus:   "processing",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw, err := json.Marshal(row)
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			mock := &mockTransport{
+				responses: []mockResponse{
+					{data: []json.RawMessage{successItem(t, nil), raw}},
+				},
+			}
+			c := NewClient(mock, slog.Default())
+			// A poll that waits on the row runs into this, so it fails, not hangs.
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+
+			results, err := c.Poll(ctx, uuid.Nil, time.Millisecond, 1, nil)
+
+			if err != nil || len(results) != 1 {
+				t.Fatalf("got %d results and %v, want the success item", len(results), err)
+			}
+		})
+	}
+}
+
+// TestPoll_UnreadableRowIsWaitedFor: a row this client cannot decode, such as
+// one with a fractional progress, may still be a result in progress, so it is
+// waited for.
+func TestPoll_UnreadableRowIsWaitedFor(t *testing.T) {
+	unreadable := json.RawMessage(`{"taskType":"imageInference","status":"processing","progress":12.5}`)
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{data: []json.RawMessage{successItem(t, nil), unreadable}},
+			{data: []json.RawMessage{successItem(t, nil), successItem(t, nil)}},
+		},
+	}
+	c := NewClient(mock, slog.Default())
+
+	results, err := c.Poll(context.Background(), uuid.Nil, time.Millisecond, 1, nil)
+
+	if err != nil || len(results) != 2 {
+		t.Fatalf("got %d results and %v, want both once the second row finished", len(results), err)
+	}
+}
+
+// TestPoll_MinResultsBelowOneWaitsForOne: a minResults below 1 still waits for
+// a result, instead of returning an empty cycle.
+func TestPoll_MinResultsBelowOneWaitsForOne(t *testing.T) {
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{data: []json.RawMessage{}},
+			{data: []json.RawMessage{successItem(t, nil)}},
+		},
+	}
+	c := NewClient(mock, slog.Default())
+
+	results, err := c.Poll(context.Background(), uuid.Nil, time.Millisecond, 0, nil)
+
+	if err != nil || len(results) != 1 {
+		t.Fatalf("got %d results and %v, want the one success item", len(results), err)
+	}
+}
+
 // TestPoll_NilProgressCallback: nil onProgress must not panic on processing items.
 func TestPoll_NilProgressCallback(t *testing.T) {
 	mock := &mockTransport{

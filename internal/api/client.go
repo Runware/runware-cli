@@ -489,13 +489,19 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 			// Evaluate each poll cycle independently: the server re-sends all
 			// completed results on every getResponse call, so accumulating across
 			// cycles would produce duplicates. We wait until one cycle returns
-			// at least minResults success items (they all arrive together once
-			// the task is done), or keep retrying while the task is processing.
+			// a success item for minResults and for every row it lists, or keep
+			// retrying while the task is processing. A row that cannot finish,
+			// with a status other than success or processing, or one that has no
+			// record of the task, is not waited for.
 			var cycleResults []json.RawMessage
+			listed := len(data)
 			for _, raw := range data {
 				var item pollResponseItem
 				if err := json.Unmarshal(raw, &item); err != nil {
 					continue
+				}
+				if item.TaskType == string(taskTypeGetResponse) || (item.Status != "success" && item.Status != "processing") {
+					listed--
 				}
 				switch item.Status {
 				case "success":
@@ -508,7 +514,7 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 					return nil, pollTerminalError(item)
 				}
 			}
-			if len(cycleResults) >= max(minResults, len(data)) {
+			if len(cycleResults) >= max(minResults, listed) {
 				return cycleResults, nil
 			}
 		}
