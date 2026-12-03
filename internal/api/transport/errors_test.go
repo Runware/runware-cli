@@ -50,6 +50,14 @@ func TestIsConnectionError(t *testing.T) {
 			expected: true,
 		},
 		{
+			name: "websocket dropped with the request in flight",
+			err: &ConnectionLostError{
+				TaskUUID: "aaaaaaaa-0000-0000-0000-00000000000e",
+				TaskType: "ping",
+			},
+			expected: true,
+		},
+		{
 			name: "http network failure",
 			err: fmt.Errorf("request failed: %w", &url.Error{
 				Op:  "Post",

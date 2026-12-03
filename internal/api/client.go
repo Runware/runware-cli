@@ -314,6 +314,9 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 	// Submit the request to the API.
 	initialResults, err := c.submit(ctx, payload)
 	if err != nil {
+		if _, lost := errors.AsType[*transport.ConnectionLostError](err); lost && deliveryMethod == string(DeliveryMethodAsync) {
+			return nil, fmt.Errorf("%w. If it was, wait for it with: runware result %s", err, taskUUID)
+		}
 		return nil, err
 	}
 	submitted := Submission{

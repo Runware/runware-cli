@@ -59,7 +59,7 @@ const (
 type WSOption func(*WSTransport)
 
 // WithMaxReconnectAttempts sets the maximum number of reconnection attempts
-// before the transport gives up and fails all in-flight requests.
+// before the transport gives up and fails the Send calls waiting for it.
 // Default is 10.
 func WithMaxReconnectAttempts(n int) WSOption {
 	return func(t *WSTransport) { t.maxReconnectAttempts = n }
@@ -69,6 +69,13 @@ func WithMaxReconnectAttempts(n int) WSOption {
 // production code should rely on the default (30s).
 func WithPingInterval(d time.Duration) WSOption {
 	return func(t *WSTransport) { t.pingInterval = d }
+}
+
+// WithInactivityTimeout overrides how long a connection may go without inbound
+// traffic before keepAlive drops it. Intended for testing; production code
+// should rely on the default (100s).
+func WithInactivityTimeout(d time.Duration) WSOption {
+	return func(t *WSTransport) { t.inactivityTimeout = d }
 }
 
 // WithReconnectBaseDelay overrides the base delay between reconnect attempts.
@@ -137,10 +144,12 @@ type wsAuthData struct {
 // expected result count so we can support multi-result tasks (numberResults > 1)
 // and clean up both lookup maps atomically.
 type inflightEntry struct {
-	taskType string
-	ch       chan wsResult
-	expected int // total results expected
-	received int // results dispatched so far
+	taskType       string
+	deliveryMethod string
+	ch             chan wsResult
+	expected       int           // total results expected
+	received       int           // results dispatched so far
+	done           chan struct{} // closed when the caller stops reading ch
 }
 
 // WSTransport implements [Transport] over a persistent WebSocket connection.
@@ -149,9 +158,9 @@ type inflightEntry struct {
 // Subsequent calls reuse the same connection.
 //
 // On connection loss the transport reconnects automatically with exponential
-// backoff. In-flight Send calls are preserved across reconnections; the server
-// replays buffered results via the connectionSessionUUID mechanism. Only when
-// the maximum reconnect attempts are exhausted are in-flight calls failed.
+// backoff, for the next Send. A Send still waiting for its reply fails at the
+// drop with a ConnectionLostError: the API does not deliver a reply on the
+// resumed session, so waiting across the reconnect would wait forever.
 //
 // Close is terminal — the transport cannot be reused after Close.
 type WSTransport struct {
@@ -161,6 +170,7 @@ type WSTransport struct {
 	logger               *slog.Logger
 	maxReconnectAttempts int
 	pingInterval         time.Duration
+	inactivityTimeout    time.Duration
 	reconnectBaseDelay   time.Duration
 	pollBurstWindow      time.Duration
 
@@ -218,6 +228,7 @@ func DialWS(ctx context.Context, apiKey, baseURL string, logger *slog.Logger, op
 		logger:               logger,
 		maxReconnectAttempts: 10,
 		pingInterval:         wsPingInterval,
+		inactivityTimeout:    wsInactivityTimeout,
 		reconnectBaseDelay:   wsReconnectBaseDelay,
 		pollBurstWindow:      wsPollBurstWindow,
 		inflight:             make(map[string]inflightEntry),
@@ -236,7 +247,7 @@ func DialWS(ctx context.Context, apiKey, baseURL string, logger *slog.Logger, op
 // connect establishes the WebSocket connection and authenticates with the API.
 // It is safe to call multiple times; subsequent calls are no-ops if already
 // connected. If a previous connectionSessionUUID is held, it is sent in the
-// auth request so the server can replay any buffered results.
+// auth request to resume the session. The API delivers no earlier reply on it.
 //
 // connect returns an error if called after Close.
 func (t *WSTransport) connect(ctx context.Context) error {
@@ -469,10 +480,6 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 		return nil, ErrNoAPIKey
 	}
 
-	if err := t.ensureConnected(ctx); err != nil {
-		return nil, err
-	}
-
 	// Marshal once; also extract task UUIDs, task types, and expected result
 	// counts from the same pass.
 	body, metas, err := marshalAndExtractTaskMeta(tasks)
@@ -484,17 +491,10 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 		t.logger.Debug("ws send", "body", string(redactTasks(body)))
 	}
 
-	// Capture conn under mu so we have a stable reference for the write.
-	t.mu.Lock()
-	conn := t.conn
-	t.mu.Unlock()
-	if conn == nil {
-		return nil, CreateRunwareError(
-			"connectionFailed",
-			"WebSocket connection is not established",
-			RunwareErrorDetails{},
-		)
-	}
+	localChans := make(map[string]chan wsResult, len(metas))
+	done := make(chan struct{})
+	defer close(done)
+
 	// Register in-flight channels before writing so the reader can dispatch
 	// results immediately after the write completes.
 	//
@@ -502,41 +502,33 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 	// enqueue one error even when all result slots are already full. getResponse
 	// polls are collected as a burst (see Send's collection loop and
 	// drainTaskChan), so their entry is left open-ended and uses a fixed buffer.
-	localChans := make(map[string]chan wsResult, len(metas))
-	t.inflightMu.Lock()
-	for _, m := range metas {
-		if m.UUID == "" {
-			continue
+	register := func() {
+		t.inflightMu.Lock()
+		defer t.inflightMu.Unlock()
+		for _, m := range metas {
+			if m.UUID == "" {
+				continue
+			}
+			expected := m.expected()
+			buffer := expected + 1
+			if m.TaskType == wsGetResponseTaskType {
+				expected = math.MaxInt
+				buffer = streamChanBuffer
+			}
+			ch := make(chan wsResult, buffer)
+			localChans[m.UUID] = ch
+			t.inflight[m.UUID] = inflightEntry{
+				taskType:       m.TaskType,
+				deliveryMethod: m.DeliveryMethod,
+				ch:             ch,
+				expected:       expected,
+				done:           done,
+			}
+			t.inflightByType[m.TaskType] = append(t.inflightByType[m.TaskType], m.UUID)
 		}
-		expected := m.expected()
-		buffer := expected + 1
-		if m.TaskType == wsGetResponseTaskType {
-			expected = math.MaxInt
-			buffer = streamChanBuffer
-		}
-		ch := make(chan wsResult, buffer)
-		localChans[m.UUID] = ch
-		t.inflight[m.UUID] = inflightEntry{
-			taskType: m.TaskType,
-			ch:       ch,
-			expected: expected,
-		}
-		t.inflightByType[m.TaskType] = append(t.inflightByType[m.TaskType], m.UUID)
 	}
-	t.inflightMu.Unlock()
-
-	// Write the message; serialized with writeMu (gorilla: one concurrent writer).
-	t.writeMu.Lock()
-	writeErr := conn.WriteMessage(websocket.TextMessage, body)
-	t.writeMu.Unlock()
-
-	if writeErr != nil {
-		t.cleanupLocalChans(localChans)
-		return nil, CreateRunwareError(
-			"connectionFailed",
-			fmt.Sprintf("WebSocket write failed: %v", writeErr),
-			RunwareErrorDetails{},
-		)
+	if err := t.writeRequest(ctx, body, localChans, register); err != nil {
+		return nil, err
 	}
 
 	// Collect all expected results for every task UUID, in task order.
@@ -567,6 +559,70 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 	return results, nil
 }
 
+// writeRequest writes body over the live connection, connecting first when
+// there is none, and calls register just before each write to put the request
+// in flight. A request that a drop stopped before it left goes out again over
+// the next connection: the drop retired the connection between the check and
+// the write, or failed the write itself. register makes a new channel for
+// each attempt in localChans, so an error a drop sent to the last attempt is
+// not read as this request's.
+func (t *WSTransport) writeRequest(ctx context.Context, body []byte, localChans map[string]chan wsResult, register func()) error {
+	for attempt := 1; ; attempt++ {
+		if err := t.ensureConnected(ctx); err != nil {
+			return err
+		}
+
+		// Capture conn under mu so we have a stable reference for the write.
+		t.mu.Lock()
+		conn := t.conn
+		t.mu.Unlock()
+		if conn == nil {
+			if attempt < maxUnsentAttempts {
+				continue
+			}
+			return CreateRunwareError(
+				"connectionFailed",
+				"WebSocket connection is not established",
+				RunwareErrorDetails{},
+			)
+		}
+
+		register()
+
+		// Write the message; serialized with writeMu (gorilla: one concurrent writer).
+		t.writeMu.Lock()
+		writeErr := conn.WriteMessage(websocket.TextMessage, body)
+		t.writeMu.Unlock()
+		if writeErr == nil {
+			return nil
+		}
+
+		// A failed write means the connection is gone, whether or not the
+		// reader has noticed yet: retire it, so the next attempt waits for a
+		// new one. The request never left whole, so going again cannot run it
+		// twice: gorilla writes each frame with one Write, which fails only
+		// when not all its bytes reached the socket, so the message's final
+		// frame is cut or unsent, and the API acts only on a whole message.
+		// It is also not among the requests the retirement fails.
+		t.cleanupLocalChans(localChans)
+		t.retireConn(conn)
+		if attempt < maxUnsentAttempts {
+			continue
+		}
+		return CreateRunwareError(
+			"connectionFailed",
+			fmt.Sprintf("WebSocket write failed: %v", writeErr),
+			RunwareErrorDetails{},
+		)
+	}
+}
+
+// maxUnsentAttempts bounds how many connections Send and SendStream try a
+// request on that a drop stopped before it left, so a server that drops every
+// connection ends the request with an error instead of a loop. Three covers a
+// drop that races the write and one more on the connection after it.
+const maxUnsentAttempts = 3
+
 // streamChanBuffer is the result-channel buffer for SendStream entries. The
 // reader blocks when it fills; stream consumers are expected to drain quickly.
 const streamChanBuffer = 16
@@ -578,14 +634,11 @@ var _ StreamSender = (*WSTransport)(nil)
 // dispatches every result frame received for its taskUUID to onFrame, until
 // onFrame reports done or returns an error, the context is canceled, or the
 // transport shuts down. API error frames for the task are returned as Go
-// errors. The in-flight entry survives reconnects, like Send.
+// errors. A drop fails it with a ConnectionLostError, like Send, and a request
+// that a drop stopped before it left goes out on the next connection.
 func (t *WSTransport) SendStream(ctx context.Context, task any, onFrame func(frame json.RawMessage) (done bool, err error)) error {
 	if t.apiKey == "" {
 		return ErrNoAPIKey
-	}
-
-	if err := t.ensureConnected(ctx); err != nil {
-		return err
 	}
 
 	body, metas, err := marshalAndExtractTaskMeta([]any{task})
@@ -601,41 +654,31 @@ func (t *WSTransport) SendStream(ctx context.Context, task any, onFrame func(fra
 		t.logger.Debug("ws send", "body", string(redactTasks(body)))
 	}
 
-	t.mu.Lock()
-	conn := t.conn
-	t.mu.Unlock()
-	if conn == nil {
-		return CreateRunwareError(
-			"connectionFailed",
-			"WebSocket connection is not established",
-			RunwareErrorDetails{},
-		)
-	}
+	localChans := make(map[string]chan wsResult, 1)
+	done := make(chan struct{})
+	defer close(done)
+	defer t.cleanupLocalChans(localChans)
 
 	// Register an open-ended in-flight entry before writing: expected is never
 	// reached, so the reader keeps dispatching frames for this UUID until we
 	// deregister on return.
-	ch := make(chan wsResult, streamChanBuffer)
-	localChans := map[string]chan wsResult{meta.UUID: ch}
-	t.inflightMu.Lock()
-	t.inflight[meta.UUID] = inflightEntry{
-		taskType: meta.TaskType,
-		ch:       ch,
-		expected: math.MaxInt,
+	var ch chan wsResult
+	register := func() {
+		ch = make(chan wsResult, streamChanBuffer)
+		localChans[meta.UUID] = ch
+		t.inflightMu.Lock()
+		defer t.inflightMu.Unlock()
+		t.inflight[meta.UUID] = inflightEntry{
+			taskType:       meta.TaskType,
+			deliveryMethod: meta.DeliveryMethod,
+			ch:             ch,
+			expected:       math.MaxInt,
+			done:           done,
+		}
+		t.inflightByType[meta.TaskType] = append(t.inflightByType[meta.TaskType], meta.UUID)
 	}
-	t.inflightByType[meta.TaskType] = append(t.inflightByType[meta.TaskType], meta.UUID)
-	t.inflightMu.Unlock()
-	defer t.cleanupLocalChans(localChans)
-
-	t.writeMu.Lock()
-	writeErr := conn.WriteMessage(websocket.TextMessage, body)
-	t.writeMu.Unlock()
-	if writeErr != nil {
-		return CreateRunwareError(
-			"connectionFailed",
-			fmt.Sprintf("WebSocket write failed: %v", writeErr),
-			RunwareErrorDetails{},
-		)
+	if err := t.writeRequest(ctx, body, localChans, register); err != nil {
+		return err
 	}
 
 	for {
@@ -791,35 +834,7 @@ func (t *WSTransport) reader(conn *websocket.Conn, connCancel context.CancelFunc
 	for {
 		_, msg, err := conn.ReadMessage()
 		if err != nil {
-			// Connection closed or errored. Mark as disconnected and, if
-			// appropriate, start a reconnect cycle. In-flight channels are
-			// preserved so the server can replay results after reconnection.
-			t.mu.Lock()
-			isOurConn := t.conn == conn
-			if isOurConn {
-				t.connected = false
-				t.conn = nil
-				t.connCancel = nil
-			}
-			should := t.shouldReconnect
-			alreadyReconnecting := t.reconnectCh != nil
-			t.mu.Unlock()
-
-			if isOurConn && should && !alreadyReconnecting {
-				t.mu.Lock()
-				ch := make(chan struct{})
-				t.reconnectCh = ch
-				t.mu.Unlock()
-				go t.reconnectLoop(ch) //nolint:contextcheck
-			} else if isOurConn && !should {
-				// Close() was called; fail all waiters so they don't hang.
-				connErr := CreateRunwareError(
-					"connectionFailed",
-					fmt.Sprintf("WebSocket read error: %v", err),
-					RunwareErrorDetails{},
-				)
-				t.broadcastErr(connErr)
-			}
+			t.retireConn(conn)
 			return
 		}
 
@@ -878,7 +893,7 @@ func (t *WSTransport) reader(conn *websocket.Conn, connCancel context.CancelFunc
 
 // keepAlive sends periodic pings over conn to prevent the server from dropping
 // an idle connection, and triggers a reconnect if no inbound activity has been
-// seen for wsInactivityTimeout. It exits when ctx is canceled.
+// seen for t.inactivityTimeout. It exits when ctx is canceled.
 func (t *WSTransport) keepAlive(ctx context.Context, conn *websocket.Conn) {
 	ticker := time.NewTicker(t.pingInterval)
 	defer ticker.Stop()
@@ -895,7 +910,10 @@ func (t *WSTransport) keepAlive(ctx context.Context, conn *websocket.Conn) {
 			writeErr := conn.WriteMessage(websocket.TextMessage, ping)
 			t.writeMu.Unlock()
 			if writeErr != nil {
-				// Connection is dead; reader will handle reconnect.
+				// The connection is gone, and the reader may not notice: a
+				// connection whose writes fail can still block reads. With this
+				// loop ended, nothing else checks it, so retire it here.
+				t.retireConn(conn)
 				return
 			}
 
@@ -905,19 +923,11 @@ func (t *WSTransport) keepAlive(ctx context.Context, conn *websocket.Conn) {
 			alreadyReconnecting := t.reconnectCh != nil
 			t.mu.Unlock()
 
-			if idle > wsInactivityTimeout && should && !alreadyReconnecting {
+			if idle > t.inactivityTimeout && should && !alreadyReconnecting {
 				if t.logger != nil {
 					t.logger.Debug("ws keepAlive: inactivity timeout, triggering reconnect", "idle", idle)
 				}
-				t.mu.Lock()
-				ch := make(chan struct{})
-				t.reconnectCh = ch
-				t.connected = false
-				t.conn = nil
-				t.connCancel = nil
-				t.mu.Unlock()
-				conn.Close()           //nolint:errcheck,gosec
-				go t.reconnectLoop(ch) //nolint:contextcheck,gosec
+				t.retireConn(conn)
 				return
 			}
 		}
@@ -925,8 +935,7 @@ func (t *WSTransport) keepAlive(ctx context.Context, conn *websocket.Conn) {
 }
 
 // reconnectLoop attempts to re-establish the WebSocket connection with
-// exponential backoff and jitter. In-flight channels are preserved so the
-// server can replay results via connectionSessionUUID after reconnection.
+// exponential backoff and jitter, for the requests sent after the drop.
 // ch is closed when the loop exits (on success or after exhausting attempts),
 // waking any Send callers waiting on reconnectCh.
 func (t *WSTransport) reconnectLoop(ch chan struct{}) {
@@ -1015,7 +1024,7 @@ func (t *WSTransport) dispatchByUUID(uuid string, r wsResult) {
 	t.inflightMu.Unlock()
 
 	if ok {
-		entry.ch <- r
+		deliver(entry, r)
 	} else if t.logger != nil {
 		t.logger.Debug("ws recv: no inflight entry for UUID", "uuid", uuid)
 	}
@@ -1047,22 +1056,96 @@ func (t *WSTransport) dispatchByType(taskType string, r wsResult) {
 		t.inflight[uuid] = entry
 	}
 	t.inflightMu.Unlock()
-	entry.ch <- r
+	deliver(entry, r)
 }
 
-// broadcastErr sends err to every registered in-flight channel, then clears
-// both lookup maps.
-func (t *WSTransport) broadcastErr(err error) {
-	t.inflightMu.Lock()
-	chs := make([]chan wsResult, 0, len(t.inflight))
-	for _, entry := range t.inflight {
-		chs = append(chs, entry.ch)
+// deliver sends r to entry's caller, or drops it once the caller has stopped
+// reading, so a caller that stopped early, such as a stream callback that
+// returned, never blocks the reader.
+func deliver(entry inflightEntry, r wsResult) {
+	select {
+	case entry.ch <- r:
+	case <-entry.done:
 	}
+}
+
+// broadcastErr detaches every request in flight, then sends err to each one
+// that is still waiting.
+func (t *WSTransport) broadcastErr(err error) {
+	for _, entry := range t.detachInflight() {
+		deliver(entry, wsResult{err: err})
+	}
+}
+
+// retireConn ends conn's time as the live connection, if it still is. It marks
+// the transport disconnected and publishes the reconnect gate in one step, so no
+// Send connects around the backoff, and detaches every request waiting for a
+// reply before the reconnect can admit new ones: the API does not deliver those
+// replies on the resumed session, so each fails. A conn Close has already taken
+// is no longer the live one, so Close's waiters are left to Close.
+func (t *WSTransport) retireConn(conn *websocket.Conn) {
+	t.mu.Lock()
+	if t.conn != conn {
+		t.mu.Unlock()
+		return
+	}
+	t.connected = false
+	t.conn = nil
+	t.connCancel = nil
+	var reconnect chan struct{}
+	if t.reconnectCh == nil {
+		reconnect = make(chan struct{})
+		t.reconnectCh = reconnect
+	}
+	// Closed before the requests in flight are detached: a Send that captured
+	// conn and registers after the detach then fails its write and goes again,
+	// instead of writing to a connection no reader answers for. Detached under
+	// mu, which the reconnect needs, so no request of the next connection can be
+	// among them, whatever order the rest runs in.
+	conn.Close() //nolint:errcheck,gosec
+	lost := t.detachInflight()
+	t.mu.Unlock()
+
+	if reconnect != nil {
+		go t.reconnectLoop(reconnect) //nolint:contextcheck
+	}
+	failLost(lost)
+}
+
+// detachInflight empties both lookup maps and returns the entries they held.
+func (t *WSTransport) detachInflight() map[string]inflightEntry {
+	t.inflightMu.Lock()
+	defer t.inflightMu.Unlock()
+	entries := t.inflight
 	t.inflight = make(map[string]inflightEntry)
 	t.inflightByType = make(map[string][]string)
-	t.inflightMu.Unlock()
-	for _, ch := range chs {
-		ch <- wsResult{err: err}
+	return entries
+}
+
+// failLost fails each detached request with its own taskUUID. A request whose
+// buffer is full of frames it has not read gets the error from a goroutine of
+// its own, which gives up once the caller stops reading, such as a stream
+// callback that returned early, so no caller holds up the other requests or the
+// retiring reader, and none leaves a goroutine behind.
+func failLost(entries map[string]inflightEntry) {
+	for taskUUID, entry := range entries {
+		r := wsResult{
+			err: &ConnectionLostError{
+				TaskUUID:       taskUUID,
+				TaskType:       entry.taskType,
+				DeliveryMethod: entry.deliveryMethod,
+			},
+		}
+		select {
+		case entry.ch <- r:
+		default:
+			go func() {
+				select {
+				case entry.ch <- r:
+				case <-entry.done:
+				}
+			}()
+		}
 	}
 }
 

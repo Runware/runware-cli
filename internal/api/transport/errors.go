@@ -486,6 +486,9 @@ func IsConnectionError(err error) bool {
 	if re, ok := errors.AsType[*RunwareError](err); ok {
 		return re.Code == CodeConnection || re.Code == CodeTimeout
 	}
+	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
+		return true
+	}
 	if errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
 	}
@@ -502,4 +505,24 @@ func IsAuthError(err error) bool {
 		return re.Code == CodeAuth
 	}
 	return false
+}
+
+// ResponseLostCode is the error code JSON and YAML output give a request that
+// may have run but whose reply never came. Scripts read the task id beside it
+// in taskUUID.
+const ResponseLostCode = "responseLost"
+
+// ConnectionLostError is what a request still waiting for its reply gets when
+// the WebSocket connection drops. The API does not deliver a reply on the
+// resumed session, so the request may have been received and run.
+type ConnectionLostError struct {
+	TaskUUID string
+	TaskType string
+	// DeliveryMethod is the task's deliveryMethod, when the request set one.
+	// Only an async task can be read back with getResponse.
+	DeliveryMethod string
+}
+
+func (e *ConnectionLostError) Error() string {
+	return fmt.Sprintf("connection lost before the reply to %s task %s: it may have been received and run", e.TaskType, e.TaskUUID)
 }

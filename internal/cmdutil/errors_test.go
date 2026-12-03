@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"reflect"
 	"strings"
@@ -215,4 +216,57 @@ func TestPrintErrorProblemType(t *testing.T) {
 			}
 		})
 	}
+}
+
+// structuredErrorsOutput is the shape of a structured error on stderr.
+type structuredErrorsOutput struct {
+	Errors []map[string]any `json:"errors" yaml:"errors"`
+}
+
+// TestPrintErrorConnectionLost: a request whose reply was lost prints the code,
+// the task id and whether the task is async, which tells a script that
+// "runware result" can read it, in every format, with the hint that wraps it.
+func TestPrintErrorConnectionLost(t *testing.T) {
+	const taskUUID = "7fbf4fc9-5b61-461c-84a4-1e496da4debb"
+	err := fmt.Errorf("%w. If it was, wait for it with: runware result %s", &transport.ConnectionLostError{
+		TaskUUID:       taskUUID,
+		TaskType:       "imageInference",
+		DeliveryMethod: "async",
+	}, taskUUID)
+	want := map[string]any{
+		"code":           transport.ResponseLostCode,
+		"deliveryMethod": "async",
+		"message":        err.Error(),
+		"taskType":       "imageInference",
+		"taskUUID":       taskUUID,
+	}
+
+	for _, format := range []output.Format{output.FormatJSON, output.FormatYAML} {
+		t.Run(string(format), func(t *testing.T) {
+			var buf bytes.Buffer
+			PrintErrorTo(log.New(io.Discard), &buf, format, err)
+
+			var got structuredErrorsOutput
+			unmarshal := json.Unmarshal
+			if format == output.FormatYAML {
+				unmarshal = yaml.Unmarshal
+			}
+			if uerr := unmarshal(buf.Bytes(), &got); uerr != nil {
+				t.Fatalf("unmarshal: %v\noutput: %s", uerr, buf.String())
+			}
+			if len(got.Errors) != 1 || !reflect.DeepEqual(got.Errors[0], want) {
+				t.Errorf("errors = %#v, want one %#v", got.Errors, want)
+			}
+		})
+	}
+
+	t.Run("text", func(t *testing.T) {
+		var buf bytes.Buffer
+		PrintErrorTo(log.New(&buf), io.Discard, output.FormatTable, err)
+		for _, part := range []string{"code=" + transport.ResponseLostCode, "deliveryMethod=async", "taskUUID=" + taskUUID, "runware result " + taskUUID} {
+			if !strings.Contains(buf.String(), part) {
+				t.Errorf("log line %q lacks %q", buf.String(), part)
+			}
+		}
+	})
 }

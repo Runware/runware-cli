@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/runware/runware-cli/internal/api/transport"
 )
 
 // testModelAIR is a placeholder AIR identifier used across Client.Run tests.
@@ -595,6 +596,70 @@ func TestClientRun_SyncHandedOffTaskFails(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "did not respond") {
 		t.Fatalf("expected the task's error, got %v", err)
+	}
+}
+
+// submittedTaskUUID returns the taskUUID Run sent in its first transport call.
+func submittedTaskUUID(t *testing.T, mock *mockTransport) string {
+	t.Helper()
+	payload, ok := mock.captured[0][0].(map[string]any)
+	if !ok {
+		t.Fatalf("submitted task is %T, want map[string]any", mock.captured[0][0])
+	}
+	return fmt.Sprint(payload[fieldTaskUUID])
+}
+
+// TestClientRun_AsyncSubmitLostNamesResult: an async submission whose
+// acknowledgment was lost to a dropped connection may have been received, so
+// the error says how to wait for it.
+func TestClientRun_AsyncSubmitLostNamesResult(t *testing.T) {
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType(string(taskTypeVideoInference), string(DeliveryMethodAsync)))
+	lost := &transport.ConnectionLostError{
+		TaskUUID: "lost",
+		TaskType: string(taskTypeVideoInference),
+	}
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{err: lost},
+		},
+	}
+	c := NewClient(mock, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+
+	_, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{})
+
+	if !errors.Is(err, lost) {
+		t.Fatalf("expected the ConnectionLostError, got %v", err)
+	}
+	want := "runware result " + submittedTaskUUID(t, mock)
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("error %q does not say %q", err, want)
+	}
+}
+
+// TestClientRun_SyncSubmitLostHasNoResultHint: a sync task cannot be read back
+// with runware result, so its error does not point there.
+func TestClientRun_SyncSubmitLostHasNoResultHint(t *testing.T) {
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", "sync"))
+	lost := &transport.ConnectionLostError{
+		TaskUUID: "lost",
+		TaskType: string(taskTypeImageInference),
+	}
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{err: lost},
+		},
+	}
+	c := NewClient(mock, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+
+	_, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{})
+
+	if !errors.Is(err, lost) {
+		t.Fatalf("expected the ConnectionLostError, got %v", err)
+	}
+	if strings.Contains(err.Error(), "runware result") {
+		t.Errorf("error %q points a sync task to runware result", err)
 	}
 }
 
