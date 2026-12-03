@@ -32,3 +32,11 @@ type TaskNotFoundError struct {
 func (e *TaskNotFoundError) Error() string {
 	return fmt.Sprintf("task %s not found: the API had no record of it after %s. Check the taskUUID. Only an async task can be read back, or a sync one that came back still processing", e.TaskUUID, e.Waited.Round(time.Second))
 }
+
+// ErrNoWaitSync is returned by Run when NoWait is set for a task whose delivery
+// is not async: the API keeps no result of a sync task to collect later.
+var ErrNoWaitSync = errors.New("--no-wait needs async delivery: only an async task's result can be collected later")
+
+// ErrNoWaitNoAsync is returned by Run when NoWait is set for a model whose
+// schema offers no async delivery, before anything is sent.
+var ErrNoWaitNoAsync = errors.New("--no-wait needs async delivery, which this model does not offer: only an async task's result can be collected later")

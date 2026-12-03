@@ -215,8 +215,8 @@ func unknownItem(t *testing.T) json.RawMessage {
 func knownProcessingItem(t *testing.T) json.RawMessage {
 	t.Helper()
 	return rawJSON(t, map[string]any{
-		"taskType":  "imageInference",
-		fieldStatus: statusProcessing,
+		fieldTaskType: string(taskTypeImageInference),
+		fieldStatus:   statusProcessing,
 	})
 }
 
