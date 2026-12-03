@@ -2006,20 +2006,41 @@ func waitDetached(t *testing.T, tr *WSTransport, taskUUID string) {
 // whose write fails on every connection ends with an error after
 // maxUnsentAttempts, instead of trying the next connection for good. The test
 // makes each write fail by closing the write side of the connection the Send
-// is about to write on, while it holds the writer.
+// is about to write on, while it holds the writer. Each replacement
+// connection authenticates only once the test holds the writer again, so the
+// retry cannot write first.
 func TestWSTransport_SendGivesUpAfterMaxUnsentAttempts(t *testing.T) {
 	const taskUUID = "aaaaaaaa-0000-0000-0000-00000000005c"
 	hold := make(chan struct{})
+	authorize := make(chan struct{})
+	var (
+		connMu    sync.Mutex
+		connCount int
+	)
 	srv := newWSTestServer(nil)
 	srv.handler = func(conn *websocket.Conn) {
-		conn.ReadMessage()                                                   //nolint:errcheck,gosec
+		conn.ReadMessage() //nolint:errcheck,gosec
+		connMu.Lock()
+		connCount++
+		n := connCount
+		connMu.Unlock()
+		// The connections the retries use wait for the test. The one after
+		// the last attempt does not, so the transport's Close never waits on
+		// its authentication.
+		if n > 1 && n <= maxUnsentAttempts {
+			select {
+			case <-authorize:
+			case <-hold:
+				return
+			}
+		}
 		conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
 		<-hold
 	}
 	defer srv.server.Close()
 	defer close(hold)
 	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
-		WithReconnectBaseDelay(50*time.Millisecond))
+		WithReconnectBaseDelay(10*time.Millisecond))
 	if err != nil {
 		t.Fatalf("DialWS: %v", err)
 	}
@@ -2031,15 +2052,16 @@ func TestWSTransport_SendGivesUpAfterMaxUnsentAttempts(t *testing.T) {
 		_, err := sendOne(context.Background(), tr, taskUUID)
 		sent <- err
 	}()
-	for range maxUnsentAttempts {
+	for attempt := 1; attempt <= maxUnsentAttempts; attempt++ {
 		waitInflight(t, tr, taskUUID)
 		conn := liveConn(tr)
 		closeWrite(t, conn)
 		tr.writeMu.Unlock()
 		waitRetired(t, tr, conn)
-		// Taken again before the reconnect's backoff ends, so the next
-		// attempt waits for it.
 		tr.writeMu.Lock()
+		if attempt < maxUnsentAttempts {
+			authorize <- struct{}{}
+		}
 	}
 	tr.writeMu.Unlock()
 
