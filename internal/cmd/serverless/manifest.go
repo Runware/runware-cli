@@ -64,6 +64,7 @@ type manifestCompute struct {
 	AvailableWorkersPct *int32 `yaml:"availableWorkersPct"`
 	IdleTTL             *int32 `yaml:"idleTtl"`
 	ScalingDelay        *int32 `yaml:"scalingDelay"`
+	ShmSizeMib          *int32 `yaml:"shmSizeMib"`
 }
 
 type manifestBuild struct {

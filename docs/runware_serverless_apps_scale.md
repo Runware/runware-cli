@@ -30,6 +30,9 @@ runware serverless apps scale <appId> [flags]
 
   # change GPU type; the rollout replaces workers with the new type
   runware serverless apps scale my-app --gpu-type h100
+
+  # give each worker 8 GiB of /dev/shm
+  runware serverless apps scale my-app --shm-size 8192
 ```
 
 ### Options
@@ -45,6 +48,7 @@ runware serverless apps scale <appId> [flags]
       --min-available-workers int32   Minimum idle workers kept as a buffer
       --min-workers int32             Minimum number of workers (0 = scale to zero)
       --scaling-delay int32           Scaling delay in seconds
+      --shm-size int32                Size of the worker's /dev/shm in MiB (server default 2048; at most the worker's memory, which --gpu-type and --gpus-per-worker set). /dev/shm in use counts against the worker's memory, and a change makes the next worker start cold
 ```
 
 ### Options inherited from parent commands

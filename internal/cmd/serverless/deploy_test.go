@@ -42,6 +42,7 @@ const (
 	testIdleTTLFlag             = "--idle-ttl"
 	testScalingDelayFlag        = "--scaling-delay"
 	testGPUsPerWorkerFlag       = "--gpus-per-worker"
+	testShmSizeFlag             = "--" + shmSizeFlag
 	testFallbackGPUTypeFlag     = "--fallback-gpu-type"
 	testMinAvailableWorkersFlag = "--min-available-workers"
 	testAvailableWorkersPctFlag = "--available-workers-pct"
@@ -452,6 +453,76 @@ func TestDeployCreate_SendsSecretsAndMinAvailableWorkers(t *testing.T) {
 	if created.Configuration.MinAvailableWorkers == nil || *created.Configuration.MinAvailableWorkers != 1 {
 		t.Fatalf("minAvailableWorkers = %#v", created.Configuration.MinAvailableWorkers)
 	}
+}
+
+// runDeployCreate runs a code deploy that creates testAppID with args added,
+// and returns the configuration object the create sent.
+func runDeployCreate(t *testing.T, args ...string) map[string]json.RawMessage {
+	t.Helper()
+	dir := t.TempDir()
+	writeTree(t, dir, map[string]string{testModelFile: testPySource})
+
+	var created map[string]json.RawMessage
+	serveSourceUpload := newSourceUploadStub(t)
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if serveSourceUpload(w, r) {
+			return
+		}
+		switch {
+		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, testAppsPath+"/"):
+			w.Header().Set("Content-Type", "application/problem+json")
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"type":"about:blank","title":"Not Found","status":404}`))
+		case r.Method == http.MethodPost && r.URL.Path == testAppsPath:
+			var body map[string]json.RawMessage
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("decode create: %v", err)
+				return
+			}
+			if err := json.Unmarshal(body["configuration"], &created); err != nil {
+				t.Errorf("decode configuration: %v", err)
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(activeAppBody("")))
+		default:
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(api.Close)
+
+	t.Setenv("RUNWARE_API_KEY", "test-key")
+	t.Setenv("RUNWARE_SERVERLESS_BASE_URL", api.URL)
+
+	cmd := newDeployCmd(log.New(io.Discard))
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs(append([]string{testModelFile, testSrcDirFlag, dir, testIDFlag, testAppID, testGPUTypeFlag, testGPUType}, args...))
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	if created == nil {
+		t.Fatal("deploy did not create the app")
+	}
+	return created
+}
+
+// --shm-size reaches the create, and without it the key stays out so the
+// server's own default applies.
+func TestDeployCreate_ShmSize(t *testing.T) {
+	t.Run("flag sets it", func(t *testing.T) {
+		cfg := runDeployCreate(t, testShmSizeFlag, "4096")
+		if got := string(cfg["shmSizeMib"]); got != "4096" {
+			t.Fatalf("shmSizeMib = %s, want 4096", got)
+		}
+	})
+	t.Run("absent flag sends nothing", func(t *testing.T) {
+		cfg := runDeployCreate(t)
+		if got, ok := cfg["shmSizeMib"]; ok {
+			t.Fatalf("shmSizeMib = %s, want the key omitted", got)
+		}
+	})
 }
 
 // storedDeployAppBody is a getApp response whose create-only settings differ
@@ -867,6 +938,7 @@ func TestValidateUpdateDeployFlagsAcceptsAStoredValue(t *testing.T) {
 			GpusPerWorker:       2,
 			MinAvailableWorkers: &minAvailable,
 			AvailableWorkersPct: &availablePct,
+			ShmSizeMib:          4096,
 		},
 		EnvironmentVariables: []serverlessapi.EnvironmentVariable{{Key: "FOO", Value: "bar"}},
 		Secrets:              []serverlessapi.SecretAttachment{{Name: testOrgToken}},
@@ -902,6 +974,8 @@ func TestValidateUpdateDeployFlagsAcceptsAStoredValue(t *testing.T) {
 		{name: "min available workers differs", flags: []string{testMinAvailableWorkersFlag, "3"}, wantErr: testMinAvailableWorkersFlag},
 		{name: "available workers pct matches", flags: []string{testAvailableWorkersPctFlag, "15"}},
 		{name: "available workers pct differs", flags: []string{testAvailableWorkersPctFlag, "20"}, wantErr: testAvailableWorkersPctFlag},
+		{name: "shm size matches", flags: []string{testShmSizeFlag, "4096"}},
+		{name: "shm size differs", flags: []string{testShmSizeFlag, "8192"}, wantErr: testShmSizeFlag},
 		{name: "secret name matches", flags: []string{testSecretFlag, testOrgToken}},
 		{name: "secret env equal to its name matches", flags: []string{testSecretFlag, "ORG_TOKEN=ORG_TOKEN"}},
 		{name: "secret env override differs", flags: []string{testSecretFlag, "ORG_TOKEN=OTHER"}, wantErr: testSecretFlag},

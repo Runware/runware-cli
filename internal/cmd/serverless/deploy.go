@@ -34,6 +34,11 @@ var fromOnlyConflictFlags = []string{
 
 const appNameFlag = "name"
 
+// shmSizeFlag sets the worker's /dev/shm size in MiB on deploy and apps scale.
+const shmSizeFlag = "shm-size"
+
+const shmSizeHelp = "Size of the worker's /dev/shm in MiB (server default 2048; at most the worker's memory, which --gpu-type and --gpus-per-worker set). /dev/shm in use counts against the worker's memory, and a change makes the next worker start cold"
+
 // createOnlyDeployFlags apply to CreateApp only. On an existing app a flag is
 // accepted when its value matches the app, and a changed value is rejected, so
 // a leftover create invocation cannot wipe environment variables or silently
@@ -51,6 +56,7 @@ var createOnlyDeployFlags = []string{
 	"fallback-gpu-type",
 	"min-available-workers",
 	"available-workers-pct",
+	shmSizeFlag,
 	volumeFlag,
 	"secret",
 	envVarFlag,
@@ -180,6 +186,7 @@ func newDeployCmd(logger *log.Logger) *cobra.Command {
 		fallbackGPUType     string
 		minAvailableWorkers int32
 		availableWorkersPct int32
+		shmSizeMib          int32
 		srcDir              string
 		containerDir        string
 		from                string
@@ -211,8 +218,8 @@ is 409.
 
 Create-only flags are --region, --gpu-type, --name, --max-workers, --idle-ttl,
 --scaling-delay, --min-workers, --gpus-per-worker, --fallback-gpu-type,
---min-available-workers, --available-workers-pct, --volume, --secret,
---env-var and --env-file.
+--min-available-workers, --available-workers-pct, --shm-size, --volume,
+--secret, --env-var and --env-file.
 
 On an existing copy, a create-only flag is accepted when its value matches the
 app, and a changed value is rejected; one error names every changed flag.
@@ -570,6 +577,7 @@ paths and an invoke example once the application is active.`,
 						FallbackGpuType:     manifestStringPtr(cmd, "fallback-gpu-type", fallbackGPUType, manifest.Compute.FallbackGpuType),
 						MinAvailableWorkers: manifestInt32Ptr(cmd, "min-available-workers", minAvailableWorkers, manifest.Compute.MinAvailableWorkers),
 						AvailableWorkersPct: manifestInt32Ptr(cmd, "available-workers-pct", availableWorkersPct, manifest.Compute.AvailableWorkersPct),
+						ShmSizeMib:          manifestInt32Ptr(cmd, shmSizeFlag, shmSizeMib, manifest.Compute.ShmSizeMib),
 					},
 				})
 			}
@@ -678,6 +686,7 @@ paths and an invoke example once the application is active.`,
 	cmd.Flags().StringVar(&fallbackGPUType, "fallback-gpu-type", "", "Secondary GPU type if the preferred type is unavailable")
 	cmd.Flags().Int32Var(&minAvailableWorkers, "min-available-workers", 0, "Minimum idle workers kept as a buffer")
 	cmd.Flags().Int32Var(&availableWorkersPct, "available-workers-pct", 0, "Idle-worker buffer as a percentage of load (0-100)")
+	cmd.Flags().Int32Var(&shmSizeMib, shmSizeFlag, 0, shmSizeHelp)
 	cmd.Flags().BoolVar(&wait, "wait", false, "Poll until the application is active or failed")
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Maximum time to wait (0 = no limit)")
 	cmd.Flags().DurationVar(&pollInterval, "poll-interval", 2*time.Second, "Polling interval when waiting for the application")
@@ -918,6 +927,8 @@ func createOnlyFlagMatches(cmd *cobra.Command, app *serverlessapi.App, name stri
 		return sameOptionalInt32Flag(cmd, name, cfg.MinAvailableWorkers)
 	case "available-workers-pct":
 		return sameOptionalInt32Flag(cmd, name, cfg.AvailableWorkersPct)
+	case shmSizeFlag:
+		return sameInt32Flag(cmd, name, cfg.ShmSizeMib)
 	case "volume":
 		return false, nil
 	case "secret":
@@ -1028,7 +1039,7 @@ func createOnlyDeployHint(name, environment, defaultEnvironment string) string {
 	switch name {
 	case "region":
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", "pin-region") + "' to pin a global app to where it runs; create another app to move it"
-	case "gpu-type", "max-workers", "idle-ttl", "scaling-delay", "min-workers", "gpus-per-worker", "fallback-gpu-type", "min-available-workers", "available-workers-pct":
+	case "gpu-type", "max-workers", "idle-ttl", "scaling-delay", "min-workers", "gpus-per-worker", "fallback-gpu-type", "min-available-workers", "available-workers-pct", shmSizeFlag:
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", "scale") + "' to change worker configuration"
 	case envVarFlag, "env-file":
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", envVarsGroup) + "' to change environment variables"
