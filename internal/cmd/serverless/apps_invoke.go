@@ -199,9 +199,9 @@ func taskShowCommand(cmd *cobra.Command, appID, taskID string) string {
 	return serverlessCommand(choice.name, choice.defaultEnvironment, "apps", "tasks", "show", appID, taskID)
 }
 
-// lostResponseCode is the error code of an invoke no response confirmed.
-// Scripts read the task id beside it in taskUUID.
-const lostResponseCode = "responseLost"
+// lostResponseCode is the error code of an invoke no response confirmed, the
+// same as a run's whose reply was lost.
+const lostResponseCode = transport.ResponseLostCode
 
 // lostInvokeError is how an invoke fails when no response confirmed its task
 // and polling did not recover it. Its *transport.RunwareError gives JSON and
