@@ -12,6 +12,7 @@ import (
 	"github.com/runware/runware-cli/internal/api"
 	"github.com/runware/runware-cli/internal/schema"
 	"github.com/spf13/cobra"
+	"gopkg.in/yaml.v3"
 )
 
 // test-local string constants to satisfy the goconst linter.
@@ -503,6 +504,15 @@ func TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand(t *testing.T)
 				var printed map[string]any
 				if err := json.Unmarshal([]byte(out), &printed); err != nil {
 					t.Errorf("stdout is not the JSON acknowledgment: %v\n%s", err, out)
+				}
+				if printed["cost"] != 0.01 {
+					t.Errorf("cost = %#v, want the number the API sent", printed["cost"])
+				}
+			}
+			if format == "yaml" {
+				var printed map[string]any
+				if err := yaml.Unmarshal([]byte(out), &printed); err != nil {
+					t.Errorf("stdout is not the YAML acknowledgment: %v\n%s", err, out)
 				}
 				if printed["cost"] != 0.01 {
 					t.Errorf("cost = %#v, want the number the API sent", printed["cost"])
