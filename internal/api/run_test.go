@@ -993,6 +993,38 @@ func TestClientRun_LostReplyReadBackSkipsAnEmptyReply(t *testing.T) {
 	}
 }
 
+// TestClientRun_LostReplyReadBackGivesUpOnATaskWithNoOutcome: a task whose
+// record never shows an outcome, or whose reads say nothing, gives up with the
+// original error once its wait is spent, rather than wait for the caller.
+func TestClientRun_LostReplyReadBackGivesUpOnATaskWithNoOutcome(t *testing.T) {
+	// How getTaskDetails answers while the task runs.
+	running := rawJSON(t, map[string]any{
+		fieldTaskType: "getTaskDetails",
+		fieldTaskUUID: lostTaskUUID,
+		"request":     []any{},
+		"response":    nil,
+	})
+	for name, read := range map[string]mockResponse{
+		"a record with no outcome": {data: []json.RawMessage{running}},
+		"an empty reply":           {data: []json.RawMessage{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			reads := make([]mockResponse, 0, 2000)
+			for range 2000 {
+				reads = append(reads, read)
+			}
+			shortWait := func(c *Client, _ *RunOptions) { c.lostReplyOutcomeWait = 30 * time.Millisecond }
+
+			mock, _, err, lost := runLostSync(t, "imageInference", nil, shortWait, reads...)
+
+			requireLost(t, err, lost)
+			if len(mock.captured) > len(reads) {
+				t.Errorf("the read-back ran through all %d reads instead of giving up after the wait", len(reads))
+			}
+		})
+	}
+}
+
 // TestClientRun_LostReplyReadBackGivesUpOnAnUnreadableItem: an item that is
 // not task details gives up with the original error.
 func TestClientRun_LostReplyReadBackGivesUpOnAnUnreadableItem(t *testing.T) {
