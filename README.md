@@ -333,7 +333,7 @@ runware media upload <file|url>   # Upload media; prints mediaUUID (and mediaURL
 runware media delete <mediaUUID>  # Permanently delete stored media by its UUID
 ```
 
-Accepts a local file path, public URL, or data URI for upload. The returned mediaUUID can be passed to parameters like `inputs.seedImage=<mediaUUID>` on the `run` command. The taskUUID can be used with `runware result`.
+Accepts a local file path, public URL, or data URI for upload. The returned mediaUUID can be passed to parameters like `inputs.seedImage=<mediaUUID>` on the `run` command.
 
 The older `runware upload` command is deprecated; use `runware media upload` instead.
 
