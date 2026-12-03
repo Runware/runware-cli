@@ -390,6 +390,21 @@ func TestDeployCreate_RejectsAvailableWorkersPctBeforeUpload(t *testing.T) {
 	}
 }
 
+// A /dev/shm under the API's minimum is refused before the build and upload,
+// from the flag and from runware.yaml alike.
+func TestDeployCreate_RejectsShmSizeBeforeUpload(t *testing.T) {
+	cmd := newDeployCmd(nil)
+	cmd.SetOut(&bytes.Buffer{})
+	cmd.SetErr(&bytes.Buffer{})
+	cmd.SetArgs([]string{testModelFile, testIDFlag, testAppID, testShmSizeFlag, "32"})
+	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "at least 64") {
+		t.Fatalf("err = %v, want the minimum", err)
+	}
+	if err := validateShmSize(minShmSizeMib); err != nil {
+		t.Fatalf("validateShmSize(%d) = %v, want nil", minShmSizeMib, err)
+	}
+}
+
 func TestDeployCreate_SendsSecretsAndMinAvailableWorkers(t *testing.T) {
 	var created serverlessapi.AppCreate
 	body := runDeployCreate(t, append(codeDeployArgs(t),

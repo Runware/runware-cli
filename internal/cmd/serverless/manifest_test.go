@@ -226,6 +226,20 @@ compute:
 	}
 }
 
+func TestReadDeployManifestRejectsSmallShmSize(t *testing.T) {
+	msg := manifestError(t, `configVersion: 1
+id: echo-app
+source:
+  type: code
+  entry: model.py
+compute:
+  shmSizeMib: 32
+`)
+	if !strings.Contains(msg, "compute.shmSizeMib") || !strings.Contains(msg, "at least 64") {
+		t.Errorf("error = %s", msg)
+	}
+}
+
 // mergeCmd is a command carrying the deploy flags the merge helpers consult.
 func mergeCmd(t *testing.T, passed ...string) *cobra.Command {
 	t.Helper()

@@ -192,6 +192,11 @@ func (m deployManifest) validate() error {
 			return fmt.Errorf("compute.availableWorkersPct: %w", err)
 		}
 	}
+	if m.Compute.ShmSizeMib != nil {
+		if err := validateShmSize(*m.Compute.ShmSizeMib); err != nil {
+			return fmt.Errorf("compute.shmSizeMib: %w", err)
+		}
+	}
 	if m.Name != "" {
 		if err := validateAppName(m.Name); err != nil {
 			return fmt.Errorf("name: %w", err)

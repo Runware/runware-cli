@@ -446,6 +446,11 @@ paths and an invoke example once the application is active.`,
 					return err
 				}
 			}
+			if cmd.Flags().Changed(shmSizeFlag) {
+				if err := validateShmSize(shmSizeMib); err != nil {
+					return err
+				}
+			}
 			if cmd.Flags().Changed(appNameFlag) {
 				if err := validateAppName(name); err != nil {
 					return err
@@ -824,6 +829,19 @@ func validateRequirementIndexURLs(requirements []string) error {
 		if err := validateExtraIndexURL(raw); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// minShmSizeMib is the smallest /dev/shm the API accepts. The largest is the
+// worker's memory, which only the server knows, so that bound stays its 422.
+const minShmSizeMib = 64
+
+// validateShmSize refuses a size the API would reject, before deploy builds and
+// uploads the source.
+func validateShmSize(n int32) error {
+	if n < minShmSizeMib {
+		return fmt.Errorf("--shm-size must be at least %d MiB", minShmSizeMib)
 	}
 	return nil
 }
