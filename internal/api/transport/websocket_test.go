@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -1699,6 +1700,43 @@ func waitFullBuffer(t *testing.T, tr *WSTransport, taskUUID string) {
 			return
 		}
 		time.Sleep(time.Millisecond)
+	}
+}
+
+// TestWSTransport_FailedWriteRetiresTheConnection verifies that a write that
+// fails before the reader has noticed anything retires the connection, so the
+// request, which never left, goes out on a new one.
+func TestWSTransport_FailedWriteRetiresTheConnection(t *testing.T) {
+	hold := make(chan struct{})
+	srv := answeringServer(t, func(*websocket.Conn) {
+		<-hold // keep the first connection open and silent
+	})
+	defer srv.server.Close()
+	defer close(hold)
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+	tcp, ok := liveConn(tr).UnderlyingConn().(*net.TCPConn)
+	if !ok {
+		t.Fatalf("the connection is a %T, want *net.TCPConn", liveConn(tr).UnderlyingConn())
+	}
+	// Writes now fail, while the reader, with nothing to read, notices nothing.
+	if err := tcp.CloseWrite(); err != nil {
+		t.Fatalf("CloseWrite: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	results, err := sendOne(ctx, tr, "aaaaaaaa-0000-0000-0000-000000000054")
+
+	if err != nil {
+		t.Fatalf("Send after a failed write: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(results))
 	}
 }
 
