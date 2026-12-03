@@ -29,6 +29,7 @@ func NewCmd(logger *log.Logger) *cobra.Command {
 		deliveryMethod string
 		pollInterval   time.Duration
 		validate       bool
+		noWait         bool
 	}
 
 	cmd := &cobra.Command{
@@ -46,6 +47,9 @@ conditional constraints client-side before submitting.
 
 If the schema cannot determine the task type (e.g. for community or custom
 fine-tuned models), specify it explicitly with --task-type.
+
+Pass --no-wait to submit an async task and exit once the API has accepted it,
+printing its taskUUID. Collect the result later with "runware result".
 
 When --preset is provided, the preset's model and parameters are used as
 defaults. Any key=value arguments on the command line override the preset.
@@ -83,6 +87,10 @@ The model positional argument may be omitted when --preset supplies one.`,
 
   # Caption (inspect returned fields/URLs)
   runware run memories:1@1 --task-type caption --format json --no-download inputs.video="https://assets.runware.ai/assets/inputs/42b64dcb-3c21-4b50-83ab-779d338dde47.mp4"
+
+  # Submit now, collect the result later
+  runware run klingai:kling-video@3.0-turbo positivePrompt="Ocean waves at sunset" --no-wait
+  runware result <taskUUID>
 
   # Load a saved preset, overriding individual params
   runware run --preset portrait positivePrompt="Sunset over the ocean"
@@ -154,6 +162,7 @@ The model positional argument may be omitted when --preset supplies one.`,
 					spin.Restart()
 				},
 				Validate: flags.validate,
+				NoWait:   flags.noWait,
 			})
 
 			if err != nil {
@@ -162,6 +171,10 @@ The model positional argument may be omitted when --preset supplies one.`,
 			}
 
 			spin.Stop()
+
+			if flags.noWait {
+				return printSubmitted(cmd, logger, results)
+			}
 
 			if len(results) == 0 {
 				return fmt.Errorf("no results returned from API")
@@ -181,6 +194,7 @@ The model positional argument may be omitted when --preset supplies one.`,
 	f.BoolVar(&flags.noDownload, "no-download", false, "Skip auto-downloading media files (imageURL, videoURL, audioURL, outputs.files[].url)")
 	f.StringVar(&flags.deliveryMethod, "delivery-method", string(api.DeliveryMethodAsync), "Delivery method (sync or async)")
 	f.DurationVar(&flags.pollInterval, "poll-interval", 2*time.Second, "Polling interval while waiting for a result")
+	f.BoolVar(&flags.noWait, "no-wait", false, "Submit an async task and print its taskUUID without waiting for the result (collect it with runware result)")
 	f.BoolVar(&flags.validate, "validate", false, "Validate parameters against the model schema before submitting (off by default; the API validates the request)")
 
 	//nolint:errcheck,gosec

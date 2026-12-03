@@ -1,7 +1,10 @@
 package run
 
 import (
+	"bytes"
+	"encoding/json"
 	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -443,4 +446,73 @@ func completionKeys(completions []cobra.Completion) []string {
 		keys = append(keys, s)
 	}
 	return keys
+}
+
+// captureStdout returns what fn writes to os.Stdout.
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatalf("os.Pipe: %v", err)
+	}
+	stdout := os.Stdout
+	os.Stdout = w
+	defer func() { os.Stdout = stdout }()
+	fn()
+	w.Close() //nolint:errcheck,gosec
+	out, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatalf("read stdout: %v", err)
+	}
+	return string(out)
+}
+
+// TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand: --no-wait
+// prints the acknowledgment on stdout, in the chosen format, and on the log the
+// command that collects the result.
+func TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand(t *testing.T) {
+	const taskUUID = "7fbf4fc9-5b61-461c-84a4-1e496da4debb"
+	root := &cobra.Command{Use: "runware"}
+	root.PersistentFlags().String("format", "json", "")
+	cmd := &cobra.Command{Use: "run"}
+	root.AddCommand(cmd)
+	var logged bytes.Buffer
+	ack, err := json.Marshal(map[string]any{
+		"taskType": "videoInference",
+		"taskUUID": taskUUID,
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+
+	var printErr error
+	out := captureStdout(t, func() {
+		printErr = printSubmitted(cmd, log.New(&logged), []json.RawMessage{ack})
+	})
+
+	if printErr != nil {
+		t.Fatalf("printSubmitted: %v", printErr)
+	}
+	var printed map[string]any
+	if err := json.Unmarshal([]byte(out), &printed); err != nil {
+		t.Fatalf("stdout is not the JSON acknowledgment: %v\n%s", err, out)
+	}
+	if printed["taskUUID"] != taskUUID || printed["taskType"] != "videoInference" {
+		t.Errorf("stdout = %v, want the acknowledgment as the API sent it", printed)
+	}
+	if !strings.Contains(logged.String(), "runware result "+taskUUID) {
+		t.Errorf("log does not say how to collect the result: %q", logged.String())
+	}
+}
+
+// TestPrintSubmitted_NoAcknowledgment: an empty reply is an error, not silence.
+func TestPrintSubmitted_NoAcknowledgment(t *testing.T) {
+	root := &cobra.Command{Use: "runware"}
+	root.PersistentFlags().String("format", "json", "")
+	cmd := &cobra.Command{Use: "run"}
+	root.AddCommand(cmd)
+
+	if err := printSubmitted(cmd, log.New(io.Discard), nil); err == nil {
+		t.Fatal("expected an error for an empty acknowledgment")
+	}
 }

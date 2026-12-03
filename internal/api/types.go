@@ -29,6 +29,11 @@ type RunOptions struct {
 	// submitted but before async polling begins. It may be nil.
 	OnSubmit func(taskUUID uuid.UUID)
 
+	// NoWait makes Run return the acknowledgment of an async submission instead
+	// of polling for its result, which runware result collects later. A sync
+	// task is refused before it is sent, since it cannot be collected later.
+	NoWait bool
+
 	// Validate enables client-side validation of required and conditional
 	// constraints against the model schema. Off by default so the API remains the
 	// source of truth for requirements (the fetched schema can disagree with the

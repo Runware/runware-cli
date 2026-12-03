@@ -121,6 +121,7 @@ runware run <model> [key=value ...] [flags]
 | `--no-download` | Skip auto-downloading media files |
 | `--delivery-method` | Delivery method (`sync` or `async`) (default `async`) |
 | `--poll-interval` | Polling interval while waiting for a result (default `2s`) |
+| `--no-wait` | Submit an async task and print its taskUUID without waiting for the result |
 | `--validate` | Validate parameters against the model schema before submitting |
 
 #### Image generation
@@ -342,7 +343,7 @@ The older `runware upload` command is deprecated; use `runware media upload` ins
 runware result <taskUUID>       # Resume waiting for an async task by UUID
 ```
 
-Use when `runware run` was interrupted before a task completed. The taskUUID is printed when the task is first submitted.
+Use when `runware run` was interrupted before a task completed, or to collect a task sent with `runware run --no-wait`. The taskUUID is printed when the task is first submitted.
 
 ### Other
 

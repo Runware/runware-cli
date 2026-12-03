@@ -597,3 +597,57 @@ func TestClientRun_SyncHandedOffTaskFails(t *testing.T) {
 		t.Fatalf("expected the task's error, got %v", err)
 	}
 }
+
+// TestClientRun_NoWaitReturnsTheAcknowledgment: with NoWait, Run returns the
+// async submission's acknowledgment and does not poll.
+func TestClientRun_NoWaitReturnsTheAcknowledgment(t *testing.T) {
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("videoInference", "async"))
+	ack := rawJSON(t, map[string]any{
+		fieldTaskType: "videoInference",
+		fieldTaskUUID: "some-uuid",
+	})
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{data: []json.RawMessage{ack}},
+		},
+	}
+	c := NewClient(mock, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+
+	results, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{
+		NoWait: true,
+		OnSubmit: func(uuid.UUID) {
+			t.Error("OnSubmit called: Run went on to poll")
+		},
+	})
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 1 || string(results[0]) != string(ack) {
+		t.Errorf("expected the acknowledgment, got %s", results)
+	}
+	if mock.callCount != 1 {
+		t.Errorf("expected 1 transport call (submit only), got %d", mock.callCount)
+	}
+}
+
+// TestClientRun_NoWaitRefusesSync: a sync task cannot be collected later, so
+// NoWait refuses it before anything is sent.
+func TestClientRun_NoWaitRefusesSync(t *testing.T) {
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", "sync"))
+	mock := &mockTransport{}
+	c := NewClient(mock, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+
+	_, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{
+		NoWait: true,
+	})
+
+	if !errors.Is(err, ErrNoWaitSync) {
+		t.Fatalf("expected ErrNoWaitSync, got %v", err)
+	}
+	if mock.callCount != 0 {
+		t.Errorf("expected nothing sent, got %d transport calls", mock.callCount)
+	}
+}

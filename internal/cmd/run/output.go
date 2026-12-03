@@ -111,6 +111,32 @@ func handleResults(cmd *cobra.Command, logger *log.Logger, results []json.RawMes
 	return nil
 }
 
+// printSubmitted prints the acknowledgment of a task sent with --no-wait, which
+// names its taskUUID and taskType, and says how to collect the result.
+func printSubmitted(cmd *cobra.Command, logger *log.Logger, acks []json.RawMessage) error {
+	if len(acks) == 0 {
+		return fmt.Errorf("no acknowledgment returned from API")
+	}
+	format := cmdutil.FormatFor(cmd)
+	for i, raw := range acks {
+		var parsed map[string]any
+		if err := json.Unmarshal(raw, &parsed); err != nil {
+			return fmt.Errorf("failed to parse acknowledgment %d: %w", i, err)
+		}
+		if format == output.FormatJSON || format == output.FormatYAML {
+			if err := emitRaw(format, parsed); err != nil {
+				return err
+			}
+		} else if err := output.Print(format, buildRunResult(parsed)); err != nil {
+			return err
+		}
+		if taskUUID, ok := parsed[fieldTaskUUID].(string); ok {
+			logger.Info("Collect the result with: runware result " + taskUUID)
+		}
+	}
+	return nil
+}
+
 // emitRaw prints a single parsed result as JSON or YAML.
 func emitRaw(format output.Format, parsed map[string]any) error {
 	return output.Print(format, parsed)

@@ -13,3 +13,7 @@ var ErrModelUploadViaRun = errors.New("modelUpload is not supported by 'run'; us
 // stream pipeline status frames (modelUpload statuses are not available via
 // getResponse polling, so the HTTP transport cannot follow the upload).
 var ErrModelUploadTransport = errors.New("model upload requires the WebSocket transport; rerun with --transport ws")
+
+// ErrNoWaitSync is returned by Run when NoWait is set for a task whose delivery
+// is not async: the API keeps no result of a sync task to collect later.
+var ErrNoWaitSync = errors.New("--no-wait needs async delivery: a sync task's result cannot be collected later")

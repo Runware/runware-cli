@@ -268,6 +268,9 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 	if deliveryMethod != "" {
 		payload[fieldDeliveryMethod] = deliveryMethod
 	}
+	if opts.NoWait && deliveryMethod != string(DeliveryMethodAsync) {
+		return nil, ErrNoWaitSync
+	}
 
 	// Inject system fields. Use a caller-supplied taskUUID if provided, otherwise generate.
 	var taskUUID uuid.UUID
@@ -291,6 +294,9 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 	initialResults, err := c.submit(ctx, payload)
 	if err != nil {
 		return nil, err
+	}
+	if opts.NoWait {
+		return initialResults, nil
 	}
 
 	// For async delivery, discard the submit acknowledgment and poll until done.
