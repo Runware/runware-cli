@@ -245,7 +245,7 @@ func TestClientRun_ValidationFailure(t *testing.T) {
 
 // TestClientRun_ValidationOptIn_OffByDefault: the same missing-required-field
 // input is submitted (not rejected client-side) when Validate is off, so the API
-// is the source of truth for requirements (RUN-10584).
+// is the source of truth for requirements.
 func TestClientRun_ValidationOptIn_OffByDefault(t *testing.T) {
 	schema := requestSchemaWithTaskType("imageInference", "sync")
 	schema["required"] = []string{"positivePrompt"}
@@ -523,8 +523,8 @@ func TestClientRun_SyncHandedOffPollsForResult(t *testing.T) {
 	var submitted uuid.UUID
 	results, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{
 		PollInterval: time.Millisecond,
-		OnSubmit: func(taskUUID uuid.UUID) {
-			submitted = taskUUID
+		OnSubmit: func(sub Submission) {
+			submitted = sub.TaskUUID
 		},
 	})
 	if err != nil {
@@ -614,10 +614,10 @@ func submittedTaskUUID(t *testing.T, mock *mockTransport) string {
 // acknowledgment was lost to a dropped connection may have been received, so
 // the error says how to wait for it.
 func TestClientRun_AsyncSubmitLostNamesResult(t *testing.T) {
-	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("videoInference", "async"))
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType(string(taskTypeVideoInference), string(DeliveryMethodAsync)))
 	lost := &transport.ConnectionLostError{
 		TaskUUID: lostTaskUUID,
-		TaskType: "videoInference",
+		TaskType: string(taskTypeVideoInference),
 	}
 	mock := &mockTransport{
 		responses: []mockResponse{
@@ -956,7 +956,7 @@ func TestClientRun_StoppedReadBackStillNamesTheTask(t *testing.T) {
 			srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", "sync"))
 			lost := &transport.ConnectionLostError{
 				TaskUUID: lostTaskUUID,
-				TaskType: "imageInference",
+				TaskType: string(taskTypeImageInference),
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
@@ -986,7 +986,7 @@ func TestClientRun_StoppedReadBackStillNamesTheTask(t *testing.T) {
 // back with one result, and no other.
 func TestCanReadBack_RecordedTypes(t *testing.T) {
 	recorded := []string{
-		"imageInference",
+		string(taskTypeImageInference),
 		"3dInference",
 		"imageCaption",
 		"videoCaption",
@@ -999,7 +999,7 @@ func TestCanReadBack_RecordedTypes(t *testing.T) {
 		"removeBackground",
 		"imageMasking",
 		"photoMaker",
-		"videoInference",
+		string(taskTypeVideoInference),
 		"audioInference",
 		"textInference",
 		"vectorize",
@@ -1251,5 +1251,201 @@ func TestClientRun_LostReplyReadThatStallsIsBounded(t *testing.T) {
 	}
 	if held := time.Since(tr.readStart); held > interval/2 {
 		t.Errorf("the read-back gave up %s after its read began, past the 50ms wait", held)
+	}
+}
+
+// TestClientRun_NoWaitReturnsTheAcknowledgment: with NoWait, Run returns the
+// async submission's acknowledgment and does not poll, after handing OnSubmit
+// the taskUUID and taskType it sent, which the command needs to collect the
+// task whatever the acknowledgment carries.
+func TestClientRun_NoWaitReturnsTheAcknowledgment(t *testing.T) {
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("videoInference", "async"))
+	ack := rawJSON(t, map[string]any{
+		fieldTaskType: "videoInference",
+		fieldTaskUUID: "some-uuid",
+	})
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{data: []json.RawMessage{ack}},
+		},
+	}
+	c := NewClient(mock, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+	// A Run that goes on to poll runs into this, so it fails, not hangs.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	var submitted []Submission
+	results, err := c.Run(ctx, testModelAIR, nil, RunOptions{
+		NoWait: true,
+		OnSubmit: func(sub Submission) {
+			submitted = append(submitted, sub)
+		},
+	})
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 1 || string(results[0]) != string(ack) {
+		t.Errorf("expected the acknowledgment, got %s", results)
+	}
+	if len(mock.captured) != 1 {
+		t.Fatalf("expected 1 transport call (submit only), got %d", len(mock.captured))
+	}
+	sent, ok := mock.captured[0][0].(map[string]any)
+	if !ok {
+		t.Fatalf("submit sent %T, want the payload", mock.captured[0][0])
+	}
+	want := Submission{
+		TaskUUID: sent[fieldTaskUUID].(uuid.UUID),
+		TaskType: string(taskTypeVideoInference),
+	}
+	if len(submitted) != 1 || submitted[0] != want {
+		t.Errorf("OnSubmit got %+v, want once %+v", submitted, want)
+	}
+}
+
+// deliverySchema is a request schema whose deliveryMethod offers options, in
+// that order, with the first as its default, as the published schemas do.
+func deliverySchema(options ...DeliveryMethod) map[string]any {
+	reqSchema := requestSchemaWithTaskType("imageInference", string(options[0]))
+	oneOf := make([]any, 0, len(options))
+	for _, option := range options {
+		oneOf = append(oneOf, map[string]any{
+			"const": string(option),
+		})
+	}
+	properties, _ := reqSchema["properties"].(map[string]any)
+	properties[fieldDeliveryMethod] = map[string]any{
+		"oneOf":   oneOf,
+		"default": string(options[0]),
+	}
+	return reqSchema
+}
+
+// runNoWait runs a no-wait task, with the async default the command sends,
+// against reqSchema and an acknowledgment.
+func runNoWait(t *testing.T, reqSchema map[string]any) (*mockTransport, error) {
+	t.Helper()
+	srv := inferenceSchemaServer(t, reqSchema)
+	ack := rawJSON(t, map[string]any{
+		fieldTaskType: "imageInference",
+	})
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{data: []json.RawMessage{ack}},
+		},
+	}
+	c := NewClient(mock, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+	_, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{
+		DeliveryMethod: string(DeliveryMethodAsync),
+		NoWait:         true,
+	})
+	return mock, err
+}
+
+// TestClientRun_NoWaitRefusesAModelWithoutAsync: the command sends async by
+// default, so a model whose schema offers no async delivery is refused before
+// it is sent, with an error that names that cause.
+func TestClientRun_NoWaitRefusesAModelWithoutAsync(t *testing.T) {
+	mock, err := runNoWait(t, deliverySchema(DeliveryMethodSync))
+
+	if !errors.Is(err, ErrNoWaitNoAsync) {
+		t.Fatalf("expected ErrNoWaitNoAsync, got %v", err)
+	}
+	if len(mock.captured) != 0 {
+		t.Errorf("expected nothing sent, got %d transport calls", len(mock.captured))
+	}
+}
+
+// TestClientRun_NoWaitSendsAModelThatOffersAsync: a schema that offers async
+// among other deliveries, sync first as every published schema does, is sent.
+func TestClientRun_NoWaitSendsAModelThatOffersAsync(t *testing.T) {
+	mock, err := runNoWait(t, deliverySchema(DeliveryMethodSync, DeliveryMethodAsync))
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(mock.captured) != 1 {
+		t.Errorf("expected the submission alone, got %d transport calls", len(mock.captured))
+	}
+}
+
+// TestClientRun_AsyncWaitsForEveryResult: an async task that asked for several
+// results is polled until one answer carries all of them, not the first.
+func TestClientRun_AsyncWaitsForEveryResult(t *testing.T) {
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("videoInference", string(DeliveryMethodAsync)))
+	ack := rawJSON(t, map[string]any{
+		fieldTaskType: "videoInference",
+	})
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{data: []json.RawMessage{ack}},
+			{data: []json.RawMessage{successItem(t, nil)}},
+			{data: []json.RawMessage{successItem(t, nil), successItem(t, nil)}},
+		},
+	}
+	c := NewClient(mock, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+
+	results, err := c.Run(context.Background(), testModelAIR, []string{"numberResults=2"}, RunOptions{
+		PollInterval: time.Millisecond,
+	})
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 2 || mock.callCount != 3 {
+		t.Errorf("got %d results after %d transport calls, want 2 after the submission and two polls", len(results), mock.callCount)
+	}
+}
+
+// noWaitRefusalCase sets the delivery of a no-wait run one way.
+type noWaitRefusalCase struct {
+	name           string
+	schemaDefault  string
+	deliveryMethod string
+	args           []string
+}
+
+// TestClientRun_NoWaitRefusesAnythingButAsync: only an async task can be
+// collected later, so NoWait refuses every other delivery, however it was set,
+// before anything is sent.
+func TestClientRun_NoWaitRefusesAnythingButAsync(t *testing.T) {
+	for _, tc := range []noWaitRefusalCase{
+		{
+			name:           "sync by the option",
+			schemaDefault:  "async",
+			deliveryMethod: "sync",
+		},
+		{
+			name:           "sync as a key=value argument over an async option",
+			schemaDefault:  "async",
+			deliveryMethod: "async",
+			args:           []string{"deliveryMethod=sync"},
+		},
+		{
+			name: "not set anywhere",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", tc.schemaDefault))
+			mock := &mockTransport{}
+			c := NewClient(mock, slog.Default())
+			c.schemaBaseURLOverride = srv.URL + "/"
+
+			_, err := c.Run(context.Background(), testModelAIR, tc.args, RunOptions{
+				DeliveryMethod: tc.deliveryMethod,
+				NoWait:         true,
+			})
+
+			if !errors.Is(err, ErrNoWaitSync) {
+				t.Fatalf("expected ErrNoWaitSync, got %v", err)
+			}
+			if len(mock.captured) != 0 {
+				t.Errorf("expected nothing sent, got %d transport calls", len(mock.captured))
+			}
+		})
 	}
 }

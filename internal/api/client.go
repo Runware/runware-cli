@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -259,7 +260,7 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 
 	// Validate required fields and conditional constraints — opt-in via --validate.
 	// Off by default so the API remains the source of truth for requirements; the
-	// fetched schema can disagree with the live API (see RUN-10584).
+	// fetched schema can disagree with the live API.
 	if modelSchema != nil && opts.Validate {
 		if err := schema.ValidateRequired(reqSchema, payload); err != nil {
 			return nil, err
@@ -282,6 +283,16 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 	deliveryMethod := schema.ResolveDeliveryMethod(opts.DeliveryMethod, payload, reqSchema)
 	if deliveryMethod != "" {
 		payload[fieldDeliveryMethod] = deliveryMethod
+	}
+	if opts.NoWait {
+		if deliveryMethod != string(DeliveryMethodAsync) {
+			return nil, ErrNoWaitSync
+		}
+		// The --delivery-method default is async, so a schema that offers no
+		// async delivery would otherwise be sent one.
+		if options, _ := schema.ExtractDeliveryMethod(reqSchema); len(options) > 0 && !slices.Contains(options, string(DeliveryMethodAsync)) {
+			return nil, ErrNoWaitNoAsync
+		}
 	}
 
 	// Inject system fields. Use a caller-supplied taskUUID if provided, otherwise generate.
@@ -315,15 +326,24 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 		}
 		return nil, err
 	}
+	submitted := Submission{
+		TaskUUID: taskUUID,
+		TaskType: taskType,
+	}
+	if opts.NoWait {
+		if opts.OnSubmit != nil {
+			opts.OnSubmit(submitted)
+		}
+		return initialResults, nil
+	}
 
 	// For async delivery, discard the submit acknowledgment and poll until done.
 	if deliveryMethod == string(DeliveryMethodAsync) || hasProcessingItem(initialResults) {
 		if opts.OnSubmit != nil {
-			opts.OnSubmit(taskUUID)
+			opts.OnSubmit(submitted)
 		}
-		interval := opts.PollInterval
 		minResults := max(extractInt(payload, "numberResults"), 1)
-		return c.Poll(ctx, taskUUID, interval, minResults, opts.OnProgress)
+		return c.Poll(ctx, taskUUID, opts.PollInterval, minResults, opts.OnProgress)
 	}
 
 	return initialResults, nil
@@ -575,10 +595,12 @@ func uploadFailureMessage(status, message string) (string, bool) {
 }
 
 // Poll polls for async task results using the getResponse task type.
-// It blocks until at least minResults items with status "success" have been
-// returned in a single poll cycle, a data item reports status "error", the
-// context is canceled, or a fatal API/auth error occurs. minResults < 1 is
-// treated as 1.
+// It blocks until a single poll cycle returns as many items with status
+// "success" as minResults and as the rows it lists, a data item reports status
+// "error", the context is canceled, or a fatal API/auth error occurs.
+// getResponse lists a row per result from the start, so a task polled without
+// its numberResults still waits for every result. minResults < 1 is treated
+// as 1.
 //
 // onProgress is called with the reported progress percentage (0–100) each time
 // a "processing" status item is received. It may be nil.
@@ -614,13 +636,19 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 			// Evaluate each poll cycle independently: the server re-sends all
 			// completed results on every getResponse call, so accumulating across
 			// cycles would produce duplicates. We wait until one cycle returns
-			// at least minResults success items (they all arrive together once
-			// the task is done), or keep retrying while the task is processing.
+			// a success item for minResults and for every row it lists, or keep
+			// retrying while the task is processing. A row that cannot finish,
+			// with a status other than success or processing, or one that has no
+			// record of the task, is not waited for.
 			var cycleResults []json.RawMessage
+			listed := len(data)
 			for _, raw := range data {
 				var item pollResponseItem
 				if err := json.Unmarshal(raw, &item); err != nil {
 					continue
+				}
+				if item.TaskType == string(taskTypeGetResponse) || (item.Status != "success" && item.Status != "processing") {
+					listed--
 				}
 				switch item.Status {
 				case "success":
@@ -633,7 +661,7 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 					return nil, pollTerminalError(item)
 				}
 			}
-			if len(cycleResults) >= minResults {
+			if len(cycleResults) >= max(minResults, listed) {
 				return cycleResults, nil
 			}
 		}
