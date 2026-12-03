@@ -82,9 +82,10 @@ func (e *TaskNotFoundError) Error() string {
 }
 
 // ErrNoWaitSync is returned by Run when NoWait is set for a task whose delivery
-// is not async: the API keeps no result of a sync task to collect later.
-var ErrNoWaitSync = errors.New("--no-wait needs async delivery: only an async task's result can be collected later")
+// is not async: the API keeps a sync task's result to collect later only when
+// the task outlasts its sync wait and goes on as async.
+var ErrNoWaitSync = errors.New("--no-wait needs async delivery: a sync task's result can be collected later only if it outlasts the server's 120 s sync wait")
 
 // ErrNoWaitNoAsync is returned by Run when NoWait is set for a model whose
 // schema offers no async delivery, before anything is sent.
-var ErrNoWaitNoAsync = errors.New("--no-wait needs async delivery, which this model does not offer: only an async task's result can be collected later")
+var ErrNoWaitNoAsync = errors.New("--no-wait needs async delivery, which this model does not offer: a sync task's result can be collected later only if it outlasts the server's 120 s sync wait")

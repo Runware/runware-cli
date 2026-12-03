@@ -532,7 +532,7 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 				}
 			}
 			if len(outcome.Errors) > 0 {
-				return nil, &outcome.Errors[0]
+				return nil, namingTask(&outcome.Errors[0], taskID)
 			}
 			if len(outcome.Data) > 0 {
 				return outcome.Data, nil

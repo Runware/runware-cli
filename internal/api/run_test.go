@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -808,16 +809,17 @@ const fieldErrors = "errors"
 // lostTaskUUID names the task whose reply the tests below lose.
 const lostTaskUUID = "lost"
 
-// requireLostSyncReply fails unless err is the lost reply's error with whether
-// runware result can still collect the submitted task: what a sync task gets
-// when it cannot be read back, or when reading it back gives up.
+// requireLostSyncReply fails unless err is the lost reply's error, from a task
+// sent over a transport other than HTTP, with the word that runware result
+// cannot collect it: what a sync task gets when it cannot be read back, or when
+// reading it back gives up.
 func requireLostSyncReply(t *testing.T, err, lost error) {
 	t.Helper()
 	lostSync, ok := errors.AsType[*lostSyncReplyError](err)
 	if !ok || !errors.Is(err, lost) {
 		t.Fatalf("expected the lost reply's error with what runware result can do, got %v", err)
 	}
-	if want := lost.Error() + ". " + readBackHint(lostSync.taskUUID, lostSync.overHTTP); lostSync.taskUUID == uuid.Nil || err.Error() != want {
+	if want := lost.Error() + ". runware result cannot read back a sync task whose WebSocket dropped"; lostSync.taskUUID == uuid.Nil || err.Error() != want {
 		t.Errorf("error %q, want %q for the submitted task", err, want)
 	}
 }
@@ -910,21 +912,61 @@ func TestClientRun_LostSyncReplyGivesUpOnNotFound(t *testing.T) {
 // TestClientRun_LostSyncReplyReturnsTheTaskError: a task that failed comes back
 // with its own error.
 func TestClientRun_LostSyncReplyReturnsTheTaskError(t *testing.T) {
-	failure := map[string]any{
-		"code":    "invalidPrompt",
-		"message": "The prompt was refused",
-	}
-
 	_, _, err, lost := runLostSync(t, "imageInference", nil, nil,
-		mockResponse{data: detailsReply(t, nil, []map[string]any{failure})},
+		mockResponse{data: detailsReply(t, nil, []map[string]any{refusedPrompt()})},
 	)
 
 	taskErr, ok := errors.AsType[*transport.RunwareError](err)
 	if !ok || errors.Is(err, lost) {
 		t.Fatalf("expected the task's own error, got %v", err)
 	}
-	if taskErr.RawCode != "invalidPrompt" || taskErr.Message != "The prompt was refused" {
-		t.Errorf("error = %s %q, want the task's invalidPrompt", taskErr.RawCode, taskErr.Message)
+	if taskErr.RawCode != refusedPromptCode || taskErr.Message != refusedPromptMessage {
+		t.Errorf("error = %s %q, want the task's %s", taskErr.RawCode, taskErr.Message, refusedPromptCode)
+	}
+}
+
+// refusedPromptCode and refusedPromptMessage are those of the task error the
+// read-back tests record.
+const (
+	refusedPromptCode    = "invalidPrompt"
+	refusedPromptMessage = "The prompt was refused"
+)
+
+// refusedPrompt is a task error as getTaskDetails records it.
+func refusedPrompt() map[string]any {
+	return map[string]any{
+		"code":    refusedPromptCode,
+		"message": refusedPromptMessage,
+	}
+}
+
+// TestClientRun_LostSyncReplyTaskErrorNamesTheTask: a task error that names no
+// task names the task read back, in what the CLI prints, and one that names a
+// task keeps it.
+func TestClientRun_LostSyncReplyTaskErrorNamesTheTask(t *testing.T) {
+	for name, named := range map[string]string{
+		"naming none":   "",
+		"naming a task": lostTaskUUID,
+	} {
+		t.Run(name, func(t *testing.T) {
+			failure := refusedPrompt()
+			if named != "" {
+				failure[fieldTaskUUID] = named
+			}
+
+			mock, _, err, _ := runLostSync(t, "imageInference", nil, nil,
+				mockResponse{data: detailsReply(t, nil, []map[string]any{failure})},
+			)
+
+			want := named
+			if want == "" {
+				want = submittedTaskUUID(t, mock)
+			}
+			taskErr, ok := errors.AsType[*transport.RunwareError](err)
+			if !ok || taskErr.RawCode != refusedPromptCode || taskErr.TaskUUID != want || taskErr.APIFields()[fieldTaskUUID] != want {
+				t.Fatalf("expected the task's error naming %s, got %v, %v", want, err, taskErr.APIFields())
+			}
+		})
 	}
 }
 
@@ -1196,25 +1238,36 @@ func TestClientRun_LostReplyReadBackReturnsANestedFailure(t *testing.T) {
 }
 
 // TestClientRun_LostReplyNestedFailureNamesTheTaskReadBack: a failure recorded
-// one level down that names no task still names the task the read-back was
+// one level down that names no task, or names it in a form this client cannot
+// read, still comes back with its code and names the task the read-back was
 // reading.
 func TestClientRun_LostReplyNestedFailureNamesTheTaskReadBack(t *testing.T) {
-	nested := rawJSON(t, map[string]any{
-		fieldTaskType: taskTypeGetTaskDetails,
-		fieldResponse: map[string]any{
-			fieldResponse: map[string]any{
-				fieldErrors: map[string]any{"errorCode": "invalidProviderContent"},
-			},
+	for name, task := range map[string]map[string]any{
+		"naming none": {},
+		"naming it in other types": {
+			fieldTaskType: 5,
+			fieldTaskUUID: map[string]any{"uuid": lostTaskUUID},
 		},
-	})
+	} {
+		t.Run(name, func(t *testing.T) {
+			failure := map[string]any{
+				fieldErrors: map[string]any{"errorCode": "invalidProviderContent"},
+			}
+			maps.Copy(failure, task)
+			nested := rawJSON(t, map[string]any{
+				fieldTaskType: taskTypeGetTaskDetails,
+				fieldResponse: map[string]any{fieldResponse: failure},
+			})
 
-	mock, _, err, _ := runLostSync(t, "imageInference", nil, nil,
-		mockResponse{data: []json.RawMessage{nested}},
-	)
+			mock, _, err, _ := runLostSync(t, "imageInference", nil, nil,
+				mockResponse{data: []json.RawMessage{nested}},
+			)
 
-	failure, ok := errors.AsType[*transport.RunwareError](err)
-	if !ok || failure.TaskUUID != submittedTaskUUID(t, mock) {
-		t.Fatalf("expected the task's error naming the submitted task, got %v", err)
+			got, ok := errors.AsType[*transport.RunwareError](err)
+			if !ok || got.RawCode != "invalidProviderContent" || got.TaskUUID != submittedTaskUUID(t, mock) || got.TaskType != "" {
+				t.Fatalf("expected the task's error naming the submitted task, got %v", err)
+			}
+		})
 	}
 }
 
@@ -1968,9 +2021,9 @@ type noWaitRefusalCase struct {
 	args           []string
 }
 
-// TestClientRun_NoWaitRefusesAnythingButAsync: only an async task can be
-// collected later, so NoWait refuses every other delivery, however it was set,
-// before anything is sent.
+// TestClientRun_NoWaitRefusesAnythingButAsync: only an async task's result can
+// always be collected later, so NoWait refuses every other delivery, however it
+// was set, before anything is sent.
 func TestClientRun_NoWaitRefusesAnythingButAsync(t *testing.T) {
 	for _, tc := range []noWaitRefusalCase{
 		{

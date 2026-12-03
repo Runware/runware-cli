@@ -34,8 +34,8 @@ type RunOptions struct {
 	// NoWait makes Run return the acknowledgment of an async submission instead
 	// of polling for its result, which runware result collects later. A sync
 	// task (ErrNoWaitSync), or one whose schema offers no async delivery
-	// (ErrNoWaitNoAsync), is refused before it is sent, since it cannot be
-	// collected later.
+	// (ErrNoWaitNoAsync), is refused before it is sent, since its result can be
+	// collected later only if it outlasts the server's sync wait.
 	NoWait bool
 
 	// Validate enables client-side validation of required and conditional
@@ -244,6 +244,25 @@ type taskDetailsResponse struct {
 	// came after the server's sync wait, with its error as one object, not the
 	// documented list. It stays raw, since that form is not documented.
 	Response json.RawMessage `json:"response"`
+}
+
+// namingTask returns e, naming taskID when it names no task: in its fields, and
+// in RawItem, which the CLI prints in their place.
+func namingTask(e *transport.RunwareError, taskID uuid.UUID) *transport.RunwareError {
+	if e.TaskUUID != "" {
+		return e
+	}
+	e.TaskUUID = taskID.String()
+	var item map[string]json.RawMessage
+	if json.Unmarshal(e.RawItem, &item) == nil && item != nil {
+		if quoted, err := json.Marshal(e.TaskUUID); err == nil {
+			item["taskUUID"] = quoted
+			if raw, err := json.Marshal(item); err == nil {
+				e.RawItem = raw
+			}
+		}
+	}
+	return e
 }
 
 // nestedFailure is a failure recorded in taskDetailsResponse.Response. Each
