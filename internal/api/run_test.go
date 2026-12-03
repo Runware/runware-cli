@@ -776,19 +776,17 @@ func runningRecord(t *testing.T) []json.RawMessage {
 // nor an outcome, so they may never change.
 func noOutcomeReplies(t *testing.T) map[string]mockResponse {
 	t.Helper()
-	undocumentedFailure := rawJSON(t, map[string]any{
+	nestedWithNoError := rawJSON(t, map[string]any{
 		fieldTaskType: taskTypeGetTaskDetails,
 		fieldResponse: map[string]any{
-			fieldResponse: map[string]any{
-				"errors": map[string]any{"errorCode": "invalidProviderContent"},
-			},
+			fieldResponse: map[string]any{fieldTaskType: taskTypeImageInference},
 		},
 	})
 	return map[string]mockResponse{
 		"an empty reply": {data: []json.RawMessage{}},
-		"a response with neither data nor errors":     {data: detailsReply(t, nil, nil)},
-		"an item with no response":                    {data: []json.RawMessage{rawJSON(t, map[string]any{fieldTaskType: taskTypeGetTaskDetails})}},
-		"a failure in a shape that is not documented": {data: []json.RawMessage{undocumentedFailure}},
+		"a response with neither data nor errors": {data: detailsReply(t, nil, nil)},
+		"an item with no response":                {data: []json.RawMessage{rawJSON(t, map[string]any{fieldTaskType: taskTypeGetTaskDetails})}},
+		"a nested response with no error code":    {data: []json.RawMessage{nestedWithNoError}},
 	}
 }
 
@@ -1129,6 +1127,138 @@ func TestClientRun_LostReplyRunningRecordRestartsTheOutcomeWait(t *testing.T) {
 	if err != nil || len(results) != 1 {
 		t.Fatalf("expected the recorded result, got %v, %v", results, err)
 	}
+}
+
+// nestedFailureCase is a failure getTaskDetails records nested one level down,
+// with details as its additionalDetails, and the message its error must carry.
+type nestedFailureCase struct {
+	name    string
+	details map[string]any
+	message string
+}
+
+// TestClientRun_LostReplyReadBackReturnsANestedFailure: getTaskDetails has
+// recorded a failure that came after the server's sync wait one level down,
+// with its error as one object, and the read-back returns that error rather
+// than give up on it.
+func TestClientRun_LostReplyReadBackReturnsANestedFailure(t *testing.T) {
+	const code = "invalidProviderContent"
+	for _, tc := range []nestedFailureCase{
+		{
+			name:    "with what the provider said",
+			details: map[string]any{"responseContent": "Content blocked by the provider"},
+			message: "Content blocked by the provider",
+		},
+		{
+			name:    "with nothing more",
+			message: code,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			nested := rawJSON(t, map[string]any{
+				fieldTaskType: taskTypeGetTaskDetails,
+				fieldResponse: map[string]any{
+					fieldResponse: map[string]any{
+						"errors": map[string]any{
+							"errorCode":         code,
+							"additionalDetails": tc.details,
+						},
+						fieldTaskType: taskTypeImageInference,
+						fieldTaskUUID: lostTaskUUID,
+					},
+					"connectionSessionUUID": "0b3a1f3e-6d1c-4f7a-9a51-6c0f1f5e8d21",
+				},
+			})
+
+			_, _, err, _ := runLostSync(t, "imageInference", nil, nil,
+				mockResponse{data: []json.RawMessage{nested}},
+			)
+
+			failure, ok := errors.AsType[*transport.RunwareError](err)
+			if !ok || failure.RawCode != code || failure.Message != tc.message || failure.TaskUUID != lostTaskUUID || failure.TaskType != string(taskTypeImageInference) {
+				t.Fatalf("expected the task's %s error saying %q, got %v", code, tc.message, err)
+			}
+		})
+	}
+}
+
+// TestClientRun_LostReplyOnlyARunningRecordRestartsTheOutcomeWait: a read that
+// finds no record of the task, or fails, shows no running task either, so the
+// wait on replies with no outcome goes on through it.
+func TestClientRun_LostReplyOnlyARunningRecordRestartsTheOutcomeWait(t *testing.T) {
+	for name, between := range map[string]mockResponse{
+		"taskNotFound":  {err: taskNotFound()},
+		"a failed read": {err: refusedDial()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			empty := mockResponse{data: []json.RawMessage{}}
+			reads := []mockResponse{empty}
+			// At least 40 ms of reads, past the 30 ms wait below.
+			for range 40 {
+				reads = append(reads, between)
+			}
+			reads = append(reads,
+				empty,
+				mockResponse{data: detailsReply(t, []json.RawMessage{successItem(t, nil)}, nil)},
+			)
+			waits := func(c *Client, _ *RunOptions) {
+				c.lostReplyOutcomeWait = 30 * time.Millisecond
+				c.lostReplyNotFoundWait = time.Hour
+				c.lostReplyUnreachableWait = time.Hour
+			}
+
+			_, _, err, lost := runLostSync(t, "imageInference", nil, waits, reads...)
+
+			requireGaveUp(t, err, lost)
+		})
+	}
+}
+
+// slowReadTransport answers as mockTransport does, but takes delay over the
+// call numbered slowCall, counted from 0.
+type slowReadTransport struct {
+	mockTransport
+	slowCall int
+	delay    time.Duration
+}
+
+func (s *slowReadTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage, error) {
+	if len(s.captured) == s.slowCall {
+		time.Sleep(s.delay)
+	}
+	return s.mockTransport.Send(ctx, tasks)
+}
+
+// TestClientRun_LostReplyOutcomeWaitCountsFromTheRead: the wait on replies
+// with no outcome counts from the start of the read that brought the first of
+// them, as the wait on failing reads does, so a read that took the whole wait
+// to bring none ends the read-back.
+func TestClientRun_LostReplyOutcomeWaitCountsFromTheRead(t *testing.T) {
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", "sync"))
+	lost := &transport.ConnectionLostError{
+		TaskUUID: lostTaskUUID,
+		TaskType: string(taskTypeImageInference),
+	}
+	tr := &slowReadTransport{
+		responses: []mockResponse{
+			{err: lost},
+			{data: []json.RawMessage{}},
+			{data: detailsReply(t, []json.RawMessage{successItem(t, nil)}, nil)},
+		},
+		slowCall: 1,
+		delay:    40 * time.Millisecond,
+	}
+	c := NewClient(tr, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+	c.lostReplyOutcomeWait = 30 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, err := c.Run(ctx, testModelAIR, nil, RunOptions{
+		PollInterval: time.Millisecond,
+	})
+
+	requireGaveUp(t, err, lost)
 }
 
 // TestClientRun_LostReplyReadBackGivesUpOnAnUnreadableItem: an item that is

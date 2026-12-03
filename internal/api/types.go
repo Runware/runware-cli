@@ -240,6 +240,45 @@ type taskDetailsItem struct {
 type taskDetailsResponse struct {
 	Data   []json.RawMessage        `json:"data"`
 	Errors []transport.RunwareError `json:"errors"`
+	// Response is where getTaskDetails has been seen to record a failure that
+	// came after the server's sync wait, with its error as one object, not the
+	// documented list. It stays raw, since that form is not documented.
+	Response json.RawMessage `json:"response"`
+}
+
+// nestedFailure is a failure recorded in taskDetailsResponse.Response.
+type nestedFailure struct {
+	TaskType string      `json:"taskType"`
+	TaskUUID string      `json:"taskUUID"`
+	Errors   nestedError `json:"errors"`
+}
+
+// nestedError is the error of a nestedFailure.
+type nestedError struct {
+	ErrorCode         string             `json:"errorCode"`
+	AdditionalDetails nestedErrorDetails `json:"additionalDetails"`
+}
+
+// nestedErrorDetails holds what a nestedError says of the failure.
+type nestedErrorDetails struct {
+	ResponseContent string `json:"responseContent"`
+}
+
+// nestedFailure returns the error of a failure recorded in Response, or nil
+// when Response holds none this client can read.
+func (r taskDetailsResponse) nestedFailure() *transport.RunwareError {
+	var failure nestedFailure
+	if json.Unmarshal(r.Response, &failure) == nil && failure.Errors.ErrorCode != "" {
+		message := failure.Errors.AdditionalDetails.ResponseContent
+		if message == "" {
+			message = failure.Errors.ErrorCode
+		}
+		return transport.CreateRunwareError(failure.Errors.ErrorCode, message, transport.RunwareErrorDetails{
+			TaskType: failure.TaskType,
+			TaskUUID: failure.TaskUUID,
+		})
+	}
+	return nil
 }
 
 // pollResponseItem is the minimal shape of each item returned by a getResponse

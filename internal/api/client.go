@@ -31,8 +31,9 @@ type Client struct {
 
 // unknownTaskWait is how long Poll accepts getResponse rows with no record of
 // the task. A task the API received shows its own taskType within a second of
-// its acknowledgment, while a taskUUID it never received, or a sync task that
-// finished in its own request, gets a "getResponse" row in "processing" for as
+// its acknowledgment, while a taskUUID it never received, or a sync task
+// getResponse does not follow, such as one that finished in its own request or
+// one whose WebSocket dropped, gets a "getResponse" row in "processing" for as
 // long as it is asked.
 const unknownTaskWait = 30 * time.Second
 
@@ -438,10 +439,11 @@ func retryableRead(err error) bool {
 // retryableRead accepts for lostReplyUnreachableWait in a row, which also
 // bounds each read, and through replies that show neither a running task nor
 // an outcome for lostReplyOutcomeWait from the first of them, until one shows
-// the task running. A task that failed comes back with its own error. An item
-// or a response it cannot decode, any other failed read, or a wait that runs
-// out gives up with lost, which names the task, and says whether runware
-// result can still collect it. Stopped by the caller, it says the same.
+// the task running. A task that failed comes back with its own error, also
+// when it is recorded in the nested form getTaskDetails has used. An item or a
+// response it cannot decode, any other failed read, or a wait that runs out
+// gives up with lost, which names the task, and says whether runware result
+// can still collect it. Stopped by the caller, it says the same.
 func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval time.Duration, lost error) ([]json.RawMessage, error) {
 	if interval <= 0 {
 		interval = 2 * time.Second
@@ -535,6 +537,9 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 			}
 			if len(outcome.Data) > 0 {
 				return outcome.Data, nil
+			}
+			if failure := outcome.nestedFailure(); failure != nil {
+				return nil, failure
 			}
 		}
 		if noOutcomeSince.IsZero() {

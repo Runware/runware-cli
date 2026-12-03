@@ -288,6 +288,9 @@ func TestClientPoll_UnknownTaskFailsAfterWait(t *testing.T) {
 	if !strings.Contains(notFound.Error(), scriptedTaskUUID) || !strings.Contains(notFound.Error(), "30s") {
 		t.Errorf("error %q does not name the task and the wait", notFound.Error())
 	}
+	if want := "Only an async task can be read back, or a sync one the API continued as async after its 120 s sync wait"; !strings.Contains(notFound.Error(), want) {
+		t.Errorf("error %q does not say %q", notFound.Error(), want)
+	}
 }
 
 // TestClientPoll_FailedSendRestartsTheWait: a send that fails is no answer, so

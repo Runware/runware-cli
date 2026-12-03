@@ -76,7 +76,7 @@ type TaskNotFoundError struct {
 }
 
 func (e *TaskNotFoundError) Error() string {
-	return fmt.Sprintf("task %s not found: the API had no record of it after %s. Check the taskUUID. Only an async task can be read back, or a sync one sent over HTTP that ran past the server's 120 s sync wait", e.TaskUUID, e.Waited.Round(time.Second))
+	return fmt.Sprintf("task %s not found: the API had no record of it after %s. Check the taskUUID. Only an async task can be read back, or a sync one the API continued as async after its 120 s sync wait", e.TaskUUID, e.Waited.Round(time.Second))
 }
 
 // ErrNoWaitSync is returned by Run when NoWait is set for a task whose delivery
