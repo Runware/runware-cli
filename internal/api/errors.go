@@ -27,10 +27,11 @@ type readBackStoppedError struct {
 	lost     error
 	cause    error
 	taskUUID uuid.UUID
+	overHTTP bool
 }
 
 func (e *readBackStoppedError) Error() string {
-	return fmt.Sprintf("%v. Reading it back stopped (%v) before it showed the task's outcome. %s", e.lost, e.cause, readBackHint(e.taskUUID))
+	return fmt.Sprintf("%v. Reading it back stopped (%v) before it showed the task's outcome. %s", e.lost, e.cause, readBackHint(e.taskUUID, e.overHTTP))
 }
 
 func (e *readBackStoppedError) Unwrap() []error { return []error{e.cause, e.lost} }
@@ -44,33 +45,38 @@ func (*readBackStoppedError) Resumable() {}
 type readBackGaveUpError struct {
 	lost     error
 	taskUUID uuid.UUID
+	overHTTP bool
 }
 
 func (e *readBackGaveUpError) Error() string {
-	return fmt.Sprintf("%v. %s", e.lost, readBackHint(e.taskUUID))
+	return fmt.Sprintf("%v. %s", e.lost, readBackHint(e.taskUUID, e.overHTTP))
 }
 
 func (e *readBackGaveUpError) Unwrap() error { return e.lost }
 
-// readBackHint says when runware result can still collect a sync task whose
-// reply was lost. getResponse follows a sync task only when it was sent over
-// HTTP and ran past the server's sync wait, which goes on as async even after
-// the connection dropped, and never one whose WebSocket dropped.
-func readBackHint(taskUUID uuid.UUID) string {
-	return fmt.Sprintf("runware result %s can still read it back only if it was sent over HTTP and ran past the server's 120 s sync wait", taskUUID)
+// readBackHint says whether runware result can still collect a sync task whose
+// reply was lost. getResponse follows a sync task sent over HTTP that ran past
+// the server's sync wait, which goes on as async even after the connection
+// dropped, and never one whose WebSocket dropped.
+func readBackHint(taskUUID uuid.UUID, overHTTP bool) string {
+	if !overHTTP {
+		return "runware result cannot read back a sync task whose WebSocket dropped"
+	}
+	return fmt.Sprintf("runware result %s can still read it back if it ran past the server's 120 s sync wait", taskUUID)
 }
 
 // TaskNotFoundError is returned by Poll when getResponse kept answering
 // without any record of the task for the whole wait: a taskUUID the API never
-// received, or a sync task that finished in its own request, which getResponse
-// never returns. Waited is how long its answers had no record of the task.
+// received, or a sync task getResponse does not follow, such as one that
+// finished within the server's sync wait or one whose WebSocket dropped.
+// Waited is how long its answers had no record of the task.
 type TaskNotFoundError struct {
 	TaskUUID uuid.UUID
 	Waited   time.Duration
 }
 
 func (e *TaskNotFoundError) Error() string {
-	return fmt.Sprintf("task %s not found: the API had no record of it after %s. Check the taskUUID. Only an async task can be read back, or a sync one that came back still processing", e.TaskUUID, e.Waited.Round(time.Second))
+	return fmt.Sprintf("task %s not found: the API had no record of it after %s. Check the taskUUID. Only an async task can be read back, or a sync one sent over HTTP that ran past the server's 120 s sync wait", e.TaskUUID, e.Waited.Round(time.Second))
 }
 
 // ErrNoWaitSync is returned by Run when NoWait is set for a task whose delivery

@@ -48,9 +48,10 @@ const lostReplyUnreachableWait = 30 * time.Second
 
 // lostReplyOutcomeWait is how long reading a lost reply back accepts replies
 // that show neither the task running nor an outcome, such as an empty reply or
-// a response with neither data nor errors, from the first of them until one
-// shows the task running. Those may never change, unlike the record of a
-// running task, which shows a null response until the task ends.
+// a response with neither data nor errors, from the start of the read that
+// brought the first of them, as for failing reads, until one shows the task
+// running. Those may never change, unlike the record of a running task, which
+// shows a null response until the task ends.
 const lostReplyOutcomeWait = 30 * time.Second
 
 // NewClient creates a Client backed by the given transport.
@@ -219,7 +220,8 @@ func (c *Client) submit(ctx context.Context, payload map[string]any) ([]json.Raw
 // the API continues it as async and Run polls for it the same way. Unlike Poll,
 // Run never fails a task for getResponse having no record of it: its submission
 // already showed that the API received it. A sync task whose reply was lost is
-// read back with getTaskDetails when that can work (see canReadBack).
+// read back with getTaskDetails when that can work (see canReadBack), and what
+// that brings is handled as the reply would have been.
 func (c *Client) Run(ctx context.Context, model string, args []string, opts RunOptions) ([]json.RawMessage, error) {
 	if model == "" {
 		return nil, ErrModelRequired
@@ -344,10 +346,14 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 				return nil, fmt.Errorf("%w. If it was, wait for it with: runware result %s", err, taskUUID)
 			}
 			if canReadBack(taskType, payload) {
-				return c.readLostReply(ctx, taskUUID, opts.PollInterval, err)
+				// What it reads back goes on as a reply that came back would,
+				// so an item still processing is polled for.
+				initialResults, err = c.readLostReply(ctx, taskUUID, opts.PollInterval, err)
 			}
 		}
-		return nil, err
+		if err != nil {
+			return nil, err
+		}
 	}
 	submitted := Submission{
 		TaskUUID: taskUUID,
@@ -432,18 +438,28 @@ func retryableRead(err error) bool {
 // retryableRead accepts for lostReplyUnreachableWait in a row, which also
 // bounds each read, and through replies that show neither a running task nor
 // an outcome for lostReplyOutcomeWait from the first of them, until one shows
-// the task running. A task that failed comes back with its own error. Any
-// other failed read, or a wait that runs out, gives up with lost, which names
-// the task, and says when runware result can still collect it. Stopped by the
-// caller, it says the same.
+// the task running. A task that failed comes back with its own error. An item
+// or a response it cannot decode, any other failed read, or a wait that runs
+// out gives up with lost, which names the task, and says whether runware
+// result can still collect it. Stopped by the caller, it says the same.
 func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval time.Duration, lost error) ([]json.RawMessage, error) {
 	if interval <= 0 {
 		interval = 2 * time.Second
 	}
 	c.logger.Info("reply lost, reading the result back with getTaskDetails", "taskUUID", taskID)
+	_, overHTTP := c.transport.(*transport.HTTPTransport)
 	gaveUp := &readBackGaveUpError{
 		lost:     lost,
 		taskUUID: taskID,
+		overHTTP: overHTTP,
+	}
+	stopped := func() error {
+		return &readBackStoppedError{
+			lost:     lost,
+			cause:    ctx.Err(),
+			taskUUID: taskID,
+			overHTTP: overHTTP,
+		}
 	}
 
 	ticker := time.NewTicker(interval)
@@ -454,11 +470,7 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 	for {
 		select {
 		case <-ctx.Done():
-			return nil, &readBackStoppedError{
-				lost:     lost,
-				cause:    ctx.Err(),
-				taskUUID: taskID,
-			}
+			return nil, stopped()
 		case <-ticker.C:
 		}
 
@@ -483,11 +495,7 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 		cancelRead()
 		if err != nil {
 			if ctx.Err() != nil {
-				return nil, &readBackStoppedError{
-					lost:     lost,
-					cause:    ctx.Err(),
-					taskUUID: taskID,
-				}
+				return nil, stopped()
 			}
 			re, ok := errors.AsType[*transport.RunwareError](err)
 			if ok && re.RawCode == "taskNotFound" && time.Since(start) < c.lostReplyNotFoundWait {

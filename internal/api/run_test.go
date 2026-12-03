@@ -5,11 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -814,7 +816,7 @@ func requireGaveUp(t *testing.T, err, lost error) {
 	if !ok || !errors.Is(err, lost) {
 		t.Fatalf("expected a read-back that gave up with the lost reply's error, got %v", err)
 	}
-	if want := lost.Error() + ". " + readBackHint(gaveUp.taskUUID); gaveUp.taskUUID == uuid.Nil || err.Error() != want {
+	if want := lost.Error() + ". " + readBackHint(gaveUp.taskUUID, gaveUp.overHTTP); gaveUp.taskUUID == uuid.Nil || err.Error() != want {
 		t.Errorf("error %q, want %q for the submitted task", err, want)
 	}
 }
@@ -1130,13 +1132,14 @@ func TestClientRun_LostReplyRunningRecordRestartsTheOutcomeWait(t *testing.T) {
 }
 
 // TestClientRun_LostReplyReadBackGivesUpOnAnUnreadableItem: an item that is
-// not task details, or whose response is no outcome at all, gives up with the
+// not task details, or whose response cannot be decoded, gives up with the
 // original error at once.
 func TestClientRun_LostReplyReadBackGivesUpOnAnUnreadableItem(t *testing.T) {
 	for name, item := range map[string]json.RawMessage{
-		"an item that is not an object":    json.RawMessage(`"not an object"`),
-		"an item that is null":             json.RawMessage(`null`),
-		"a response that is not an object": json.RawMessage(`{"taskType":"getTaskDetails","response":"not an object"}`),
+		"an item that is not an object":          json.RawMessage(`"not an object"`),
+		"an item that is null":                   json.RawMessage(`null`),
+		"a response that is not an object":       json.RawMessage(`{"taskType":"getTaskDetails","response":"not an object"}`),
+		"a response whose errors are not a list": json.RawMessage(`{"taskType":"getTaskDetails","response":{"errors":{"errorCode":"invalidProviderContent"}}}`),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, _, err, lost := runLostSync(t, "imageInference", nil, nil,
@@ -1202,6 +1205,115 @@ type stoppedReadBackCase struct {
 	reads    []mockResponse
 }
 
+// TestClientRun_LostReplyReadBackOfAProcessingItemIsPolled: a read-back that
+// brings an item still processing goes on as a reply that came back processing
+// does: getResponse follows the task until it ends.
+func TestClientRun_LostReplyReadBackOfAProcessingItemIsPolled(t *testing.T) {
+	processing := successItem(t, map[string]any{fieldStatus: "processing"})
+	image := successItem(t, nil)
+
+	mock, results, err, _ := runLostSync(t, "imageInference", nil, nil,
+		mockResponse{data: detailsReply(t, []json.RawMessage{processing}, nil)},
+		mockResponse{data: []json.RawMessage{image}},
+	)
+
+	if err != nil || len(results) != 1 || string(results[0]) != string(image) {
+		t.Fatalf("expected the polled result, got %s, %v", results, err)
+	}
+	poll, err := json.Marshal(mock.captured[2][0])
+	if err != nil {
+		t.Fatalf("marshal the third request: %v", err)
+	}
+	if !strings.Contains(string(poll), `"taskType":"getResponse"`) {
+		t.Errorf("the third request is %s, want a getResponse poll", poll)
+	}
+}
+
+// httpReadBackCase is a read-back over HTTP that ends without the task's
+// outcome: details is what every getTaskDetails read answers, and stopAt is the
+// read at which the caller stops, or 0 to let it give up.
+type httpReadBackCase struct {
+	name    string
+	details string
+	stopAt  int32
+}
+
+// TestClientRun_LostReplyOverHTTPSaysRunwareResultCanReadItBack: over HTTP the
+// API hands a sync task that runs past its 120 s wait over to async, even once
+// the connection dropped, so a read-back that ends without the outcome says
+// runware result can still collect the task then, and names it.
+func TestClientRun_LostReplyOverHTTPSaysRunwareResultCanReadItBack(t *testing.T) {
+	for _, tc := range []httpReadBackCase{
+		{
+			name:    "stopped by the caller",
+			details: `{"data":[{"taskType":"getTaskDetails","request":[],"response":null}]}`,
+			stopAt:  3,
+		},
+		{
+			name:    "given up",
+			details: `{"data":[]}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			schema := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", "sync"))
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			var reads atomic.Int32
+			var submitted atomic.Value
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var tasks []map[string]any
+				json.NewDecoder(r.Body).Decode(&tasks) //nolint:errcheck,gosec
+				if n := reads.Add(1); n > 1 {
+					if n == tc.stopAt {
+						cancel()
+					}
+					io.WriteString(w, tc.details) //nolint:errcheck,gosec
+					return
+				}
+				submitted.Store(fmt.Sprint(tasks[0][fieldTaskUUID]))
+				conn, _, err := w.(http.Hijacker).Hijack()
+				if err != nil {
+					t.Errorf("hijack: %v", err)
+					return
+				}
+				conn.Close() //nolint:errcheck,gosec
+			}))
+			defer srv.Close()
+			tr, err := transport.DialHTTP(ctx, "key", srv.URL, slog.Default(), transport.WithTimeout(5*time.Second))
+			if err != nil {
+				t.Fatalf("dial: %v", err)
+			}
+			c := NewClient(tr, slog.Default())
+			c.schemaBaseURLOverride = schema.URL + "/"
+			c.lostReplyOutcomeWait = 30 * time.Millisecond
+
+			_, err = c.Run(ctx, testModelAIR, nil, RunOptions{
+				PollInterval: time.Millisecond,
+			})
+
+			want := "runware result " + fmt.Sprint(submitted.Load()) + " can still read it back if it ran past the server's 120 s sync wait"
+			if _, lost := errors.AsType[*transport.ConnectionLostError](err); !lost || !strings.Contains(err.Error(), want) {
+				t.Errorf("error %v, want a lost reply that says %q", err, want)
+			}
+		})
+	}
+}
+
+// TestNewClient_LostReplyWaits pins the read-back's waits: changing one changes
+// how long a run waits before it reports responseLost.
+func TestNewClient_LostReplyWaits(t *testing.T) {
+	c := NewClient(&mockTransport{}, slog.Default())
+	for name, got := range map[string]time.Duration{
+		"taskNotFound":            c.lostReplyNotFoundWait,
+		"failing reads":           c.lostReplyUnreachableWait,
+		"replies with no outcome": c.lostReplyOutcomeWait,
+	} {
+		if got != 30*time.Second {
+			t.Errorf("the wait on %s is %v, want 30s", name, got)
+		}
+	}
+}
+
 // TestClientRun_StoppedReadBackStillNamesTheTask: a read-back the caller stops
 // returns an error that says the task may have run and that the CLI prints even
 // when interrupted.
@@ -1244,12 +1356,16 @@ func TestClientRun_StoppedReadBackStillNamesTheTask(t *testing.T) {
 			if _, ok := err.(interface{ Resumable() }); !ok {
 				t.Errorf("error %T is not resumable, so an interrupted run would not print it", err)
 			}
+			if stopped, _ := errors.AsType[*readBackStoppedError](err); stopped == nil || stopped.taskUUID.String() != submittedTaskUUID(t, &tr.mockTransport) {
+				t.Errorf("the stopped read-back does not name the submitted task: %v", err)
+			}
 			// The CLI prints only the text: it must name the task, say it may
-			// have run, and say when runware result can still collect it.
+			// have run, and say whether runware result can still collect it,
+			// which it never can over a transport other than HTTP.
 			for _, want := range []string{
 				lost.Error(),
 				"Reading it back stopped (" + context.Canceled.Error() + ") before it showed the task's outcome",
-				"runware result " + submittedTaskUUID(t, &tr.mockTransport) + " can still read it back only if it was sent over HTTP and ran past the server's 120 s sync wait",
+				"runware result cannot read back a sync task whose WebSocket dropped",
 			} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q does not say %q", err, want)
