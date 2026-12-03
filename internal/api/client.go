@@ -392,11 +392,15 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 		}
 
 		// A read can wait on a reconnect or a timeout far longer than the wait
-		// for reads that fail, so it gets what is left of that wait.
+		// for reads that fail, so it gets what is left of that wait, and none is
+		// sent once the wait is spent.
 		readStart := time.Now()
 		budget := c.lostReplyUnreachableWait
 		if !unreachableSince.IsZero() {
 			budget -= time.Since(unreachableSince)
+		}
+		if budget <= 0 {
+			return nil, lost
 		}
 		readCtx, cancelRead := context.WithTimeout(ctx, budget)
 		data, err := c.transport.Send(readCtx, []any{

@@ -1112,6 +1112,105 @@ func TestClientRun_LostReplyOfSeveralPromptVersionsIsNotReadBack(t *testing.T) {
 	}
 }
 
+// TestClientRun_LostReplyOfOnePromptVersionIsReadBack: an explicit
+// promptVersions of 1 is one result.
+func TestClientRun_LostReplyOfOnePromptVersionIsReadBack(t *testing.T) {
+	prompt := successItem(t, nil)
+
+	_, results, err, _ := runLostSync(t, "promptEnhance", []string{"promptVersions=1"}, nil,
+		mockResponse{data: detailsReply(t, []json.RawMessage{prompt}, nil)},
+	)
+
+	if err != nil || len(results) != 1 {
+		t.Fatalf("expected the recorded result, got %v, %v", results, err)
+	}
+}
+
+// TestClientRun_LostReplySpentWaitSendsNoRead: once the unreachable wait has
+// run out between two reads, the read-back gives up without sending another.
+func TestClientRun_LostReplySpentWaitSendsNoRead(t *testing.T) {
+	spendBetweenReads := func(c *Client, opts *RunOptions) {
+		c.lostReplyUnreachableWait = 50 * time.Millisecond
+		opts.PollInterval = 200 * time.Millisecond
+	}
+
+	mock, _, err, lost := runLostSync(t, "imageInference", nil, spendBetweenReads,
+		mockResponse{err: refusedDial()},
+	)
+
+	requireLost(t, err, lost)
+	if len(mock.captured) != 2 {
+		t.Errorf("expected the submission and one read, got %d transport calls", len(mock.captured))
+	}
+}
+
+// readDeadlineTransport fails its first call with lost and its second, the
+// first read, with a connection error after pause. It records when each read
+// started and the deadline it was given, and fails every later read outright.
+type readDeadlineTransport struct {
+	lost      error
+	pause     time.Duration
+	calls     int
+	starts    []time.Time
+	deadlines []time.Time
+}
+
+func (r *readDeadlineTransport) Close() error { return nil }
+
+func (r *readDeadlineTransport) Send(ctx context.Context, _ []any) ([]json.RawMessage, error) {
+	r.calls++
+	if r.calls == 1 {
+		return nil, r.lost
+	}
+	deadline, _ := ctx.Deadline()
+	r.starts = append(r.starts, time.Now())
+	r.deadlines = append(r.deadlines, deadline)
+	if r.calls == 2 {
+		time.Sleep(r.pause)
+		return nil, refusedDial()
+	}
+	return nil, errors.New("read failed")
+}
+
+// TestClientRun_LostReplyReadGetsWhatIsLeftOfTheWait: every read must end
+// within the unreachable wait counted from the first read that failed, so the
+// read after a failed one gets only what is left of it.
+func TestClientRun_LostReplyReadGetsWhatIsLeftOfTheWait(t *testing.T) {
+	const wait = time.Second
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType(string(taskTypeImageInference), "sync"))
+	lost := &transport.ConnectionLostError{
+		TaskUUID: lostTaskUUID,
+		TaskType: string(taskTypeImageInference),
+	}
+	tr := &readDeadlineTransport{
+		lost:  lost,
+		pause: 200 * time.Millisecond,
+	}
+	c := NewClient(tr, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+	c.lostReplyUnreachableWait = wait
+	// Far enough that the read deadlines, not this one, are what the reads get.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, err := c.Run(ctx, testModelAIR, nil, RunOptions{
+		PollInterval: time.Millisecond,
+	})
+
+	requireLost(t, err, lost)
+	if len(tr.deadlines) != 2 {
+		t.Fatalf("expected two reads, got %d", len(tr.deadlines))
+	}
+	// The slack covers the time between the client starting a read and this
+	// transport seeing it, well under the pause.
+	const slack = 50 * time.Millisecond
+	for i, deadline := range tr.deadlines {
+		if over := deadline.Sub(tr.starts[0]) - wait; over > slack {
+			t.Errorf("read %d may run %s past the wait", i+1, over)
+		}
+	}
+}
+
 // stallingTransport fails its first call with lost, then holds every other one
 // until its context ends, as a read waiting on a reconnect would.
 type stallingTransport struct {
