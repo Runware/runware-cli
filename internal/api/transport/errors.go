@@ -507,6 +507,20 @@ func IsAuthError(err error) bool {
 	return false
 }
 
+// UnreadableReplyError is an HTTP reply whose body is not an API reply, such
+// as a gateway's error page. StatusCode tells a server failure, which may pass,
+// from a refusal.
+type UnreadableReplyError struct {
+	StatusCode int
+	Err        error
+}
+
+func (e *UnreadableReplyError) Error() string {
+	return fmt.Sprintf("failed to parse response (HTTP %d): %v", e.StatusCode, e.Err)
+}
+
+func (e *UnreadableReplyError) Unwrap() error { return e.Err }
+
 // ResponseLostCode is the error code JSON and YAML output give a request that
 // may have run but whose reply never came. Scripts read the task id beside it
 // in taskUUID.

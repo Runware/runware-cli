@@ -171,7 +171,10 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 				return nil, lost
 			}
 		}
-		return nil, fmt.Errorf("failed to parse response (HTTP %d): %w", resp.StatusCode, err)
+		return nil, &UnreadableReplyError{
+			StatusCode: resp.StatusCode,
+			Err:        err,
+		}
 	}
 
 	if len(apiResp.Errors) > 0 {

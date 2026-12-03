@@ -94,6 +94,32 @@ func sendLost(ctx context.Context, t *testing.T, handler http.HandlerFunc) error
 	return err
 }
 
+// TestHTTPTransport_GatewayPageNamesItsStatus: a reply that is not an API
+// reply, such as a gateway's error page, comes back as an UnreadableReplyError
+// with its status, which tells a server failure from a refusal.
+func TestHTTPTransport_GatewayPageNamesItsStatus(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html")
+		w.WriteHeader(http.StatusBadGateway)
+		io.WriteString(w, "<html>Bad Gateway</html>") //nolint:errcheck,gosec
+	}))
+	defer srv.Close()
+	tr, err := DialHTTP(context.Background(), "key", srv.URL, slog.Default(), WithTimeout(5*time.Second))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+
+	_, err = tr.Send(context.Background(), lostTask())
+
+	bad, ok := errors.AsType[*UnreadableReplyError](err)
+	if !ok || bad.StatusCode != http.StatusBadGateway {
+		t.Fatalf("expected an UnreadableReplyError with status 502, got %v", err)
+	}
+	if !strings.Contains(err.Error(), "failed to parse response (HTTP 502)") {
+		t.Errorf("error %q lost its text", err)
+	}
+}
+
 // TestHTTPTransport_ReplyLostAfterTheRequestWasSent: a request sent in full
 // whose connection then drops may have run, so it fails with a
 // ConnectionLostError naming its task.

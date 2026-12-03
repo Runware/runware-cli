@@ -756,8 +756,14 @@ func TestClientRun_LostSyncReplyIsReadBack(t *testing.T) {
 	if !ok {
 		t.Fatalf("second call sent %T, want *GetTaskDetailsRequest", mock.captured[1][0])
 	}
-	if read.TaskUUID.String() != submittedTaskUUID(t, mock) {
-		t.Errorf("getTaskDetails asked for %s, want the submitted task %s", read.TaskUUID, submittedTaskUUID(t, mock))
+	// The mock answers without reading the request, so check what goes on the wire.
+	wire, err := json.Marshal(read)
+	if err != nil {
+		t.Fatalf("marshal the read: %v", err)
+	}
+	want := `{"taskType":"getTaskDetails","taskUUID":"` + submittedTaskUUID(t, mock) + `"}`
+	if read.TaskType != taskTypeGetTaskDetails || string(wire) != want {
+		t.Errorf("the read sends %s, want %s", wire, want)
 	}
 }
 
@@ -797,13 +803,52 @@ func TestClientRun_LostSyncReplyReturnsTheTaskError(t *testing.T) {
 // TestClientRun_LostSyncReplyGivesUpOnAFailedRead: any read failure other than
 // taskNotFound gives up with the original error.
 func TestClientRun_LostSyncReplyGivesUpOnAFailedRead(t *testing.T) {
-	serverError := transport.CreateRunwareError("internalServerError", "boom", transport.RunwareErrorDetails{})
+	refused := transport.CreateRunwareError("invalidTaskUUID", "Invalid taskUUID", transport.RunwareErrorDetails{})
 
 	_, _, err, lost := runLostSync(t, "imageInference", nil, nil,
-		mockResponse{err: serverError},
+		mockResponse{err: refused},
 	)
 
 	requireLost(t, err, lost)
+}
+
+// TestClientRun_LostSyncReplyRidesOutAPassingFailure: a server error, a rate
+// limit or a gateway's 5xx page, likely in the outage that lost the reply, is
+// read through like a connection error, while a 4xx page gives up.
+func TestClientRun_LostSyncReplyRidesOutAPassingFailure(t *testing.T) {
+	image := successItem(t, nil)
+	for name, failure := range map[string]error{
+		"a server error": transport.CreateRunwareError("internalServerError", "boom", transport.RunwareErrorDetails{}),
+		"a rate limit":   transport.CreateRunwareError("rateLimitExceeded", "slow down", transport.RunwareErrorDetails{}),
+		"a gateway page": &transport.UnreadableReplyError{
+			StatusCode: http.StatusBadGateway,
+			Err:        errors.New("invalid character '<'"),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, results, err, _ := runLostSync(t, "imageInference", nil, nil,
+				mockResponse{err: failure},
+				mockResponse{data: detailsReply(t, []json.RawMessage{image}, nil)},
+			)
+
+			if err != nil || len(results) != 1 {
+				t.Fatalf("expected the recorded result, got %v, %v", results, err)
+			}
+		})
+	}
+
+	t.Run("a 4xx page", func(t *testing.T) {
+		notFound := &transport.UnreadableReplyError{
+			StatusCode: http.StatusNotFound,
+			Err:        errors.New("invalid character '<'"),
+		}
+		_, _, err, lost := runLostSync(t, "imageInference", nil, nil,
+			mockResponse{err: notFound},
+			mockResponse{data: detailsReply(t, []json.RawMessage{image}, nil)},
+		)
+
+		requireLost(t, err, lost)
+	})
 }
 
 // TestClientRun_LostReplyOfASeveralResultTaskIsNotReadBack: getTaskDetails

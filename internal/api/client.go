@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -382,12 +383,31 @@ func canReadBack(taskType string, payload map[string]any) bool {
 	return recorded && extractInt(payload, "numberResults") <= 1 && extractInt(payload, "promptVersions") <= 1
 }
 
+// retryableRead reports whether a failed getTaskDetails read is worth another
+// within lostReplyUnreachableWait: the connection failed or the read timed out
+// (its context.DeadlineExceeded is a net.Error), the API answered with an error
+// it marks retryable, such as a rate limit or a server error, or a gateway
+// answered with a 5xx page. These are most likely in the outage that lost the
+// reply.
+func retryableRead(err error) bool {
+	if transport.IsConnectionError(err) {
+		return true
+	}
+	if re, ok := errors.AsType[*transport.RunwareError](err); ok {
+		return re.Retryable
+	}
+	if bad, ok := errors.AsType[*transport.UnreadableReplyError](err); ok {
+		return bad.StatusCode >= http.StatusInternalServerError
+	}
+	return false
+}
+
 // readLostReply reads the result of a sync task whose reply was lost with
 // getTaskDetails, every interval, until it is there or the context ends. It
 // waits while the task is recorded with no outcome yet, through taskNotFound
-// for lostReplyNotFoundWait from the start, and through reads that fail with a
-// connection error or time out for lostReplyUnreachableWait in a row, which
-// also bounds each read. A task that failed comes back with its own error, and
+// for lostReplyNotFoundWait from the start, and through reads that fail in a
+// way retryableRead accepts for lostReplyUnreachableWait in a row, which also
+// bounds each read. A task that failed comes back with its own error, and
 // any other failed read gives up with lost, which names the task. Stopped by
 // the caller, it still names the task.
 func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval time.Duration, lost error) ([]json.RawMessage, error) {
@@ -443,9 +463,7 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 				unreachableSince = time.Time{}
 				continue
 			}
-			// A read the budget timed out is a connection error too: its
-			// context.DeadlineExceeded is a net.Error.
-			if transport.IsConnectionError(err) {
+			if retryableRead(err) {
 				if unreachableSince.IsZero() {
 					unreachableSince = readStart
 				}
