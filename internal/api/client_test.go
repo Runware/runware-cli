@@ -317,6 +317,29 @@ func TestPoll_MultiResultReturnsAllFromOneCycle(t *testing.T) {
 	}
 }
 
+// TestPoll_WaitsForEveryListedRow: getResponse lists a row per result from
+// the start, so a poll not told how many results the task has still waits
+// until every row it lists is a success.
+func TestPoll_WaitsForEveryListedRow(t *testing.T) {
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{data: []json.RawMessage{processingItem(t, 0), processingItem(t, 0)}},
+			{data: []json.RawMessage{successItem(t, nil), processingItem(t, 50)}},
+			{data: []json.RawMessage{successItem(t, nil), successItem(t, nil)}},
+		},
+	}
+	c := NewClient(mock, slog.Default())
+
+	results, err := c.Poll(context.Background(), uuid.Nil, time.Millisecond, 1, nil)
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 2 || mock.callCount != 3 {
+		t.Errorf("got %d results after %d polls, want 2 after 3", len(results), mock.callCount)
+	}
+}
+
 // TestPoll_NilProgressCallback: nil onProgress must not panic on processing items.
 func TestPoll_NilProgressCallback(t *testing.T) {
 	mock := &mockTransport{

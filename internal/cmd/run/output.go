@@ -145,14 +145,9 @@ func printSubmitted(cmd *cobra.Command, logger *log.Logger, sub api.Submission, 
 	return nil
 }
 
-// resultCommand is the runware result command that collects every result of
-// sub, waiting for as many as it asked for.
+// resultCommand is the runware result command that collects sub.
 func resultCommand(sub api.Submission) string {
-	command := "runware result " + sub.TaskUUID.String()
-	if sub.NumberResults > 1 {
-		command += fmt.Sprintf(" --number-results %d", sub.NumberResults)
-	}
-	return command
+	return "runware result " + sub.TaskUUID.String()
 }
 
 // ackResult lays an acknowledgment out as a table: taskUUID and taskType first,

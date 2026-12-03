@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -510,9 +511,8 @@ func TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand(t *testing.T)
 			var printErr error
 			out := captureStdout(t, func() {
 				printErr = printSubmitted(cmd, log.New(&logged), api.Submission{
-					TaskUUID:      uuid.MustParse(taskUUID),
-					TaskType:      "videoInference",
-					NumberResults: 1,
+					TaskUUID: uuid.MustParse(taskUUID),
+					TaskType: "videoInference",
 				}, []json.RawMessage{ack})
 			})
 
@@ -575,12 +575,11 @@ func TestPrintSubmitted_UnreadableAcknowledgment(t *testing.T) {
 	}
 }
 
-// submittedForTest is a task sent with numberResults=4.
+// submittedForTest is a task that was sent.
 func submittedForTest() api.Submission {
 	return api.Submission{
-		TaskUUID:      uuid.MustParse("0b3a1f3e-6d1c-4f7a-9a51-6c0f1f5e8d21"),
-		TaskType:      taskTypeVideo,
-		NumberResults: 4,
+		TaskUUID: uuid.MustParse("0b3a1f3e-6d1c-4f7a-9a51-6c0f1f5e8d21"),
+		TaskType: taskTypeVideo,
 	}
 }
 
@@ -607,11 +606,10 @@ func TestPrintSubmitted_NoAcknowledgmentPrintsWhatWasSent(t *testing.T) {
 	}
 }
 
-// TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult: whatever taskUUID
-// the acknowledgment carries, none or another one, stdout names the one that
-// was sent, and so does the command that collects the result, which also waits
-// for every result the task asked for.
-func TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult(t *testing.T) {
+// TestPrintSubmitted_CollectsWithTheSentTask: whatever taskUUID the
+// acknowledgment carries, none or another one, stdout names the one that was
+// sent, and so does the command that collects the result.
+func TestPrintSubmitted_CollectsWithTheSentTask(t *testing.T) {
 	sub := submittedForTest()
 	for name, ack := range map[string]map[string]any{
 		"no taskUUID": {
@@ -642,7 +640,7 @@ func TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult(t *testing.T) {
 			if printed[fieldTaskUUID] != sub.TaskUUID.String() {
 				t.Errorf("stdout = %v, want the taskUUID that was sent", printed)
 			}
-			want := "runware result " + sub.TaskUUID.String() + " --number-results 4"
+			want := "runware result " + sub.TaskUUID.String()
 			if !strings.Contains(logged.String(), want) {
 				t.Errorf("log %q does not carry %q", logged.String(), want)
 			}
@@ -650,24 +648,29 @@ func TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult(t *testing.T) {
 	}
 }
 
-// countingPollServer answers each getResponse poll with one more success item
-// than the last, so a poll that waits for n results sends n polls.
-type countingPollServer struct {
+// rowsPollServer answers each getResponse poll with rows rows, as getResponse
+// lists one per result from the start, one more of them a success each poll.
+type rowsPollServer struct {
 	mu    sync.Mutex
+	rows  int
 	polls int
 }
 
-func (s *countingPollServer) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+func (s *rowsPollServer) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	s.mu.Lock()
 	s.polls++
-	n := s.polls
+	done := s.polls
 	s.mu.Unlock()
-	items := make([]map[string]any, 0, n)
-	for range n {
+	items := make([]map[string]any, 0, s.rows)
+	for i := range s.rows {
+		status := "processing"
+		if i < done {
+			status = "success"
+		}
 		items = append(items, map[string]any{
 			fieldTaskType: taskTypeVideo,
 			fieldTaskUUID: submittedForTest().TaskUUID.String(),
-			fieldStatus:   "success",
+			fieldStatus:   status,
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -677,30 +680,15 @@ func (s *countingPollServer) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 	json.NewEncoder(w).Encode(reply) //nolint:errcheck,gosec
 }
 
-// resultPollsCase runs runware result with flags and the polls it should send.
-type resultPollsCase struct {
-	name  string
-	flags []string
-	polls int
-}
-
-// TestResultCmd_WaitsForTheNumberOfResults: --number-results makes runware
-// result poll until that many results are ready, as runware run does, and
-// without it one result is enough.
-func TestResultCmd_WaitsForTheNumberOfResults(t *testing.T) {
-	for _, tc := range []resultPollsCase{
-		{
-			name:  "one by default",
-			polls: 1,
-		},
-		{
-			name:  "the number asked for",
-			flags: []string{"--number-results", "3"},
-			polls: 3,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			server := &countingPollServer{}
+// TestResultCmd_WaitsForEveryResult: runware result polls until every row
+// getResponse lists is a success, so a task with several results returns all
+// of them without being told how many.
+func TestResultCmd_WaitsForEveryResult(t *testing.T) {
+	for _, rows := range []int{1, 3} {
+		t.Run(fmt.Sprintf("%d results", rows), func(t *testing.T) {
+			server := &rowsPollServer{
+				rows: rows,
+			}
 			srv := httptest.NewServer(server)
 			defer srv.Close()
 			t.Setenv("HOME", t.TempDir())
@@ -709,8 +697,7 @@ func TestResultCmd_WaitsForTheNumberOfResults(t *testing.T) {
 			root := runUnderRoot("json").Root()
 			root.PersistentFlags().String("transport", "http", "")
 			root.AddCommand(NewResultCmd(log.New(io.Discard)))
-			args := append([]string{"result", submittedForTest().TaskUUID.String(), "--no-download", "--poll-interval", "1ms"}, tc.flags...)
-			root.SetArgs(args)
+			root.SetArgs([]string{"result", submittedForTest().TaskUUID.String(), "--no-download", "--poll-interval", "1ms"})
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
 
@@ -724,37 +711,10 @@ func TestResultCmd_WaitsForTheNumberOfResults(t *testing.T) {
 			}
 			server.mu.Lock()
 			defer server.mu.Unlock()
-			if server.polls != tc.polls {
-				t.Errorf("result stopped after %d polls, want %d", server.polls, tc.polls)
+			if server.polls != rows {
+				t.Errorf("result stopped after %d polls, want %d", server.polls, rows)
 			}
 		})
-	}
-}
-
-// resultCommandCase is a task's number of results and its collect command.
-type resultCommandCase struct {
-	numberResults int
-	want          string
-}
-
-// TestResultCommand_NamesTheNumberOfResultsAboveOne: the collect command asks
-// for the task's results only when it has more than one, which is the default.
-func TestResultCommand_NamesTheNumberOfResultsAboveOne(t *testing.T) {
-	sub := submittedForTest()
-	for _, tc := range []resultCommandCase{
-		{
-			numberResults: 1,
-			want:          "runware result " + sub.TaskUUID.String(),
-		},
-		{
-			numberResults: 2,
-			want:          "runware result " + sub.TaskUUID.String() + " --number-results 2",
-		},
-	} {
-		sub.NumberResults = tc.numberResults
-		if got := resultCommand(sub); got != tc.want {
-			t.Errorf("numberResults %d: got %q, want %q", tc.numberResults, got, tc.want)
-		}
 	}
 }
 
@@ -796,7 +756,7 @@ func (f *fakeRunner) Run(_ context.Context, _ string, _ []string, opts api.RunOp
 
 // TestRunTask_NoWaitPrintsTheSentTaskAndHowToCollectIt: --no-wait reaches Run,
 // and the command prints the taskUUID that was sent and the command that
-// collects every result, not the hint for a run that goes on waiting.
+// collects it, not the hint for a run that goes on waiting.
 func TestRunTask_NoWaitPrintsTheSentTaskAndHowToCollectIt(t *testing.T) {
 	ack, err := json.Marshal(map[string]any{
 		fieldTaskType: taskTypeVideo,
@@ -833,17 +793,17 @@ func TestRunTask_NoWaitPrintsTheSentTaskAndHowToCollectIt(t *testing.T) {
 	if printed[fieldTaskUUID] != sent {
 		t.Errorf("stdout = %v, want the taskUUID that was sent", printed)
 	}
-	if !strings.Contains(logged.String(), "Collect the result with: runware result "+sent+" --number-results 4") {
-		t.Errorf("log %q does not say how to collect every result", logged.String())
+	if !strings.Contains(logged.String(), "Collect the result with: runware result "+sent) {
+		t.Errorf("log %q does not say how to collect the result", logged.String())
 	}
 	if strings.Contains(logged.String(), "To resume waiting") {
 		t.Errorf("log %q has the hint of a run that waits", logged.String())
 	}
 }
 
-// TestRunTask_ResumeHintCollectsEveryResult: a run that waits prints how to
-// resume it, asking for every result the task asked for.
-func TestRunTask_ResumeHintCollectsEveryResult(t *testing.T) {
+// TestRunTask_ResumeHintNamesTheSentTask: a run that waits prints how to
+// resume it, with the taskUUID that was sent.
+func TestRunTask_ResumeHintNamesTheSentTask(t *testing.T) {
 	result, err := json.Marshal(map[string]any{
 		fieldTaskType: taskTypeVideo,
 		fieldStatus:   "success",
@@ -868,7 +828,7 @@ func TestRunTask_ResumeHintCollectsEveryResult(t *testing.T) {
 	if runErr != nil {
 		t.Fatalf("runTask: %v", runErr)
 	}
-	want := "To resume waiting if interrupted: runware result " + runner.submitted.TaskUUID.String() + " --number-results 4"
+	want := "To resume waiting if interrupted: runware result " + runner.submitted.TaskUUID.String()
 	if !strings.Contains(logged.String(), want) {
 		t.Errorf("log %q does not carry %q", logged.String(), want)
 	}

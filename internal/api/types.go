@@ -43,12 +43,10 @@ type RunOptions struct {
 	Validate bool
 }
 
-// Submission is a task Run sent: the taskUUID and taskType it sent, and the
-// number of results it asked for, which a later runware result waits for.
+// Submission is a task Run sent: the taskUUID and taskType it sent.
 type Submission struct {
-	TaskUUID      uuid.UUID
-	TaskType      string
-	NumberResults int
+	TaskUUID uuid.UUID
+	TaskType string
 }
 
 // ImageInferenceRequest contains fields for the imageInference task type.

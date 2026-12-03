@@ -14,9 +14,7 @@ interrupted before the task completed, or to collect a task sent with
 "runware run --no-wait". The taskUUID is printed when the task is first
 submitted, in the command that collects it.
 
-A task that asked for several results with numberResults needs the same
-count in --number-results, or the command may return before all of them are
-ready. The printed command includes it.
+It waits for every result of a task that asked for several.
 
 For sync delivery, if the task already completed during "runware run", the
 result is returned on the first poll.
@@ -40,7 +38,6 @@ runware result <taskUUID> [flags]
 ```
   -h, --help                     help for result
       --no-download              Skip auto-downloading media files
-      --number-results int       Wait for this many results, as many as the task asked for with numberResults (default 1)
       --output-dir string        Directory to save downloaded output files (default "./outputs")
       --poll-interval duration   Polling interval (default 2s)
 ```

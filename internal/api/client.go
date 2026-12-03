@@ -304,9 +304,8 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 		return nil, err
 	}
 	submitted := Submission{
-		TaskUUID:      taskUUID,
-		TaskType:      taskType,
-		NumberResults: max(extractInt(payload, "numberResults"), 1),
+		TaskUUID: taskUUID,
+		TaskType: taskType,
 	}
 	if opts.NoWait {
 		if opts.OnSubmit != nil {
@@ -320,7 +319,8 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 		if opts.OnSubmit != nil {
 			opts.OnSubmit(submitted)
 		}
-		return c.Poll(ctx, taskUUID, opts.PollInterval, submitted.NumberResults, opts.OnProgress)
+		minResults := max(extractInt(payload, "numberResults"), 1)
+		return c.Poll(ctx, taskUUID, opts.PollInterval, minResults, opts.OnProgress)
 	}
 
 	return initialResults, nil
@@ -448,10 +448,12 @@ func uploadFailureMessage(status, message string) (string, bool) {
 }
 
 // Poll polls for async task results using the getResponse task type.
-// It blocks until at least minResults items with status "success" have been
-// returned in a single poll cycle, a data item reports status "error", the
-// context is canceled, or a fatal API/auth error occurs. minResults < 1 is
-// treated as 1.
+// It blocks until a single poll cycle returns as many items with status
+// "success" as minResults and as the rows it lists, a data item reports status
+// "error", the context is canceled, or a fatal API/auth error occurs.
+// getResponse lists a row per result from the start, so a task polled without
+// its numberResults still waits for every result. minResults < 1 is treated
+// as 1.
 //
 // onProgress is called with the reported progress percentage (0–100) each time
 // a "processing" status item is received. It may be nil.
@@ -506,7 +508,7 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 					return nil, pollTerminalError(item)
 				}
 			}
-			if len(cycleResults) >= minResults {
+			if len(cycleResults) >= max(minResults, len(data)) {
 				return cycleResults, nil
 			}
 		}

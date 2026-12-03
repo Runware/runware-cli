@@ -519,12 +519,10 @@ func TestClientRun_SyncHandedOffPollsForResult(t *testing.T) {
 	c.schemaBaseURLOverride = srv.URL + "/"
 
 	var submitted uuid.UUID
-	numberResults := 0
 	results, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{
 		PollInterval: time.Millisecond,
 		OnSubmit: func(sub Submission) {
 			submitted = sub.TaskUUID
-			numberResults = sub.NumberResults
 		},
 	})
 	if err != nil {
@@ -542,10 +540,6 @@ func TestClientRun_SyncHandedOffPollsForResult(t *testing.T) {
 	}
 	if submitted == uuid.Nil || poll.TaskUUID != submitted {
 		t.Errorf("expected the poll for the submitted task %s, got %s", submitted, poll.TaskUUID)
-	}
-	// No numberResults asks for one result.
-	if numberResults != 1 {
-		t.Errorf("Submission.NumberResults = %d, want 1", numberResults)
 	}
 }
 
@@ -606,8 +600,8 @@ func TestClientRun_SyncHandedOffTaskFails(t *testing.T) {
 
 // TestClientRun_NoWaitReturnsTheAcknowledgment: with NoWait, Run returns the
 // async submission's acknowledgment and does not poll, after handing OnSubmit
-// the taskUUID it sent and the number of results it asked for, which the
-// command needs to collect the task whatever the acknowledgment carries.
+// the taskUUID and taskType it sent, which the command needs to collect the
+// task whatever the acknowledgment carries.
 func TestClientRun_NoWaitReturnsTheAcknowledgment(t *testing.T) {
 	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("videoInference", "async"))
 	ack := rawJSON(t, map[string]any{
@@ -626,7 +620,7 @@ func TestClientRun_NoWaitReturnsTheAcknowledgment(t *testing.T) {
 	defer cancel()
 
 	var submitted []Submission
-	results, err := c.Run(ctx, testModelAIR, []string{"numberResults=4"}, RunOptions{
+	results, err := c.Run(ctx, testModelAIR, nil, RunOptions{
 		NoWait: true,
 		OnSubmit: func(sub Submission) {
 			submitted = append(submitted, sub)
@@ -647,9 +641,8 @@ func TestClientRun_NoWaitReturnsTheAcknowledgment(t *testing.T) {
 		t.Fatalf("submit sent %T, want the payload", mock.captured[0][0])
 	}
 	want := Submission{
-		TaskUUID:      sent[fieldTaskUUID].(uuid.UUID),
-		TaskType:      "videoInference",
-		NumberResults: 4,
+		TaskUUID: sent[fieldTaskUUID].(uuid.UUID),
+		TaskType: "videoInference",
 	}
 	if len(submitted) != 1 || submitted[0] != want {
 		t.Errorf("OnSubmit got %+v, want once %+v", submitted, want)
