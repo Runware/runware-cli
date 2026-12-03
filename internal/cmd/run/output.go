@@ -115,9 +115,9 @@ func handleResults(cmd *cobra.Command, logger *log.Logger, results []json.RawMes
 // printSubmitted prints the acknowledgment of a task sent with --no-wait and
 // says how to collect the result. The task runs whatever the reply looks like,
 // so its taskUUID must reach the user and a script: the printed acknowledgment
-// takes the taskUUID and taskType that were sent where the reply has none, a
-// reply that is empty or not an object prints those alone, and the collect
-// command names what was sent.
+// carries the taskUUID and taskType that were sent, whatever the reply says or
+// leaves out, a reply that is empty or not an object prints those alone, and
+// the collect command names the same task.
 func printSubmitted(cmd *cobra.Command, logger *log.Logger, sub api.Submission, acks []json.RawMessage) error {
 	if len(acks) == 0 {
 		acks = []json.RawMessage{json.RawMessage("{}")}
@@ -131,12 +131,8 @@ func printSubmitted(cmd *cobra.Command, logger *log.Logger, sub api.Submission, 
 		if parsed == nil {
 			parsed = map[string]any{}
 		}
-		if _, ok := parsed[fieldTaskUUID].(string); !ok {
-			parsed[fieldTaskUUID] = sub.TaskUUID.String()
-		}
-		if _, ok := parsed[fieldTaskType].(string); !ok {
-			parsed[fieldTaskType] = sub.TaskType
-		}
+		parsed[fieldTaskUUID] = sub.TaskUUID.String()
+		parsed[fieldTaskType] = sub.TaskType
 		if format == output.FormatJSON || format == output.FormatYAML {
 			if err := emitRaw(format, parsed); err != nil {
 				return err

@@ -607,37 +607,46 @@ func TestPrintSubmitted_NoAcknowledgmentPrintsWhatWasSent(t *testing.T) {
 	}
 }
 
-// TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult: when the
-// acknowledgment carries no taskUUID, stdout still names the one that was
-// sent, and so does the command that collects the result, which also waits for
-// every result the task asked for.
+// TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult: whatever taskUUID
+// the acknowledgment carries, none or another one, stdout names the one that
+// was sent, and so does the command that collects the result, which also waits
+// for every result the task asked for.
 func TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult(t *testing.T) {
-	cmd := runUnderRoot("json")
 	sub := submittedForTest()
-	ack, err := json.Marshal(map[string]any{
-		fieldTaskType: taskTypeVideo,
-	})
-	if err != nil {
-		t.Fatalf("marshal: %v", err)
-	}
-	var logged bytes.Buffer
+	for name, ack := range map[string]map[string]any{
+		"no taskUUID": {
+			fieldTaskType: taskTypeVideo,
+		},
+		"another taskUUID": {
+			fieldTaskType: taskTypeVideo,
+			fieldTaskUUID: "7fbf4fc9-5b61-461c-84a4-1e496da4debb",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			raw, err := json.Marshal(ack)
+			if err != nil {
+				t.Fatalf("marshal: %v", err)
+			}
+			var logged bytes.Buffer
 
-	out := captureStdout(t, func() {
-		if err := printSubmitted(cmd, log.New(&logged), sub, []json.RawMessage{ack}); err != nil {
-			t.Errorf("printSubmitted: %v", err)
-		}
-	})
+			out := captureStdout(t, func() {
+				if err := printSubmitted(runUnderRoot("json"), log.New(&logged), sub, []json.RawMessage{raw}); err != nil {
+					t.Errorf("printSubmitted: %v", err)
+				}
+			})
 
-	var printed map[string]any
-	if err := json.Unmarshal([]byte(out), &printed); err != nil {
-		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
-	}
-	if printed[fieldTaskUUID] != sub.TaskUUID.String() {
-		t.Errorf("stdout = %v, want the taskUUID that was sent", printed)
-	}
-	want := "runware result " + sub.TaskUUID.String() + " --number-results 4"
-	if !strings.Contains(logged.String(), want) {
-		t.Errorf("log %q does not carry %q", logged.String(), want)
+			var printed map[string]any
+			if err := json.Unmarshal([]byte(out), &printed); err != nil {
+				t.Fatalf("stdout is not JSON: %v\n%s", err, out)
+			}
+			if printed[fieldTaskUUID] != sub.TaskUUID.String() {
+				t.Errorf("stdout = %v, want the taskUUID that was sent", printed)
+			}
+			want := "runware result " + sub.TaskUUID.String() + " --number-results 4"
+			if !strings.Contains(logged.String(), want) {
+				t.Errorf("log %q does not carry %q", logged.String(), want)
+			}
+		})
 	}
 }
 
