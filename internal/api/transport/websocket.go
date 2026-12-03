@@ -103,9 +103,9 @@ type wsResult struct {
 	err  error
 }
 
-// taskMeta holds the wire-level fields of an outbound task that the transport
-// needs to track. It is used both for JSON decoding and as the in-flight
-// registry key.
+// taskMeta holds the wire-level fields of a task that the transports need. It
+// is decoded from each outbound task, and from each inbound data item to find
+// the request it answers.
 type taskMeta struct {
 	UUID           string `json:"taskUUID"`
 	TaskType       string `json:"taskType"`

@@ -641,6 +641,37 @@ func closeFramedCut(status int) func(t *testing.T) http.HandlerFunc {
 	}
 }
 
+// lastSuccessStatus is the highest 2xx status.
+const lastSuccessStatus = 299
+
+// TestHTTPTransport_CutSuccessIsLost: any 2xx reply can carry a billed result,
+// so one cut on its way back is lost, up to the end of the range.
+func TestHTTPTransport_CutSuccessIsLost(t *testing.T) {
+	cases := []cutReplyCase{
+		{
+			name:    "a 200 cut short of its length",
+			handler: lengthFramedCut(http.StatusOK),
+		},
+		{
+			name:    "a 299 cut short of its length",
+			handler: lengthFramedCut(lastSuccessStatus),
+		},
+		{
+			name:    "a close-framed 299",
+			handler: closeFramedCut(lastSuccessStatus),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := dialCut(t, tc).Send(context.Background(), lostTask())
+
+			if _, ok := errors.AsType[*ConnectionLostError](err); !ok {
+				t.Errorf("expected a ConnectionLostError, got %v", err)
+			}
+		})
+	}
+}
+
 // TestHTTPTransport_CutRefusalKeepsItsError: only a success can carry a billed
 // result, so any other reply cut on its way back, such as a 401 or a 429, keeps
 // its own error rather than report a lost reply, and that error names its
