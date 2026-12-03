@@ -144,11 +144,12 @@ type wsAuthData struct {
 // expected result count so we can support multi-result tasks (numberResults > 1)
 // and clean up both lookup maps atomically.
 type inflightEntry struct {
-	taskType string
-	ch       chan wsResult
-	expected int           // total results expected
-	received int           // results dispatched so far
-	done     chan struct{} // closed when the caller stops reading ch
+	taskType       string
+	deliveryMethod string
+	ch             chan wsResult
+	expected       int           // total results expected
+	received       int           // results dispatched so far
+	done           chan struct{} // closed when the caller stops reading ch
 }
 
 // WSTransport implements [Transport] over a persistent WebSocket connection.
@@ -517,10 +518,11 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 			ch := make(chan wsResult, buffer)
 			localChans[m.UUID] = ch
 			t.inflight[m.UUID] = inflightEntry{
-				taskType: m.TaskType,
-				ch:       ch,
-				expected: expected,
-				done:     done,
+				taskType:       m.TaskType,
+				deliveryMethod: m.DeliveryMethod,
+				ch:             ch,
+				expected:       expected,
+				done:           done,
 			}
 			t.inflightByType[m.TaskType] = append(t.inflightByType[m.TaskType], m.UUID)
 		}
@@ -667,10 +669,11 @@ func (t *WSTransport) SendStream(ctx context.Context, task any, onFrame func(fra
 		t.inflightMu.Lock()
 		defer t.inflightMu.Unlock()
 		t.inflight[meta.UUID] = inflightEntry{
-			taskType: meta.TaskType,
-			ch:       ch,
-			expected: math.MaxInt,
-			done:     done,
+			taskType:       meta.TaskType,
+			deliveryMethod: meta.DeliveryMethod,
+			ch:             ch,
+			expected:       math.MaxInt,
+			done:           done,
 		}
 		t.inflightByType[meta.TaskType] = append(t.inflightByType[meta.TaskType], meta.UUID)
 	}
@@ -1128,8 +1131,9 @@ func failLost(entries map[string]inflightEntry) {
 	for taskUUID, entry := range entries {
 		r := wsResult{
 			err: &ConnectionLostError{
-				TaskUUID: taskUUID,
-				TaskType: entry.taskType,
+				TaskUUID:       taskUUID,
+				TaskType:       entry.taskType,
+				DeliveryMethod: entry.deliveryMethod,
 			},
 		}
 		select {
