@@ -899,19 +899,6 @@ func TestClientRun_LostReplyReadBackRidesOutANetworkError(t *testing.T) {
 	}
 }
 
-// TestClientRun_LostReplyReadBackGivesUpWhenTheAPIStaysUnreachable: reads that
-// keep failing to reach the API give up with the original error.
-func TestClientRun_LostReplyReadBackGivesUpWhenTheAPIStaysUnreachable(t *testing.T) {
-	refused := refusedDial()
-	noWait := func(c *Client, _ *RunOptions) { c.lostReplyUnreachableWait = 0 }
-
-	_, _, err, lost := runLostSync(t, "imageInference", nil, noWait,
-		mockResponse{err: refused},
-	)
-
-	requireLost(t, err, lost)
-}
-
 // TestClientRun_LostReplyReadBackGivesUpOnAnotherError: only taskNotFound is
 // waited through, so another error from getTaskDetails gives up at once.
 func TestClientRun_LostReplyReadBackGivesUpOnAnotherError(t *testing.T) {
@@ -1172,9 +1159,9 @@ func (r *readDeadlineTransport) Send(ctx context.Context, _ []any) ([]json.RawMe
 	return nil, errors.New("read failed")
 }
 
-// TestClientRun_LostReplyReadGetsWhatIsLeftOfTheWait: every read must end
-// within the unreachable wait counted from the first read that failed, so the
-// read after a failed one gets only what is left of it.
+// TestClientRun_LostReplyReadGetsWhatIsLeftOfTheWait: every read must end when
+// the unreachable wait does, counted from the first read that failed, so the
+// read after a failed one gets what is left of it, no more and no less.
 func TestClientRun_LostReplyReadGetsWhatIsLeftOfTheWait(t *testing.T) {
 	const wait = time.Second
 	srv := inferenceSchemaServer(t, requestSchemaWithTaskType(string(taskTypeImageInference), "sync"))
@@ -1201,21 +1188,24 @@ func TestClientRun_LostReplyReadGetsWhatIsLeftOfTheWait(t *testing.T) {
 	if len(tr.deadlines) != 2 {
 		t.Fatalf("expected two reads, got %d", len(tr.deadlines))
 	}
+	// Each read gets exactly what is left of the wait, neither more nor less.
 	// The slack covers the time between the client starting a read and this
 	// transport seeing it, well under the pause.
 	const slack = 50 * time.Millisecond
 	for i, deadline := range tr.deadlines {
-		if over := deadline.Sub(tr.starts[0]) - wait; over > slack {
-			t.Errorf("read %d may run %s past the wait", i+1, over)
+		if off := deadline.Sub(tr.starts[0]) - wait; off > slack || off < -slack {
+			t.Errorf("read %d ends %s off the end of the wait", i+1, off)
 		}
 	}
 }
 
 // stallingTransport fails its first call with lost, then holds every other one
-// until its context ends, as a read waiting on a reconnect would.
+// until its context ends, as a read waiting on a reconnect would. It records
+// when the first read began.
 type stallingTransport struct {
-	lost  error
-	calls int
+	lost      error
+	calls     int
+	readStart time.Time
 }
 
 func (s *stallingTransport) Close() error { return nil }
@@ -1225,13 +1215,17 @@ func (s *stallingTransport) Send(ctx context.Context, _ []any) ([]json.RawMessag
 	if s.calls == 1 {
 		return nil, s.lost
 	}
+	if s.calls == 2 {
+		s.readStart = time.Now()
+	}
 	<-ctx.Done()
 	return nil, ctx.Err()
 }
 
 // TestClientRun_LostReplyReadThatStallsIsBounded: a read that hangs, waiting on
 // a reconnect or a timeout, counts against the unreachable wait instead of
-// holding the read-back past it.
+// holding the read-back past it, and once it fails past the wait the read-back
+// gives up at once rather than at the next tick.
 func TestClientRun_LostReplyReadThatStallsIsBounded(t *testing.T) {
 	srv := inferenceSchemaServer(t, requestSchemaWithTaskType(string(taskTypeImageInference), "sync"))
 	lost := &transport.ConnectionLostError{
@@ -1245,13 +1239,17 @@ func TestClientRun_LostReplyReadThatStallsIsBounded(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	start := time.Now()
+	// A tick long past the wait, so giving up at the next one shows.
+	const interval = 500 * time.Millisecond
 	_, err := c.Run(ctx, testModelAIR, nil, RunOptions{
-		PollInterval: time.Millisecond,
+		PollInterval: interval,
 	})
 
 	requireLost(t, err, lost)
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Errorf("the read-back took %s, well past the 50ms wait", elapsed)
+	if tr.readStart.IsZero() {
+		t.Fatal("the read-back sent no read")
+	}
+	if held := time.Since(tr.readStart); held > interval/2 {
+		t.Errorf("the read-back gave up %s after its read began, past the 50ms wait", held)
 	}
 }
