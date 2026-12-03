@@ -151,7 +151,10 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 		if lost := t.replyLost(ctx, sent.Load(), resp.StatusCode, metas, err); lost != nil {
 			return nil, lost
 		}
-		return nil, fmt.Errorf("failed to read response: %w", err)
+		return nil, &ReplyCutError{
+			StatusCode: resp.StatusCode,
+			Err:        err,
+		}
 	}
 
 	if t.logger != nil && t.logger.Enabled(ctx, slog.LevelDebug) {
@@ -170,10 +173,10 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 			if lost := t.replyLost(ctx, sent.Load(), resp.StatusCode, metas, cut); lost != nil {
 				return nil, lost
 			}
-			// A cut reply that is not lost still failed to arrive, as one that
-			// fails in ReadAll does, so it stays a connection error: a read-back
-			// tries its read again.
-			err = cut
+			return nil, &ReplyCutError{
+				StatusCode: resp.StatusCode,
+				Err:        cut,
+			}
 		}
 		return nil, &UnreadableReplyError{
 			StatusCode: resp.StatusCode,

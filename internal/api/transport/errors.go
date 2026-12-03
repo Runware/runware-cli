@@ -489,6 +489,9 @@ func IsConnectionError(err error) bool {
 	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
 		return true
 	}
+	if _, ok := errors.AsType[*ReplyCutError](err); ok {
+		return true
+	}
 	if errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
 	}
@@ -521,6 +524,21 @@ func (e *UnreadableReplyError) Error() string {
 
 func (e *UnreadableReplyError) Unwrap() error { return e.Err }
 
+// ReplyCutError is an HTTP reply the connection cut before its end, to a
+// request whose reply is not lost because it cannot hold a billed result, such
+// as an upload or a refusal. Err can be an HTTP/2 stream reset, which is no
+// net.Error, so this type is what makes it a connection error.
+type ReplyCutError struct {
+	StatusCode int
+	Err        error
+}
+
+func (e *ReplyCutError) Error() string {
+	return fmt.Sprintf("failed to read response (HTTP %d): %v", e.StatusCode, e.Err)
+}
+
+func (e *ReplyCutError) Unwrap() error { return e.Err }
+
 // ResponseLostCode is the error code JSON and YAML output give a request that
 // may have run but whose reply never came. Scripts read the task id beside it
 // in taskUUID.
@@ -535,7 +553,8 @@ type ConnectionLostError struct {
 	TaskUUID string
 	TaskType string
 	// DeliveryMethod is the task's deliveryMethod, when the request set one.
-	// Only an async task can be read back with getResponse.
+	// getResponse reads back an async task, and a sync one only if it was sent
+	// over HTTP and outlasted the server's sync wait.
 	DeliveryMethod string
 	Cause          error
 }
