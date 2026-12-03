@@ -1100,3 +1100,59 @@ func TestClientRun_LostReplyTaskNotFoundRestartsTheUnreachableWait(t *testing.T)
 		t.Fatalf("expected the recorded result, got %v, %v", results, err)
 	}
 }
+
+// TestClientRun_LostReplyOfSeveralPromptVersionsIsNotReadBack: promptEnhance
+// counts its results in promptVersions, and getTaskDetails returns only one.
+func TestClientRun_LostReplyOfSeveralPromptVersionsIsNotReadBack(t *testing.T) {
+	mock, _, err, lost := runLostSync(t, "promptEnhance", []string{"promptVersions=3"}, nil)
+
+	requireLost(t, err, lost)
+	if len(mock.captured) != 1 {
+		t.Errorf("expected no getTaskDetails read, got %d transport calls", len(mock.captured))
+	}
+}
+
+// stallingTransport fails its first call with lost, then holds every other one
+// until its context ends, as a read waiting on a reconnect would.
+type stallingTransport struct {
+	lost  error
+	calls int
+}
+
+func (s *stallingTransport) Close() error { return nil }
+
+func (s *stallingTransport) Send(ctx context.Context, _ []any) ([]json.RawMessage, error) {
+	s.calls++
+	if s.calls == 1 {
+		return nil, s.lost
+	}
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+// TestClientRun_LostReplyReadThatStallsIsBounded: a read that hangs, waiting on
+// a reconnect or a timeout, counts against the unreachable wait instead of
+// holding the read-back past it.
+func TestClientRun_LostReplyReadThatStallsIsBounded(t *testing.T) {
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType(string(taskTypeImageInference), "sync"))
+	lost := &transport.ConnectionLostError{
+		TaskUUID: lostTaskUUID,
+		TaskType: string(taskTypeImageInference),
+	}
+	tr := &stallingTransport{lost: lost}
+	c := NewClient(tr, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+	c.lostReplyUnreachableWait = 50 * time.Millisecond
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	start := time.Now()
+	_, err := c.Run(ctx, testModelAIR, nil, RunOptions{
+		PollInterval: time.Millisecond,
+	})
+
+	requireLost(t, err, lost)
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Errorf("the read-back took %s, well past the 50ms wait", elapsed)
+	}
+}

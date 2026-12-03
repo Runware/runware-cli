@@ -356,18 +356,20 @@ var detailsTaskTypes = map[string]struct{}{
 // canReadBack reports whether a sync task whose reply was lost can be read back
 // with getTaskDetails: its type must be recorded, and it must have one result,
 // since getTaskDetails returns only one result of a task that has several.
+// promptEnhance counts its results in promptVersions.
 func canReadBack(taskType string, payload map[string]any) bool {
 	_, recorded := detailsTaskTypes[taskType]
-	return recorded && extractInt(payload, "numberResults") <= 1
+	return recorded && extractInt(payload, "numberResults") <= 1 && extractInt(payload, "promptVersions") <= 1
 }
 
 // readLostReply reads the result of a sync task whose reply was lost with
 // getTaskDetails, every interval, until it is there or the context ends. It
 // waits while the task is recorded with no outcome yet, through taskNotFound
 // for lostReplyNotFoundWait from the start, and through reads that fail with a
-// connection error for lostReplyUnreachableWait in a row. A task that failed comes
-// back with its own error, and any other failed read gives up with lost, which
-// names the task. Stopped by the caller, it still names the task.
+// connection error or time out for lostReplyUnreachableWait in a row, which
+// also bounds each read. A task that failed comes back with its own error, and
+// any other failed read gives up with lost, which names the task. Stopped by
+// the caller, it still names the task.
 func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval time.Duration, lost error) ([]json.RawMessage, error) {
 	if interval <= 0 {
 		interval = 2 * time.Second
@@ -389,12 +391,21 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 		case <-ticker.C:
 		}
 
-		data, err := c.transport.Send(ctx, []any{
+		// A read can wait on a reconnect or a timeout far longer than the wait
+		// for reads that fail, so it gets what is left of that wait.
+		readStart := time.Now()
+		budget := c.lostReplyUnreachableWait
+		if !unreachableSince.IsZero() {
+			budget -= time.Since(unreachableSince)
+		}
+		readCtx, cancelRead := context.WithTimeout(ctx, budget)
+		data, err := c.transport.Send(readCtx, []any{
 			&GetTaskDetailsRequest{
 				TaskType: taskTypeGetTaskDetails,
 				TaskUUID: taskID,
 			},
 		})
+		cancelRead()
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, &readBackStoppedError{
@@ -408,9 +419,11 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 				unreachableSince = time.Time{}
 				continue
 			}
+			// A read the budget timed out is a connection error too: its
+			// context.DeadlineExceeded is a net.Error.
 			if transport.IsConnectionError(err) {
 				if unreachableSince.IsZero() {
-					unreachableSince = time.Now()
+					unreachableSince = readStart
 				}
 				if time.Since(unreachableSince) < c.lostReplyUnreachableWait {
 					continue
