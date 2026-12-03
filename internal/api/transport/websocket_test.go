@@ -1719,14 +1719,7 @@ func TestWSTransport_FailedWriteRetiresTheConnection(t *testing.T) {
 		t.Fatalf("DialWS: %v", err)
 	}
 	defer tr.Close() //nolint:errcheck,gosec
-	tcp, ok := liveConn(tr).UnderlyingConn().(*net.TCPConn)
-	if !ok {
-		t.Fatalf("the connection is a %T, want *net.TCPConn", liveConn(tr).UnderlyingConn())
-	}
-	// Writes now fail, while the reader, with nothing to read, notices nothing.
-	if err := tcp.CloseWrite(); err != nil {
-		t.Fatalf("CloseWrite: %v", err)
-	}
+	closeWrite(t, liveConn(tr))
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -1737,6 +1730,147 @@ func TestWSTransport_FailedWriteRetiresTheConnection(t *testing.T) {
 	}
 	if len(results) != 1 {
 		t.Fatalf("expected 1 result, got %d", len(results))
+	}
+}
+
+// closeWrite half-closes conn's socket, so writes on it fail while the reader,
+// with nothing to read, notices nothing.
+func closeWrite(t *testing.T, conn *websocket.Conn) {
+	t.Helper()
+	tcp, ok := conn.UnderlyingConn().(*net.TCPConn)
+	if !ok {
+		t.Fatalf("the connection is a %T, want *net.TCPConn", conn.UnderlyingConn())
+	}
+	if err := tcp.CloseWrite(); err != nil {
+		t.Fatalf("CloseWrite: %v", err)
+	}
+}
+
+// TestWSTransport_FailedPingFailsTheRequestInFlight verifies that a ping whose
+// write fails retires the connection, so a request waiting on it fails with a
+// ConnectionLostError instead of waiting out its deadline, when the reader,
+// with nothing to read, would not notice.
+func TestWSTransport_FailedPingFailsTheRequestInFlight(t *testing.T) {
+	const taskUUID = "aaaaaaaa-0000-0000-0000-000000000055"
+	hold := make(chan struct{})
+	gotTask := make(chan struct{})
+	srv := answeringServer(t, func(conn *websocket.Conn) {
+		for {
+			_, msg, err := conn.ReadMessage()
+			if err != nil || strings.Contains(string(msg), taskUUID) {
+				break
+			}
+		}
+		close(gotTask)
+		<-hold // never answer
+	})
+	defer srv.server.Close()
+	defer close(hold)
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithPingInterval(20*time.Millisecond),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	sent := make(chan error, 1)
+	go func() {
+		_, err := sendOne(ctx, tr, taskUUID)
+		sent <- err
+	}()
+	<-gotTask
+	closeWrite(t, liveConn(tr))
+
+	err = <-sent
+	if _, ok := errors.AsType[*ConnectionLostError](err); !ok {
+		t.Fatalf("expected a ConnectionLostError, got %v", err)
+	}
+}
+
+// TestWSTransport_FailedStreamWriteGoesOutOnTheNextConnection verifies that a
+// stream whose write fails, so it never left, retires the connection and goes
+// out on the next one, as Send does.
+func TestWSTransport_FailedStreamWriteGoesOutOnTheNextConnection(t *testing.T) {
+	hold := make(chan struct{})
+	srv := answeringServer(t, func(*websocket.Conn) {
+		<-hold // keep the first connection open and silent
+	})
+	defer srv.server.Close()
+	defer close(hold)
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+	closeWrite(t, liveConn(tr))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	frames := 0
+	err = tr.SendStream(ctx, testTask{
+		TaskType: testTaskTypeInference,
+		TaskUUID: "aaaaaaaa-0000-0000-0000-000000000056",
+	}, func(json.RawMessage) (bool, error) {
+		frames++
+		return true, nil
+	})
+
+	if err != nil {
+		t.Fatalf("SendStream after a failed write: %v", err)
+	}
+	if frames != 1 {
+		t.Fatalf("expected 1 frame, got %d", frames)
+	}
+}
+
+// TestWSTransport_StreamWriteCutByADropGoesOutOnTheNextConnection verifies that
+// a stream whose write a drop stopped goes out on the next connection, and
+// that the ConnectionLostError the drop sent its first attempt is not taken as
+// the answer.
+func TestWSTransport_StreamWriteCutByADropGoesOutOnTheNextConnection(t *testing.T) {
+	const taskUUID = "aaaaaaaa-0000-0000-0000-000000000057"
+	drop := make(chan struct{})
+	srv := answeringServer(t, func(conn *websocket.Conn) {
+		<-drop
+		conn.Close() //nolint:errcheck,gosec
+	})
+	defer srv.server.Close()
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+	original := liveConn(tr)
+
+	// Hold the writer, as a ping being written would, so the stream registers
+	// and waits to write while the drop fails what is registered.
+	tr.writeMu.Lock()
+	streamed := make(chan error, 1)
+	go func() {
+		streamed <- tr.SendStream(context.Background(), testTask{
+			TaskType: testTaskTypeInference,
+			TaskUUID: taskUUID,
+		}, func(json.RawMessage) (bool, error) {
+			return true, nil
+		})
+	}()
+	waitInflight(t, tr, taskUUID)
+	close(drop)
+	waitRetired(t, tr, original)
+	tr.writeMu.Unlock()
+
+	select {
+	case err := <-streamed:
+		if err != nil {
+			t.Fatalf("SendStream whose write the drop cut: %v", err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("SendStream was still waiting 5s after the drop")
 	}
 }
 

@@ -597,8 +597,10 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 	return results, nil
 }
 
-// maxUnsentAttempts bounds how many connections Send tries a request on that a
-// drop stopped before it left.
+// maxUnsentAttempts bounds how many connections Send and SendStream try a
+// request on that a drop stopped before it left, so a server that drops every
+// connection ends the request with an error instead of a loop. Three covers a
+// drop that races the write and one more on the connection after it.
 const maxUnsentAttempts = 3
 
 // streamChanBuffer is the result-channel buffer for SendStream entries. The
@@ -612,14 +614,11 @@ var _ StreamSender = (*WSTransport)(nil)
 // dispatches every result frame received for its taskUUID to onFrame, until
 // onFrame reports done or returns an error, the context is canceled, or the
 // transport shuts down. API error frames for the task are returned as Go
-// errors. A drop fails it with a ConnectionLostError, like Send.
+// errors. A drop fails it with a ConnectionLostError, like Send, and a request
+// that a drop stopped before it left goes out on the next connection.
 func (t *WSTransport) SendStream(ctx context.Context, task any, onFrame func(frame json.RawMessage) (done bool, err error)) error {
 	if t.apiKey == "" {
 		return ErrNoAPIKey
-	}
-
-	if err := t.ensureConnected(ctx); err != nil {
-		return err
 	}
 
 	body, metas, err := marshalAndExtractTaskMeta([]any{task})
@@ -635,39 +634,63 @@ func (t *WSTransport) SendStream(ctx context.Context, task any, onFrame func(fra
 		t.logger.Debug("ws send", "body", string(redactTasks(body)))
 	}
 
-	t.mu.Lock()
-	conn := t.conn
-	t.mu.Unlock()
-	if conn == nil {
-		return CreateRunwareError(
-			"connectionFailed",
-			"WebSocket connection is not established",
-			RunwareErrorDetails{},
-		)
-	}
-
-	// Register an open-ended in-flight entry before writing: expected is never
-	// reached, so the reader keeps dispatching frames for this UUID until we
-	// deregister on return.
-	ch := make(chan wsResult, streamChanBuffer)
-	localChans := map[string]chan wsResult{meta.UUID: ch}
+	localChans := make(map[string]chan wsResult, 1)
 	done := make(chan struct{})
 	defer close(done)
-	t.inflightMu.Lock()
-	t.inflight[meta.UUID] = inflightEntry{
-		taskType: meta.TaskType,
-		ch:       ch,
-		expected: math.MaxInt,
-		done:     done,
-	}
-	t.inflightByType[meta.TaskType] = append(t.inflightByType[meta.TaskType], meta.UUID)
-	t.inflightMu.Unlock()
 	defer t.cleanupLocalChans(localChans)
 
-	t.writeMu.Lock()
-	writeErr := conn.WriteMessage(websocket.TextMessage, body)
-	t.writeMu.Unlock()
-	if writeErr != nil {
+	// A request that a drop stopped before it left goes out again over the
+	// next connection, as in Send. Each attempt gets its own channel, so an
+	// error a drop sent to the last one is not read as this request's.
+	var ch chan wsResult
+	for attempt := 1; ; attempt++ {
+		if err := t.ensureConnected(ctx); err != nil {
+			return err
+		}
+
+		t.mu.Lock()
+		conn := t.conn
+		t.mu.Unlock()
+		if conn == nil {
+			if attempt < maxUnsentAttempts {
+				continue
+			}
+			return CreateRunwareError(
+				"connectionFailed",
+				"WebSocket connection is not established",
+				RunwareErrorDetails{},
+			)
+		}
+
+		// Register an open-ended in-flight entry before writing: expected is
+		// never reached, so the reader keeps dispatching frames for this UUID
+		// until we deregister on return.
+		ch = make(chan wsResult, streamChanBuffer)
+		localChans[meta.UUID] = ch
+		t.inflightMu.Lock()
+		t.inflight[meta.UUID] = inflightEntry{
+			taskType: meta.TaskType,
+			ch:       ch,
+			expected: math.MaxInt,
+			done:     done,
+		}
+		t.inflightByType[meta.TaskType] = append(t.inflightByType[meta.TaskType], meta.UUID)
+		t.inflightMu.Unlock()
+
+		t.writeMu.Lock()
+		writeErr := conn.WriteMessage(websocket.TextMessage, body)
+		t.writeMu.Unlock()
+		if writeErr == nil {
+			break
+		}
+
+		// As in Send: retire the connection the write failed on, after taking
+		// this request out of those it fails.
+		t.cleanupLocalChans(localChans)
+		t.retireConn(conn)
+		if attempt < maxUnsentAttempts {
+			continue
+		}
 		return CreateRunwareError(
 			"connectionFailed",
 			fmt.Sprintf("WebSocket write failed: %v", writeErr),
@@ -904,7 +927,10 @@ func (t *WSTransport) keepAlive(ctx context.Context, conn *websocket.Conn) {
 			writeErr := conn.WriteMessage(websocket.TextMessage, ping)
 			t.writeMu.Unlock()
 			if writeErr != nil {
-				// Connection is dead; reader will handle reconnect.
+				// The connection is gone, and the reader may not notice: a
+				// connection whose writes fail can still block reads. With this
+				// loop ended, nothing else checks it, so retire it here.
+				t.retireConn(conn)
 				return
 			}
 
