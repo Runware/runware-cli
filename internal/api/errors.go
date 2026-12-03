@@ -39,20 +39,22 @@ func (e *readBackStoppedError) Unwrap() []error { return []error{e.cause, e.lost
 // Resumable marks the error as one the CLI prints even when interrupted.
 func (*readBackStoppedError) Resumable() {}
 
-// readBackGaveUpError is how reading a lost reply back ends when it gives up
-// without the task's outcome. It keeps lost, which names the task and gives the
-// CLI its responseLost code.
-type readBackGaveUpError struct {
+// lostSyncReplyError is the error of a sync task whose reply was lost and whose
+// outcome the CLI could not read back: reading it back gave up, or the task
+// could not be read back at all. It keeps lost, which names the task and gives
+// the CLI its responseLost code, and says whether runware result can still
+// collect the task.
+type lostSyncReplyError struct {
 	lost     error
 	taskUUID uuid.UUID
 	overHTTP bool
 }
 
-func (e *readBackGaveUpError) Error() string {
+func (e *lostSyncReplyError) Error() string {
 	return fmt.Sprintf("%v. %s", e.lost, readBackHint(e.taskUUID, e.overHTTP))
 }
 
-func (e *readBackGaveUpError) Unwrap() error { return e.lost }
+func (e *lostSyncReplyError) Unwrap() error { return e.lost }
 
 // readBackHint says whether runware result can still collect a sync task whose
 // reply was lost. getResponse follows a sync task sent over HTTP that ran past

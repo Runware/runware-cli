@@ -222,7 +222,9 @@ func (c *Client) submit(ctx context.Context, payload map[string]any) ([]json.Raw
 // Run never fails a task for getResponse having no record of it: its submission
 // already showed that the API received it. A sync task whose reply was lost is
 // read back with getTaskDetails when that can work (see canReadBack), and what
-// that brings is handled as the reply would have been.
+// that brings is handled as the reply would have been. One that cannot be read
+// back, or whose read-back ends without its outcome, fails with an error that
+// says whether runware result can still collect it.
 func (c *Client) Run(ctx context.Context, model string, args []string, opts RunOptions) ([]json.RawMessage, error) {
 	if model == "" {
 		return nil, ErrModelRequired
@@ -350,6 +352,8 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 				// What it reads back goes on as a reply that came back would,
 				// so an item still processing is polled for.
 				initialResults, err = c.readLostReply(ctx, taskUUID, opts.PollInterval, err)
+			} else {
+				err = c.lostSyncReply(err, taskUUID)
 			}
 		}
 		if err != nil {
@@ -449,18 +453,13 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 		interval = 2 * time.Second
 	}
 	c.logger.Info("reply lost, reading the result back with getTaskDetails", "taskUUID", taskID)
-	_, overHTTP := c.transport.(*transport.HTTPTransport)
-	gaveUp := &readBackGaveUpError{
-		lost:     lost,
-		taskUUID: taskID,
-		overHTTP: overHTTP,
-	}
+	gaveUp := c.lostSyncReply(lost, taskID)
 	stopped := func() error {
 		return &readBackStoppedError{
 			lost:     lost,
 			cause:    ctx.Err(),
 			taskUUID: taskID,
-			overHTTP: overHTTP,
+			overHTTP: gaveUp.overHTTP,
 		}
 	}
 
@@ -538,7 +537,7 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 			if len(outcome.Data) > 0 {
 				return outcome.Data, nil
 			}
-			if failure := outcome.nestedFailure(); failure != nil {
+			if failure := outcome.nestedFailure(taskID); failure != nil {
 				return nil, failure
 			}
 		}
@@ -548,6 +547,18 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 		if time.Since(noOutcomeSince) >= c.lostReplyOutcomeWait {
 			return nil, gaveUp
 		}
+	}
+}
+
+// lostSyncReply is lost, the error of a sync task whose reply was lost, with
+// whether runware result can still collect the task, which depends on the
+// transport it was sent over.
+func (c *Client) lostSyncReply(lost error, taskID uuid.UUID) *lostSyncReplyError {
+	_, overHTTP := c.transport.(*transport.HTTPTransport)
+	return &lostSyncReplyError{
+		lost:     lost,
+		taskUUID: taskID,
+		overHTTP: overHTTP,
 	}
 }
 

@@ -246,39 +246,67 @@ type taskDetailsResponse struct {
 	Response json.RawMessage `json:"response"`
 }
 
-// nestedFailure is a failure recorded in taskDetailsResponse.Response.
+// nestedFailure is a failure recorded in taskDetailsResponse.Response. Each
+// part stays raw and is read on its own: the form is not documented, so a
+// part of another type must not hide the error code.
 type nestedFailure struct {
-	TaskType string      `json:"taskType"`
-	TaskUUID string      `json:"taskUUID"`
-	Errors   nestedError `json:"errors"`
+	TaskType json.RawMessage `json:"taskType"`
+	TaskUUID json.RawMessage `json:"taskUUID"`
+	Errors   json.RawMessage `json:"errors"`
 }
 
 // nestedError is the error of a nestedFailure.
 type nestedError struct {
-	ErrorCode         string             `json:"errorCode"`
-	AdditionalDetails nestedErrorDetails `json:"additionalDetails"`
+	ErrorCode         json.RawMessage `json:"errorCode"`
+	AdditionalDetails json.RawMessage `json:"additionalDetails"`
 }
 
 // nestedErrorDetails holds what a nestedError says of the failure.
 type nestedErrorDetails struct {
-	ResponseContent string `json:"responseContent"`
+	ResponseContent json.RawMessage `json:"responseContent"`
 }
 
-// nestedFailure returns the error of a failure recorded in Response, or nil
-// when Response holds none this client can read.
-func (r taskDetailsResponse) nestedFailure() *transport.RunwareError {
+// nestedFailure returns the error of a failure recorded in Response, naming
+// taskID when the failure names no task, or nil when Response holds no error
+// code this client can read.
+func (r taskDetailsResponse) nestedFailure(taskID uuid.UUID) *transport.RunwareError {
 	var failure nestedFailure
-	if json.Unmarshal(r.Response, &failure) == nil && failure.Errors.ErrorCode != "" {
-		message := failure.Errors.AdditionalDetails.ResponseContent
-		if message == "" {
-			message = failure.Errors.ErrorCode
+	var nested nestedError
+	if json.Unmarshal(r.Response, &failure) == nil && json.Unmarshal(failure.Errors, &nested) == nil {
+		if code := rawString(nested.ErrorCode); code != "" {
+			taskUUID := rawString(failure.TaskUUID)
+			if taskUUID == "" {
+				taskUUID = taskID.String()
+			}
+			return transport.CreateRunwareError(code, nested.message(code), transport.RunwareErrorDetails{
+				TaskType: rawString(failure.TaskType),
+				TaskUUID: taskUUID,
+			})
 		}
-		return transport.CreateRunwareError(failure.Errors.ErrorCode, message, transport.RunwareErrorDetails{
-			TaskType: failure.TaskType,
-			TaskUUID: failure.TaskUUID,
-		})
 	}
 	return nil
+}
+
+// message is what the provider said of the failure, when that is text, or
+// code.
+func (e nestedError) message(code string) string {
+	var details nestedErrorDetails
+	if json.Unmarshal(e.AdditionalDetails, &details) == nil {
+		if content := rawString(details.ResponseContent); content != "" {
+			return content
+		}
+	}
+	return code
+}
+
+// rawString returns raw as a string when it is a JSON string, and "" when it is
+// anything else.
+func rawString(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	return ""
 }
 
 // pollResponseItem is the minimal shape of each item returned by a getResponse
