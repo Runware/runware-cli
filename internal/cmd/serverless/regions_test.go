@@ -316,7 +316,7 @@ func TestRegionsAndAppDisplay(t *testing.T) {
 	})
 	// Key on the row label: the show table also prints "Queue depth", which
 	// contains "eu".
-	show := appResult{AppId: testAppID, Regions: new([]string{"eu"})}.Rows()
+	show := appResult{AppId: testAppID, Regions: []string{"eu"}}.Rows()
 	if i := slices.IndexFunc(show, func(row []any) bool { return row[0] == colRegion }); i < 0 || show[i][1] != "eu" {
 		t.Fatalf("show rows = %v, want Region eu", show)
 	}
@@ -353,15 +353,15 @@ func TestRegionTableCells(t *testing.T) {
 	apps := appsResult{
 		{
 			AppId:   "app-global",
-			Regions: new([]string{globalRegion}),
+			Regions: []string{globalRegion},
 		},
 		{
 			AppId:   "app-na",
-			Regions: new([]string{"na"}),
+			Regions: []string{"na"},
 		},
 		{
 			AppId:   "app-empty",
-			Regions: new([]string{}),
+			Regions: []string{},
 		},
 		{AppId: "app-omitted"},
 	}

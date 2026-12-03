@@ -307,11 +307,11 @@ func (r appsResult) Rows() [][]any {
 	return rows
 }
 
-func formatRegions(regions *[]string) string {
-	if regions == nil || len(*regions) == 0 {
+func formatRegions(regions []string) string {
+	if len(regions) == 0 {
 		return noValue
 	}
-	return strings.Join(*regions, ", ")
+	return strings.Join(regions, ", ")
 }
 
 // An absent verdict never means healthy. Older servers and lifecycle transitions
