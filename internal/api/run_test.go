@@ -753,8 +753,8 @@ func detailsReply(t *testing.T, data []json.RawMessage, errs []map[string]any) [
 	return []json.RawMessage{rawJSON(t, map[string]any{
 		fieldTaskType: taskTypeGetTaskDetails,
 		fieldResponse: map[string]any{
-			"data":   data,
-			"errors": errs,
+			"data":      data,
+			fieldErrors: errs,
 		},
 	})}
 }
@@ -785,7 +785,7 @@ func noOutcomeReplies(t *testing.T) map[string]mockResponse {
 		fieldTaskType: taskTypeGetTaskDetails,
 		fieldResponse: map[string]any{
 			fieldResponse: map[string]any{
-				"errors": map[string]any{"additionalDetails": map[string]any{}},
+				fieldErrors: map[string]any{"additionalDetails": map[string]any{}},
 			},
 		},
 	})
@@ -801,6 +801,9 @@ func noOutcomeReplies(t *testing.T) map[string]mockResponse {
 // fieldResponse is the key of a getTaskDetails item that holds the task's
 // outcome.
 const fieldResponse = "response"
+
+// fieldErrors is the key of a task's outcome that holds what it failed with.
+const fieldErrors = "errors"
 
 // lostTaskUUID names the task whose reply the tests below lose.
 const lostTaskUUID = "lost"
@@ -1169,7 +1172,7 @@ func TestClientRun_LostReplyReadBackReturnsANestedFailure(t *testing.T) {
 				fieldTaskType: taskTypeGetTaskDetails,
 				fieldResponse: map[string]any{
 					fieldResponse: map[string]any{
-						"errors": map[string]any{
+						fieldErrors: map[string]any{
 							"errorCode":         code,
 							"additionalDetails": tc.details,
 						},
@@ -1200,7 +1203,7 @@ func TestClientRun_LostReplyNestedFailureNamesTheTaskReadBack(t *testing.T) {
 		fieldTaskType: taskTypeGetTaskDetails,
 		fieldResponse: map[string]any{
 			fieldResponse: map[string]any{
-				"errors": map[string]any{"errorCode": "invalidProviderContent"},
+				fieldErrors: map[string]any{"errorCode": "invalidProviderContent"},
 			},
 		},
 	})
