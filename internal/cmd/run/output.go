@@ -14,6 +14,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/google/uuid"
+	"github.com/runware/runware-cli/internal/api"
 	"github.com/runware/runware-cli/internal/cmdutil"
 	runwarehttp "github.com/runware/runware-cli/internal/http"
 	"github.com/runware/runware-cli/internal/output"
@@ -112,10 +113,19 @@ func handleResults(cmd *cobra.Command, logger *log.Logger, results []json.RawMes
 }
 
 // printSubmitted prints the acknowledgment of a task sent with --no-wait, which
-// names its taskUUID and taskType, and says how to collect the result.
-func printSubmitted(cmd *cobra.Command, logger *log.Logger, acks []json.RawMessage) error {
+// names its taskUUID and taskType, and says how to collect the result. The
+// command names the taskUUID that was sent, and an empty reply prints what was
+// sent: the task runs either way, so its taskUUID must reach the user.
+func printSubmitted(cmd *cobra.Command, logger *log.Logger, sub api.Submission, acks []json.RawMessage) error {
 	if len(acks) == 0 {
-		return fmt.Errorf("no acknowledgment returned from API")
+		sent, err := json.Marshal(map[string]any{
+			fieldTaskType: sub.TaskType,
+			fieldTaskUUID: sub.TaskUUID.String(),
+		})
+		if err != nil {
+			return err
+		}
+		acks = []json.RawMessage{sent}
 	}
 	format := cmdutil.FormatFor(cmd)
 	for i, raw := range acks {
@@ -130,11 +140,19 @@ func printSubmitted(cmd *cobra.Command, logger *log.Logger, acks []json.RawMessa
 		} else if err := output.Print(format, ackResult(parsed)); err != nil {
 			return err
 		}
-		if taskUUID, ok := parsed[fieldTaskUUID].(string); ok {
-			logger.Info("Collect the result with: runware result " + taskUUID)
-		}
 	}
+	logger.Info("Collect the result with: " + resultCommand(sub))
 	return nil
+}
+
+// resultCommand is the runware result command that collects every result of
+// sub, waiting for as many as it asked for.
+func resultCommand(sub api.Submission) string {
+	command := "runware result " + sub.TaskUUID.String()
+	if sub.NumberResults > 1 {
+		command += fmt.Sprintf(" --number-results %d", sub.NumberResults)
+	}
+	return command
 }
 
 // ackResult lays an acknowledgment out as a table: taskUUID and taskType first,

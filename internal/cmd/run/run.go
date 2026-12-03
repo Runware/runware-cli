@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
-	"github.com/google/uuid"
 	"github.com/runware/runware-cli/internal/api"
 	"github.com/runware/runware-cli/internal/cmdutil"
 	"github.com/runware/runware-cli/internal/config"
@@ -149,15 +148,20 @@ The model positional argument may be omitted when --preset supplies one.`,
 
 			client := api.NewClient(t, slog.New(logger))
 
+			var submitted api.Submission
 			results, err := client.Run(cmd.Context(), model, kvArgs, api.RunOptions{
 				TaskType:       flags.taskType,
 				DeliveryMethod: flags.deliveryMethod,
 				PollInterval:   flags.pollInterval,
 				OnProgress:     runProgress(spin),
-				OnSubmit: func(taskUUID uuid.UUID) {
+				OnSubmit: func(sub api.Submission) {
 					spin.Stop()
-					logger.Info("Task submitted", "taskUUID", taskUUID)
-					logger.Info("To resume waiting if interrupted: runware result " + taskUUID.String())
+					submitted = sub
+					logger.Info("Task submitted", "taskUUID", sub.TaskUUID)
+					if flags.noWait {
+						return
+					}
+					logger.Info("To resume waiting if interrupted: " + resultCommand(sub))
 					spin.SetMessage("Waiting for result...")
 					spin.Restart()
 				},
@@ -173,7 +177,7 @@ The model positional argument may be omitted when --preset supplies one.`,
 			spin.Stop()
 
 			if flags.noWait {
-				return printSubmitted(cmd, logger, results)
+				return printSubmitted(cmd, logger, submitted, results)
 			}
 
 			if len(results) == 0 {

@@ -521,8 +521,8 @@ func TestClientRun_SyncHandedOffPollsForResult(t *testing.T) {
 	var submitted uuid.UUID
 	results, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{
 		PollInterval: time.Millisecond,
-		OnSubmit: func(taskUUID uuid.UUID) {
-			submitted = taskUUID
+		OnSubmit: func(sub Submission) {
+			submitted = sub.TaskUUID
 		},
 	})
 	if err != nil {
@@ -599,7 +599,9 @@ func TestClientRun_SyncHandedOffTaskFails(t *testing.T) {
 }
 
 // TestClientRun_NoWaitReturnsTheAcknowledgment: with NoWait, Run returns the
-// async submission's acknowledgment and does not poll.
+// async submission's acknowledgment and does not poll, after handing OnSubmit
+// the taskUUID it sent and the number of results it asked for, which the
+// command needs to collect the task whatever the acknowledgment carries.
 func TestClientRun_NoWaitReturnsTheAcknowledgment(t *testing.T) {
 	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("videoInference", "async"))
 	ack := rawJSON(t, map[string]any{
@@ -617,10 +619,11 @@ func TestClientRun_NoWaitReturnsTheAcknowledgment(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
-	results, err := c.Run(ctx, testModelAIR, nil, RunOptions{
+	var submitted []Submission
+	results, err := c.Run(ctx, testModelAIR, []string{"numberResults=4"}, RunOptions{
 		NoWait: true,
-		OnSubmit: func(uuid.UUID) {
-			t.Error("OnSubmit called: Run went on to poll")
+		OnSubmit: func(sub Submission) {
+			submitted = append(submitted, sub)
 		},
 	})
 
@@ -631,14 +634,43 @@ func TestClientRun_NoWaitReturnsTheAcknowledgment(t *testing.T) {
 		t.Errorf("expected the acknowledgment, got %s", results)
 	}
 	if len(mock.captured) != 1 {
-		t.Errorf("expected 1 transport call (submit only), got %d", len(mock.captured))
+		t.Fatalf("expected 1 transport call (submit only), got %d", len(mock.captured))
+	}
+	sent, ok := mock.captured[0][0].(map[string]any)
+	if !ok {
+		t.Fatalf("submit sent %T, want the payload", mock.captured[0][0])
+	}
+	want := Submission{
+		TaskUUID:      sent[fieldTaskUUID].(uuid.UUID),
+		TaskType:      "videoInference",
+		NumberResults: 4,
+	}
+	if len(submitted) != 1 || submitted[0] != want {
+		t.Errorf("OnSubmit got %+v, want once %+v", submitted, want)
 	}
 }
 
-// noWaitRefusalCase sets the delivery of a no-wait run one way.
+// syncOnlySchema is a request schema whose deliveryMethod offers sync alone.
+func syncOnlySchema() map[string]any {
+	reqSchema := requestSchemaWithTaskType("imageInference", string(DeliveryMethodSync))
+	properties, _ := reqSchema["properties"].(map[string]any)
+	properties[fieldDeliveryMethod] = map[string]any{
+		"oneOf": []any{
+			map[string]any{
+				"const": string(DeliveryMethodSync),
+			},
+		},
+		"default": string(DeliveryMethodSync),
+	}
+	return reqSchema
+}
+
+// noWaitRefusalCase sets the delivery of a no-wait run one way. schema, when
+// set, replaces the one built from schemaDefault.
 type noWaitRefusalCase struct {
 	name           string
 	schemaDefault  string
+	schema         map[string]any
 	deliveryMethod string
 	args           []string
 }
@@ -649,8 +681,10 @@ type noWaitRefusalCase struct {
 func TestClientRun_NoWaitRefusesAnythingButAsync(t *testing.T) {
 	for _, tc := range []noWaitRefusalCase{
 		{
-			name:          "sync by the schema's default",
-			schemaDefault: "sync",
+			// The command sends --delivery-method's async default.
+			name:           "a schema that offers no async delivery",
+			schema:         syncOnlySchema(),
+			deliveryMethod: string(DeliveryMethodAsync),
 		},
 		{
 			name:           "sync by the option",
@@ -668,7 +702,11 @@ func TestClientRun_NoWaitRefusesAnythingButAsync(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", tc.schemaDefault))
+			reqSchema := tc.schema
+			if reqSchema == nil {
+				reqSchema = requestSchemaWithTaskType("imageInference", tc.schemaDefault)
+			}
+			srv := inferenceSchemaServer(t, reqSchema)
 			mock := &mockTransport{}
 			c := NewClient(mock, slog.Default())
 			c.schemaBaseURLOverride = srv.URL + "/"

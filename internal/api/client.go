@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
@@ -268,8 +269,15 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 	if deliveryMethod != "" {
 		payload[fieldDeliveryMethod] = deliveryMethod
 	}
-	if opts.NoWait && deliveryMethod != string(DeliveryMethodAsync) {
-		return nil, ErrNoWaitSync
+	if opts.NoWait {
+		if deliveryMethod != string(DeliveryMethodAsync) {
+			return nil, ErrNoWaitSync
+		}
+		// The --delivery-method default is async, so a schema that offers no
+		// async delivery would otherwise be sent one.
+		if options, _ := schema.ExtractDeliveryMethod(reqSchema); len(options) > 0 && !slices.Contains(options, string(DeliveryMethodAsync)) {
+			return nil, ErrNoWaitSync
+		}
 	}
 
 	// Inject system fields. Use a caller-supplied taskUUID if provided, otherwise generate.
@@ -295,18 +303,24 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 	if err != nil {
 		return nil, err
 	}
+	submitted := Submission{
+		TaskUUID:      taskUUID,
+		TaskType:      taskType,
+		NumberResults: max(extractInt(payload, "numberResults"), 1),
+	}
 	if opts.NoWait {
+		if opts.OnSubmit != nil {
+			opts.OnSubmit(submitted)
+		}
 		return initialResults, nil
 	}
 
 	// For async delivery, discard the submit acknowledgment and poll until done.
 	if deliveryMethod == string(DeliveryMethodAsync) || hasProcessingItem(initialResults) {
 		if opts.OnSubmit != nil {
-			opts.OnSubmit(taskUUID)
+			opts.OnSubmit(submitted)
 		}
-		interval := opts.PollInterval
-		minResults := max(extractInt(payload, "numberResults"), 1)
-		return c.Poll(ctx, taskUUID, interval, minResults, opts.OnProgress)
+		return c.Poll(ctx, taskUUID, opts.PollInterval, submitted.NumberResults, opts.OnProgress)
 	}
 
 	return initialResults, nil

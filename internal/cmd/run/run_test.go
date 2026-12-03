@@ -2,13 +2,19 @@ package run
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/log"
+	"github.com/google/uuid"
 	"github.com/runware/runware-cli/internal/api"
 	"github.com/runware/runware-cli/internal/schema"
 	"github.com/spf13/cobra"
@@ -468,6 +474,15 @@ func captureStdout(t *testing.T, fn func()) string {
 	return string(out)
 }
 
+// runUnderRoot is a run command under a root whose --format is format.
+func runUnderRoot(format string) *cobra.Command {
+	root := &cobra.Command{Use: "runware"}
+	root.PersistentFlags().String("format", format, "")
+	cmd := &cobra.Command{Use: "run"}
+	root.AddCommand(cmd)
+	return cmd
+}
+
 // TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand: --no-wait
 // prints the acknowledgment on stdout, its taskUUID and taskType in every
 // format, and on the log the command that collects the result.
@@ -483,15 +498,16 @@ func TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand(t *testing.T)
 	}
 	for _, format := range []string{"table", "json", "yaml"} {
 		t.Run(format, func(t *testing.T) {
-			root := &cobra.Command{Use: "runware"}
-			root.PersistentFlags().String("format", format, "")
-			cmd := &cobra.Command{Use: "run"}
-			root.AddCommand(cmd)
+			cmd := runUnderRoot(format)
 			var logged bytes.Buffer
 
 			var printErr error
 			out := captureStdout(t, func() {
-				printErr = printSubmitted(cmd, log.New(&logged), []json.RawMessage{ack})
+				printErr = printSubmitted(cmd, log.New(&logged), api.Submission{
+					TaskUUID:      uuid.MustParse(taskUUID),
+					TaskType:      "videoInference",
+					NumberResults: 1,
+				}, []json.RawMessage{ack})
 			})
 
 			if printErr != nil {
@@ -528,26 +544,125 @@ func TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand(t *testing.T)
 // TestPrintSubmitted_UnreadableAcknowledgment: an acknowledgment that is not
 // JSON is an error, not a skipped line.
 func TestPrintSubmitted_UnreadableAcknowledgment(t *testing.T) {
-	root := &cobra.Command{Use: "runware"}
-	root.PersistentFlags().String("format", "json", "")
-	cmd := &cobra.Command{Use: "run"}
-	root.AddCommand(cmd)
+	cmd := runUnderRoot("json")
 
-	err := printSubmitted(cmd, log.New(io.Discard), []json.RawMessage{json.RawMessage("not json")})
+	err := printSubmitted(cmd, log.New(io.Discard), api.Submission{}, []json.RawMessage{json.RawMessage("not json")})
 
 	if err == nil {
 		t.Fatal("expected an error for an unreadable acknowledgment")
 	}
 }
 
-// TestPrintSubmitted_NoAcknowledgment: an empty reply is an error, not silence.
-func TestPrintSubmitted_NoAcknowledgment(t *testing.T) {
+// submittedForTest is a task sent with numberResults=4.
+func submittedForTest() api.Submission {
+	return api.Submission{
+		TaskUUID:      uuid.MustParse("0b3a1f3e-6d1c-4f7a-9a51-6c0f1f5e8d21"),
+		TaskType:      taskTypeVideo,
+		NumberResults: 4,
+	}
+}
+
+// TestPrintSubmitted_NoAcknowledgmentPrintsWhatWasSent: an empty reply still
+// prints the taskUUID that was sent, since the task runs either way.
+func TestPrintSubmitted_NoAcknowledgmentPrintsWhatWasSent(t *testing.T) {
+	cmd := runUnderRoot("json")
+	sub := submittedForTest()
+
+	var printErr error
+	out := captureStdout(t, func() {
+		printErr = printSubmitted(cmd, log.New(io.Discard), sub, nil)
+	})
+
+	if printErr != nil {
+		t.Fatalf("printSubmitted: %v", printErr)
+	}
+	var printed map[string]any
+	if err := json.Unmarshal([]byte(out), &printed); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
+	}
+	if printed[fieldTaskUUID] != sub.TaskUUID.String() || printed[fieldTaskType] != sub.TaskType {
+		t.Errorf("stdout = %v, want the taskUUID and taskType that were sent", printed)
+	}
+}
+
+// TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult: the command that
+// collects the result names the taskUUID that was sent, even when the
+// acknowledgment carries none, and waits for every result the task asked for.
+func TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult(t *testing.T) {
+	cmd := runUnderRoot("json")
+	sub := submittedForTest()
+	ack, err := json.Marshal(map[string]any{
+		fieldTaskType: taskTypeVideo,
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	var logged bytes.Buffer
+
+	captureStdout(t, func() {
+		if err := printSubmitted(cmd, log.New(&logged), sub, []json.RawMessage{ack}); err != nil {
+			t.Errorf("printSubmitted: %v", err)
+		}
+	})
+
+	want := "runware result " + sub.TaskUUID.String() + " --number-results 4"
+	if !strings.Contains(logged.String(), want) {
+		t.Errorf("log %q does not carry %q", logged.String(), want)
+	}
+}
+
+// countingPollServer answers each getResponse poll with one more success item
+// than the last, so a poll that waits for n results sends n polls.
+type countingPollServer struct {
+	mu    sync.Mutex
+	polls int
+}
+
+func (s *countingPollServer) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
+	s.mu.Lock()
+	s.polls++
+	n := s.polls
+	s.mu.Unlock()
+	items := make([]map[string]any, 0, n)
+	for range n {
+		items = append(items, map[string]any{
+			fieldTaskType: taskTypeVideo,
+			fieldTaskUUID: submittedForTest().TaskUUID.String(),
+			"status":      "success",
+		})
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]any{"data": items}) //nolint:errcheck,gosec
+}
+
+// TestResultCmd_WaitsForTheNumberOfResults: --number-results makes runware
+// result poll until that many results are ready, as runware run does.
+func TestResultCmd_WaitsForTheNumberOfResults(t *testing.T) {
+	server := &countingPollServer{}
+	srv := httptest.NewServer(server)
+	defer srv.Close()
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("RUNWARE_API_KEY", "key")
+	t.Setenv("RUNWARE_BASE_URL", srv.URL)
 	root := &cobra.Command{Use: "runware"}
 	root.PersistentFlags().String("format", "json", "")
-	cmd := &cobra.Command{Use: "run"}
-	root.AddCommand(cmd)
+	root.PersistentFlags().String("transport", "http", "")
+	root.AddCommand(NewResultCmd(log.New(io.Discard)))
+	root.SetArgs([]string{"result", submittedForTest().TaskUUID.String(), "--number-results", "3", "--no-download", "--poll-interval", "1ms"})
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 
-	if err := printSubmitted(cmd, log.New(io.Discard), nil); err == nil {
-		t.Fatal("expected an error for an empty acknowledgment")
+	var execErr error
+	captureStdout(t, func() {
+		execErr = root.ExecuteContext(ctx)
+	})
+
+	if execErr != nil {
+		t.Fatalf("result: %v", execErr)
+	}
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	if server.polls != 3 {
+		t.Errorf("result stopped after %d polls, want 3", server.polls)
 	}
 }
