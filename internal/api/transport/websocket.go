@@ -479,10 +479,6 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 		return nil, ErrNoAPIKey
 	}
 
-	if err := t.ensureConnected(ctx); err != nil {
-		return nil, err
-	}
-
 	// Marshal once; also extract task UUIDs, task types, and expected result
 	// counts from the same pass.
 	body, metas, err := marshalAndExtractTaskMeta(tasks)
@@ -494,57 +490,74 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 		t.logger.Debug("ws send", "body", string(redactTasks(body)))
 	}
 
-	// Capture conn under mu so we have a stable reference for the write.
-	t.mu.Lock()
-	conn := t.conn
-	t.mu.Unlock()
-	if conn == nil {
-		return nil, CreateRunwareError(
-			"connectionFailed",
-			"WebSocket connection is not established",
-			RunwareErrorDetails{},
-		)
-	}
-	// Register in-flight channels before writing so the reader can dispatch
-	// results immediately after the write completes.
-	//
-	// Channel buffer: expected + 1. The +1 ensures broadcastErr can always
-	// enqueue one error even when all result slots are already full. getResponse
-	// polls are collected as a burst (see Send's collection loop and
-	// drainTaskChan), so their entry is left open-ended and uses a fixed buffer.
 	localChans := make(map[string]chan wsResult, len(metas))
 	done := make(chan struct{})
 	defer close(done)
-	t.inflightMu.Lock()
-	for _, m := range metas {
-		if m.UUID == "" {
+
+	// A request that a drop stopped before it left can go out again over the
+	// next connection: the drop retired the connection between the check
+	// below and the write, or failed the write itself.
+	for attempt := 1; ; attempt++ {
+		if err := t.ensureConnected(ctx); err != nil {
+			return nil, err
+		}
+
+		// Capture conn under mu so we have a stable reference for the write.
+		t.mu.Lock()
+		conn := t.conn
+		t.mu.Unlock()
+		if conn == nil {
+			if attempt < maxUnsentAttempts {
+				continue
+			}
+			return nil, CreateRunwareError(
+				"connectionFailed",
+				"WebSocket connection is not established",
+				RunwareErrorDetails{},
+			)
+		}
+		// Register in-flight channels before writing so the reader can dispatch
+		// results immediately after the write completes.
+		//
+		// Channel buffer: expected + 1. The +1 ensures broadcastErr can always
+		// enqueue one error even when all result slots are already full. getResponse
+		// polls are collected as a burst (see Send's collection loop and
+		// drainTaskChan), so their entry is left open-ended and uses a fixed buffer.
+		t.inflightMu.Lock()
+		for _, m := range metas {
+			if m.UUID == "" {
+				continue
+			}
+			expected := m.expected()
+			buffer := expected + 1
+			if m.TaskType == wsGetResponseTaskType {
+				expected = math.MaxInt
+				buffer = streamChanBuffer
+			}
+			ch := make(chan wsResult, buffer)
+			localChans[m.UUID] = ch
+			t.inflight[m.UUID] = inflightEntry{
+				taskType: m.TaskType,
+				ch:       ch,
+				expected: expected,
+				done:     done,
+			}
+			t.inflightByType[m.TaskType] = append(t.inflightByType[m.TaskType], m.UUID)
+		}
+		t.inflightMu.Unlock()
+
+		// Write the message; serialized with writeMu (gorilla: one concurrent writer).
+		t.writeMu.Lock()
+		writeErr := conn.WriteMessage(websocket.TextMessage, body)
+		t.writeMu.Unlock()
+		if writeErr == nil {
+			break
+		}
+
+		t.cleanupLocalChans(localChans)
+		if attempt < maxUnsentAttempts && !t.isLive(conn) {
 			continue
 		}
-		expected := m.expected()
-		buffer := expected + 1
-		if m.TaskType == wsGetResponseTaskType {
-			expected = math.MaxInt
-			buffer = streamChanBuffer
-		}
-		ch := make(chan wsResult, buffer)
-		localChans[m.UUID] = ch
-		t.inflight[m.UUID] = inflightEntry{
-			taskType: m.TaskType,
-			ch:       ch,
-			expected: expected,
-			done:     done,
-		}
-		t.inflightByType[m.TaskType] = append(t.inflightByType[m.TaskType], m.UUID)
-	}
-	t.inflightMu.Unlock()
-
-	// Write the message; serialized with writeMu (gorilla: one concurrent writer).
-	t.writeMu.Lock()
-	writeErr := conn.WriteMessage(websocket.TextMessage, body)
-	t.writeMu.Unlock()
-
-	if writeErr != nil {
-		t.cleanupLocalChans(localChans)
 		return nil, CreateRunwareError(
 			"connectionFailed",
 			fmt.Sprintf("WebSocket write failed: %v", writeErr),
@@ -580,6 +593,17 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 	return results, nil
 }
 
+// maxUnsentAttempts bounds how many connections Send tries a request on that a
+// drop stopped before it left.
+const maxUnsentAttempts = 3
+
+// isLive reports whether conn is still the transport's connection.
+func (t *WSTransport) isLive(conn *websocket.Conn) bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.conn == conn
+}
+
 // streamChanBuffer is the result-channel buffer for SendStream entries. The
 // reader blocks when it fills; stream consumers are expected to drain quickly.
 const streamChanBuffer = 16
@@ -591,7 +615,7 @@ var _ StreamSender = (*WSTransport)(nil)
 // dispatches every result frame received for its taskUUID to onFrame, until
 // onFrame reports done or returns an error, the context is canceled, or the
 // transport shuts down. API error frames for the task are returned as Go
-// errors. The in-flight entry survives reconnects, like Send.
+// errors. A drop fails it with a ConnectionLostError, like Send.
 func (t *WSTransport) SendStream(ctx context.Context, task any, onFrame func(frame json.RawMessage) (done bool, err error)) error {
 	if t.apiKey == "" {
 		return ErrNoAPIKey
@@ -866,7 +890,7 @@ func (t *WSTransport) reader(conn *websocket.Conn, connCancel context.CancelFunc
 
 // keepAlive sends periodic pings over conn to prevent the server from dropping
 // an idle connection, and triggers a reconnect if no inbound activity has been
-// seen for wsInactivityTimeout. It exits when ctx is canceled.
+// seen for t.inactivityTimeout. It exits when ctx is canceled.
 func (t *WSTransport) keepAlive(ctx context.Context, conn *websocket.Conn) {
 	ticker := time.NewTicker(t.pingInterval)
 	defer ticker.Stop()
@@ -994,7 +1018,7 @@ func (t *WSTransport) dispatchByUUID(uuid string, r wsResult) {
 	t.inflightMu.Unlock()
 
 	if ok {
-		entry.ch <- r
+		deliver(entry, r)
 	} else if t.logger != nil {
 		t.logger.Debug("ws recv: no inflight entry for UUID", "uuid", uuid)
 	}
@@ -1026,22 +1050,24 @@ func (t *WSTransport) dispatchByType(taskType string, r wsResult) {
 		t.inflight[uuid] = entry
 	}
 	t.inflightMu.Unlock()
-	entry.ch <- r
+	deliver(entry, r)
+}
+
+// deliver sends r to entry's caller, or drops it once the caller has stopped
+// reading, so a caller that stopped early, such as a stream callback that
+// returned, never blocks the reader.
+func deliver(entry inflightEntry, r wsResult) {
+	select {
+	case entry.ch <- r:
+	case <-entry.done:
+	}
 }
 
 // broadcastErr sends err to every registered in-flight channel, then clears
 // both lookup maps.
 func (t *WSTransport) broadcastErr(err error) {
-	t.inflightMu.Lock()
-	chs := make([]chan wsResult, 0, len(t.inflight))
-	for _, entry := range t.inflight {
-		chs = append(chs, entry.ch)
-	}
-	t.inflight = make(map[string]inflightEntry)
-	t.inflightByType = make(map[string][]string)
-	t.inflightMu.Unlock()
-	for _, ch := range chs {
-		ch <- wsResult{err: err}
+	for _, entry := range t.detachInflight() {
+		deliver(entry, wsResult{err: err})
 	}
 }
 
@@ -1065,10 +1091,12 @@ func (t *WSTransport) retireConn(conn *websocket.Conn) {
 		reconnect = make(chan struct{})
 		t.reconnectCh = reconnect
 	}
+	// Detached under mu, which the reconnect needs, so no request of the next
+	// connection can be among them, whatever order the rest runs in.
+	lost := t.detachInflight()
 	t.mu.Unlock()
 
 	conn.Close() //nolint:errcheck,gosec
-	lost := t.detachInflight()
 	if reconnect != nil {
 		go t.reconnectLoop(reconnect) //nolint:contextcheck
 	}
