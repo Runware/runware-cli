@@ -46,11 +46,12 @@ const lostReplyNotFoundWait = 30 * time.Second
 // reply can still cause.
 const lostReplyUnreachableWait = 30 * time.Second
 
-// lostReplyOutcomeWait is how long reading a lost reply back waits for the
-// task to get an outcome: the server's 120 s wait on a sync request, plus a
-// minute. Without this, nothing but the caller would stop a read-back of a
-// task whose record never shows one.
-const lostReplyOutcomeWait = 3 * time.Minute
+// lostReplyOutcomeWait is how long reading a lost reply back accepts replies
+// in a row that show neither the task running nor an outcome, such as an empty
+// reply or a response with neither data nor errors. Those may never change,
+// unlike the record of a running task, which shows a null response until the
+// task ends.
+const lostReplyOutcomeWait = 30 * time.Second
 
 // NewClient creates a Client backed by the given transport.
 func NewClient(t transport.Transport, logger *slog.Logger) *Client {
@@ -425,13 +426,15 @@ func retryableRead(err error) bool {
 
 // readLostReply reads the result of a sync task whose reply was lost with
 // getTaskDetails, every interval, until it is there or the context ends. It
-// waits while the task is recorded with no outcome yet, for
-// lostReplyOutcomeWait from the start, through taskNotFound for
-// lostReplyNotFoundWait from the start, and through reads that fail in a way
+// reads on while the task is recorded as running, however long it runs, as
+// Poll does with a task that is processing. It waits through taskNotFound for
+// lostReplyNotFoundWait from the start, through reads that fail in a way
 // retryableRead accepts for lostReplyUnreachableWait in a row, which also
-// bounds each read. A task that failed comes back with its own error, and any
-// other failed read, or a task with no outcome past its wait, gives up with
-// lost, which names the task. Stopped by the caller, it still names the task.
+// bounds each read, and through replies that show neither a running task nor
+// an outcome for lostReplyOutcomeWait in a row. A task that failed comes back
+// with its own error, and any other failed read, or a wait that runs out,
+// gives up with lost, which names the task. Stopped by the caller, it still
+// names the task.
 func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval time.Duration, lost error) ([]json.RawMessage, error) {
 	if interval <= 0 {
 		interval = 2 * time.Second
@@ -441,7 +444,7 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	start := time.Now()
-	var unreachableSince time.Time
+	var unreachableSince, noOutcomeSince time.Time
 
 	for {
 		select {
@@ -498,20 +501,33 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 			return nil, lost
 		}
 		unreachableSince = time.Time{}
+
 		if len(data) > 0 {
 			var details taskDetailsItem
 			if err := json.Unmarshal(data[0], &details); err != nil {
 				return nil, lost
 			}
-			if len(details.Response.Errors) > 0 {
-				return nil, &details.Response.Errors[0]
+			if string(details.Response) == "null" {
+				noOutcomeSince = time.Time{}
+				continue
 			}
-			if len(details.Response.Data) > 0 {
-				return details.Response.Data, nil
+			var outcome taskDetailsResponse
+			if len(details.Response) > 0 {
+				if err := json.Unmarshal(details.Response, &outcome); err != nil {
+					return nil, lost
+				}
+			}
+			if len(outcome.Errors) > 0 {
+				return nil, &outcome.Errors[0]
+			}
+			if len(outcome.Data) > 0 {
+				return outcome.Data, nil
 			}
 		}
-		// The task has no outcome yet, or the reply said nothing of it.
-		if time.Since(start) >= c.lostReplyOutcomeWait {
+		if noOutcomeSince.IsZero() {
+			noOutcomeSince = readStart
+		}
+		if time.Since(noOutcomeSince) >= c.lostReplyOutcomeWait {
 			return nil, lost
 		}
 	}

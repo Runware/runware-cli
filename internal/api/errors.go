@@ -25,7 +25,7 @@ var ErrModelUploadTransport = errors.New("model upload requires the WebSocket tr
 // it, and it is resumable, so the CLI prints it even when interrupted. Its text
 // says when runware result can still collect the task: getResponse follows a
 // sync task only when an HTTP request outlasts the server's sync wait and the
-// task goes on as async. Over WebSocket there is no such wait.
+// task goes on as async, never one whose WebSocket dropped.
 type readBackStoppedError struct {
 	lost     error
 	cause    error
