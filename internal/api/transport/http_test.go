@@ -236,6 +236,7 @@ func TestHTTPTransport_RequestCutWhileBeingSentKeepsItsError(t *testing.T) {
 	tasks := []any{map[string]string{
 		"taskType":       "imageInference",
 		"taskUUID":       lostTaskUUID,
+		"model":          "runware:101@1",
 		"positivePrompt": strings.Repeat("a", 32<<20),
 	}}
 
