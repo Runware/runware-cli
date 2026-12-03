@@ -1060,8 +1060,8 @@ func deliver(entry inflightEntry, r wsResult) {
 	}
 }
 
-// broadcastErr sends err to every registered in-flight channel, then clears
-// both lookup maps.
+// broadcastErr detaches every request in flight, then sends err to each one
+// that is still waiting.
 func (t *WSTransport) broadcastErr(err error) {
 	for _, entry := range t.detachInflight() {
 		deliver(entry, wsResult{err: err})
