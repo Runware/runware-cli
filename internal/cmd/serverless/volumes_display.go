@@ -242,9 +242,13 @@ func (r volumeSettingsResult) Rows() [][]any {
 }
 
 func (r volumeSettingsResult) MarshalJSON() ([]byte, error) {
-	settings := serverlessapi.VolumeSettings(r)
-	settings.Usage = nil
-	return json.Marshal(settings)
+	return json.Marshal(volumeSettingsWithoutUsage{Available: r.Available, Limits: r.Limits})
+}
+
+// volumeSettingsWithoutUsage is the settings JSON and YAML print.
+type volumeSettingsWithoutUsage struct {
+	Available bool                       `json:"available"`
+	Limits    serverlessapi.VolumeLimits `json:"limits"`
 }
 
 // volumeUsageResult is the organization's Shared Volume storage against its

@@ -16,10 +16,10 @@ with the same --id and environment uploads a new source, records version N+1,
 and rolls it when the build is ready. A source update on a stopped application
 is 409.
 
-Create-only flags are --gpu-type, --name, --max-workers, --idle-ttl,
+Create-only flags are --region, --gpu-type, --name, --max-workers, --idle-ttl,
 --scaling-delay, --min-workers, --gpus-per-worker, --fallback-gpu-type,
---min-available-workers, --available-workers-pct, --volume, --secret,
---env-var and --env-file.
+--min-available-workers, --available-workers-pct, --shm-size, --volume,
+--secret, --env-var and --env-file.
 
 On an existing copy, a create-only flag is accepted when its value matches the
 app, and a changed value is rejected; one error names every changed flag.
@@ -28,6 +28,12 @@ change environment variables with 'apps env-vars', and the display name with
 'apps rename'. --volume is still always rejected on an existing app, because
 the app read does not return volumes, so a repeated path cannot be told from a
 changed one.
+
+--region selects one region on create; omitted means global, where the
+platform picks where the app runs. See 'regions list' for allowed regions.
+Later deploys keep that region. To pin a global app to where it already runs,
+use 'apps pin-region'. To move an app, create another one. The API hostname
+stays the same for every region.
 
 A code deploy takes a Python entry file. The whole source directory is zipped
 and submitted as the application source, so the entry file can import its own
@@ -188,9 +194,11 @@ runware serverless deploy [file] [flags]
       --min-workers int32             Minimum number of workers
       --name string                   Display name (defaults to --id)
       --poll-interval duration        Polling interval when waiting for the application (default 2s)
+      --region string                 Region for a new app (default: global; see 'serverless regions list'); create only
       --requirement stringArray       Additional pip package to install (repeatable; code deploys only)
       --scaling-delay int32           Scaling delay in seconds (default 10)
       --secret stringArray            Secret of the same environment to attach at create, as NAME or NAME=ENV_VAR (repeatable)
+      --shm-size int32                Size of the worker's /dev/shm in MiB (server default 2048, or the worker's memory when smaller; at least 64, at most the worker's memory, which --gpu-type and --gpus-per-worker set). /dev/shm in use counts against the worker's memory, and a change makes the next worker start cold
       --src-dir string                Directory to package as the application source (default: the working directory; code deploys only)
       --timeout duration              Maximum time to wait (0 = no limit)
       --volume stringArray            Absolute path inside the app backed by persistent node-local storage; immutable after create (repeatable)
