@@ -1009,15 +1009,13 @@ func TestWSTransport_AutoReconnect(t *testing.T) {
 	}
 }
 
-// TestWSTransport_SessionResumption verifies that an in-flight Send survives a
-// connection drop and receives the result after reconnection, simulating the
-// server replaying results via connectionSessionUUID.
-func TestWSTransport_SessionResumption(t *testing.T) {
+// TestWSTransport_DropFailsInFlightSend verifies that a Send waiting for its
+// reply fails at the drop with a ConnectionLostError naming its task, since the
+// API does not deliver the reply on the resumed session, and that the
+// transport reconnects for the next Send.
+func TestWSTransport_DropFailsInFlightSend(t *testing.T) {
 	const taskUUID = "aaaaaaaa-0000-0000-0000-00000000000c"
-	resultFrame := makeDataFrame(t, testResultItem{TaskType: testTaskTypeInference, TaskUUID: taskUUID, Done: true})
-
-	serverGotTask := make(chan struct{}) // fired when first conn reads the task frame
-	dropConn := make(chan struct{})      // test signals to drop the connection
+	const nextUUID = "aaaaaaaa-0000-0000-0000-00000000000d"
 
 	var (
 		connMu    sync.Mutex
@@ -1035,17 +1033,23 @@ func TestWSTransport_SessionResumption(t *testing.T) {
 
 		if n == 1 {
 			conn.ReadMessage() //nolint:errcheck,gosec // task frame
-			close(serverGotTask)
-			<-dropConn   // wait for test to initiate drop
-			conn.Close() //nolint:errcheck,gosec // simulate connection drop
+			conn.Close()       //nolint:errcheck,gosec // drop before replying
 			return
 		}
-		// Second connection: immediately replay the result (simulating server
-		// session resumption via connectionSessionUUID).
-		conn.WriteMessage(websocket.TextMessage, resultFrame) //nolint:errcheck,gosec
+		// Later connections answer every task they read, as the API would
+		// answer a new request. Nothing is replayed.
 		for {
-			if _, _, err := conn.ReadMessage(); err != nil {
+			_, msg, err := conn.ReadMessage()
+			if err != nil {
 				return
+			}
+			var tasks []testTask
+			if json.Unmarshal(msg, &tasks) != nil {
+				continue
+			}
+			for _, task := range tasks {
+				frame := makeDataFrame(t, testResultItem{TaskType: task.TaskType, TaskUUID: task.TaskUUID, Done: true})
+				conn.WriteMessage(websocket.TextMessage, frame) //nolint:errcheck,gosec
 			}
 		}
 	}
@@ -1058,45 +1062,37 @@ func TestWSTransport_SessionResumption(t *testing.T) {
 	}
 	defer tr.Close() //nolint:errcheck,gosec
 
-	tasks := []any{testTask{TaskType: testTaskTypeInference, TaskUUID: taskUUID}}
-
-	type sendResult struct {
-		results []json.RawMessage
-		err     error
-	}
-	done := make(chan sendResult, 1)
+	done := make(chan error, 1)
 	go func() {
-		results, err := tr.Send(context.Background(), tasks)
-		done <- sendResult{results, err}
+		_, err := tr.Send(context.Background(), []any{testTask{TaskType: testTaskTypeInference, TaskUUID: taskUUID}})
+		done <- err
 	}()
 
-	// Wait for the server to receive the task, then drop the connection.
-	<-serverGotTask
-	close(dropConn)
-
-	// Send should survive the reconnect and receive the replayed result.
 	select {
-	case sr := <-done:
-		if sr.err != nil {
-			t.Fatalf("Send failed after reconnect: %v", sr.err)
+	case err := <-done:
+		var lost *ConnectionLostError
+		if !errors.As(err, &lost) {
+			t.Fatalf("expected a ConnectionLostError, got %v", err)
 		}
-		if len(sr.results) != 1 {
-			t.Fatalf("expected 1 result, got %d", len(sr.results))
-		}
-		var got testResultItem
-		if err := json.Unmarshal(sr.results[0], &got); err != nil {
-			t.Fatalf("unmarshal result: %v", err)
-		}
-		if !got.Done {
-			t.Errorf("expected done=true in result, got %v", got.Done)
+		if lost.TaskUUID != taskUUID || lost.TaskType != testTaskTypeInference {
+			t.Errorf("ConnectionLostError names %s %s, want %s %s", lost.TaskType, lost.TaskUUID, testTaskTypeInference, taskUUID)
 		}
 	case <-time.After(5 * time.Second):
-		t.Fatal("Send did not complete after reconnect within 5s")
+		t.Fatal("the in-flight Send was still waiting 5s after the drop")
+	}
+
+	results, err := tr.Send(context.Background(), []any{testTask{TaskType: testTaskTypeInference, TaskUUID: nextUUID}})
+	if err != nil {
+		t.Fatalf("Send after the reconnect: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result after the reconnect, got %d", len(results))
 	}
 }
 
-// TestWSTransport_ReconnectGivesUpAfterMaxAttempts verifies that when all
-// reconnect attempts fail the in-flight Send call receives a connection error.
+// TestWSTransport_ReconnectGivesUpAfterMaxAttempts verifies that once every
+// reconnect attempt has failed, a Send gets a connection error. The Send in
+// flight at the drop has already failed with a ConnectionLostError.
 func TestWSTransport_ReconnectGivesUpAfterMaxAttempts(t *testing.T) {
 	const taskUUID = "aaaaaaaa-0000-0000-0000-00000000000d"
 
@@ -1139,6 +1135,11 @@ func TestWSTransport_ReconnectGivesUpAfterMaxAttempts(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+
+	_, err = tr.Send(ctx, tasks)
+	if _, ok := errors.AsType[*ConnectionLostError](err); !ok {
+		t.Fatalf("expected the in-flight Send to fail with a ConnectionLostError, got %T: %v", err, err)
+	}
 
 	_, err = tr.Send(ctx, tasks)
 	if err == nil {

@@ -149,9 +149,9 @@ type inflightEntry struct {
 // Subsequent calls reuse the same connection.
 //
 // On connection loss the transport reconnects automatically with exponential
-// backoff. In-flight Send calls are preserved across reconnections; the server
-// replays buffered results via the connectionSessionUUID mechanism. Only when
-// the maximum reconnect attempts are exhausted are in-flight calls failed.
+// backoff, for the next Send. A Send still waiting for its reply fails at the
+// drop with a ConnectionLostError: the API does not deliver a reply on the
+// resumed session, so waiting across the reconnect would wait forever.
 //
 // Close is terminal — the transport cannot be reused after Close.
 type WSTransport struct {
@@ -792,8 +792,8 @@ func (t *WSTransport) reader(conn *websocket.Conn, connCancel context.CancelFunc
 		_, msg, err := conn.ReadMessage()
 		if err != nil {
 			// Connection closed or errored. Mark as disconnected and, if
-			// appropriate, start a reconnect cycle. In-flight channels are
-			// preserved so the server can replay results after reconnection.
+			// appropriate, start a reconnect cycle. Every request in flight
+			// fails now, since its reply will not come on the next connection.
 			t.mu.Lock()
 			isOurConn := t.conn == conn
 			if isOurConn {
@@ -805,6 +805,9 @@ func (t *WSTransport) reader(conn *websocket.Conn, connCancel context.CancelFunc
 			alreadyReconnecting := t.reconnectCh != nil
 			t.mu.Unlock()
 
+			if isOurConn && should {
+				t.failInflight()
+			}
 			if isOurConn && should && !alreadyReconnecting {
 				t.mu.Lock()
 				ch := make(chan struct{})
@@ -1063,6 +1066,24 @@ func (t *WSTransport) broadcastErr(err error) {
 	t.inflightMu.Unlock()
 	for _, ch := range chs {
 		ch <- wsResult{err: err}
+	}
+}
+
+// failInflight fails every request waiting for a reply, each with its own
+// taskUUID, and empties both lookup maps.
+func (t *WSTransport) failInflight() {
+	t.inflightMu.Lock()
+	entries := t.inflight
+	t.inflight = make(map[string]inflightEntry)
+	t.inflightByType = make(map[string][]string)
+	t.inflightMu.Unlock()
+	for taskUUID, entry := range entries {
+		entry.ch <- wsResult{
+			err: &ConnectionLostError{
+				TaskUUID: taskUUID,
+				TaskType: entry.taskType,
+			},
+		}
 	}
 }
 

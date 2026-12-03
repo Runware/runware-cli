@@ -503,3 +503,15 @@ func IsAuthError(err error) bool {
 	}
 	return false
 }
+
+// ConnectionLostError is what a request still waiting for its reply gets when
+// the WebSocket connection drops. The API does not deliver a reply on the
+// resumed session, so the request may have been received and run.
+type ConnectionLostError struct {
+	TaskUUID string
+	TaskType string
+}
+
+func (e *ConnectionLostError) Error() string {
+	return fmt.Sprintf("connection lost before the reply to %s task %s: it may have been received and run", e.TaskType, e.TaskUUID)
+}

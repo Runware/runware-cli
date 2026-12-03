@@ -78,6 +78,26 @@ func TestClientPoll_TransientErrorKeepsPolling(t *testing.T) {
 	}
 }
 
+// TestClientPoll_ConnectionLostKeepsPolling: a poll cut by a dropped WebSocket
+// is a read, so polling goes on over the next connection.
+func TestClientPoll_ConnectionLostKeepsPolling(t *testing.T) {
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{err: &transport.ConnectionLostError{TaskUUID: "x", TaskType: "getResponse"}},
+			{data: []json.RawMessage{successItem(t, nil)}},
+		},
+	}
+
+	results, err := NewClient(mock, slog.Default()).Poll(context.Background(), uuid.Nil, time.Millisecond, 1, nil)
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 1 {
+		t.Errorf("expected 1 result, got %d", len(results))
+	}
+}
+
 func TestClientPoll_HTTPConnectionDropKeepsPolling(t *testing.T) {
 	successReply := rawJSON(t, map[string]any{"data": []json.RawMessage{successItem(t, nil)}})
 	var requests atomic.Int32
