@@ -32,7 +32,7 @@ type RunOptions struct {
 	// Validate enables client-side validation of required and conditional
 	// constraints against the model schema. Off by default so the API remains the
 	// source of truth for requirements (the fetched schema can disagree with the
-	// live API — see RUN-10584).
+	// live API).
 	Validate bool
 }
 
