@@ -22,9 +22,18 @@ type Client struct {
 	transport                transport.Transport
 	logger                   *slog.Logger
 	schemaBaseURLOverride    string // non-empty overrides the package-level schemaBaseURL constant
+	unknownTaskWait          time.Duration
+	now                      func() time.Time
 	lostReplyNotFoundWait    time.Duration
 	lostReplyUnreachableWait time.Duration
 }
+
+// unknownTaskWait is how long Poll accepts getResponse rows with no record of
+// the task. A task the API received shows its own taskType within a second of
+// its acknowledgment, while a taskUUID it never received, or a sync task that
+// finished in its own request, gets a "getResponse" row in "processing" for as
+// long as it is asked.
+const unknownTaskWait = 30 * time.Second
 
 // lostReplyNotFoundWait is how long reading a lost reply back accepts
 // taskNotFound. getTaskDetails takes a few seconds to record a task, so a task
@@ -41,6 +50,8 @@ func NewClient(t transport.Transport, logger *slog.Logger) *Client {
 	return &Client{
 		transport:                t,
 		logger:                   logger,
+		unknownTaskWait:          unknownTaskWait,
+		now:                      time.Now,
 		lostReplyNotFoundWait:    lostReplyNotFoundWait,
 		lostReplyUnreachableWait: lostReplyUnreachableWait,
 	}
@@ -196,8 +207,10 @@ func (c *Client) submit(ctx context.Context, payload map[string]any) ([]json.Raw
 // For async delivery Run polls until a success result is received or the context
 // is canceled. For sync delivery the submit response is returned directly, unless
 // the task was still processing when the server stopped waiting, in which case
-// Run polls for it the same way. A sync task whose reply was lost is read back with
-// getTaskDetails when that can work (see canReadBack).
+// the API continues it as async and Run polls for it the same way. Unlike Poll,
+// Run never fails a task for getResponse having no record of it: its submission
+// already showed that the API received it. A sync task whose reply was lost is
+// read back with getTaskDetails when that can work (see canReadBack).
 func (c *Client) Run(ctx context.Context, model string, args []string, opts RunOptions) ([]json.RawMessage, error) {
 	if model == "" {
 		return nil, ErrModelRequired
@@ -344,7 +357,7 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 			opts.OnSubmit(submitted)
 		}
 		minResults := max(extractInt(payload, "numberResults"), 1)
-		return c.Poll(ctx, taskUUID, opts.PollInterval, minResults, opts.OnProgress)
+		return c.poll(ctx, taskUUID, opts.PollInterval, minResults, opts.OnProgress, false)
 	}
 
 	return initialResults, nil
@@ -618,11 +631,18 @@ func uploadFailureMessage(status, message string) (string, bool) {
 // "error", the context is canceled, or a fatal API/auth error occurs.
 // getResponse lists a row per result from the start, so a task polled without
 // its numberResults still waits for every result. minResults < 1 is treated
-// as 1.
+// as 1. When getResponse answers for unknownTaskWait in a row with rows that
+// all have no record of the task, it fails with a TaskNotFoundError.
 //
 // onProgress is called with the reported progress percentage (0–100) each time
 // a "processing" status item is received. It may be nil.
 func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Duration, minResults int, onProgress func(int)) ([]json.RawMessage, error) {
+	return c.poll(ctx, taskID, interval, minResults, onProgress, true)
+}
+
+// poll is Poll, failing a task getResponse has no record of only when
+// failUnknown is set.
+func (c *Client) poll(ctx context.Context, taskID uuid.UUID, interval time.Duration, minResults int, onProgress func(int), failUnknown bool) ([]json.RawMessage, error) {
 	if minResults < 1 {
 		minResults = 1
 	}
@@ -632,6 +652,8 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+
+	var unknownSince time.Time
 
 	for {
 		tasks := []any{
@@ -650,6 +672,9 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 			if c.logger.Enabled(ctx, slog.LevelDebug) {
 				c.logger.Debug("poll error", "err", err)
 			}
+			// A failed send is no answer, so the answers with no record of the
+			// task start over, as after an empty reply.
+			unknownSince = time.Time{}
 		} else {
 			// Evaluate each poll cycle independently: the server re-sends all
 			// completed results on every getResponse call, so accumulating across
@@ -659,11 +684,17 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 			// with a status other than success or processing, or one that has no
 			// record of the task, is not waited for.
 			var cycleResults []json.RawMessage
+			known := false
 			listed := len(data)
 			for _, raw := range data {
 				var item pollResponseItem
 				if err := json.Unmarshal(raw, &item); err != nil {
+					// A row this client cannot read is no proof the API lacks the task.
+					known = true
 					continue
+				}
+				if item.TaskType != string(taskTypeGetResponse) {
+					known = true
 				}
 				if item.TaskType == string(taskTypeGetResponse) || (item.Status != "success" && item.Status != "processing") {
 					listed--
@@ -681,6 +712,19 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 			}
 			if len(cycleResults) >= max(minResults, listed) {
 				return cycleResults, nil
+			}
+			if failUnknown {
+				switch {
+				case known || len(data) == 0:
+					unknownSince = time.Time{}
+				case unknownSince.IsZero():
+					unknownSince = c.now()
+				case c.now().Sub(unknownSince) >= c.unknownTaskWait:
+					return nil, &TaskNotFoundError{
+						TaskUUID: taskID,
+						Waited:   c.now().Sub(unknownSince),
+					}
+				}
 			}
 		}
 
