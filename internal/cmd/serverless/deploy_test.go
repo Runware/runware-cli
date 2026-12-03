@@ -470,13 +470,17 @@ func runDeployCreate(t *testing.T, args ...string) []byte {
 	return created
 }
 
+// rawCreateConfig is a create body with its configuration kept as sent, so a
+// test can tell an omitted key from a zero value.
+type rawCreateConfig struct {
+	Configuration map[string]json.RawMessage `json:"configuration"`
+}
+
 // createdShmSize returns the create's configuration.shmSizeMib as sent, and
 // whether the key was there at all.
 func createdShmSize(t *testing.T, body []byte) (string, bool) {
 	t.Helper()
-	var create struct {
-		Configuration map[string]json.RawMessage `json:"configuration"`
-	}
+	var create rawCreateConfig
 	if err := json.Unmarshal(body, &create); err != nil {
 		t.Fatalf("decode create: %v", err)
 	}
