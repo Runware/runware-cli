@@ -65,7 +65,7 @@ func TestVerifierKeysRefusesAMalformedOverrideOnAnotherHost(t *testing.T) {
 }
 
 // TestNewVerifierReadsTheStatementKeyEnv: NewVerifier takes the override from the environment
-// for another host, ignores it for production, and refuses a malformed one.
+// for another host, gives production exactly its shipped keys, and refuses a malformed one.
 func TestNewVerifierReadsTheStatementKeyEnv(t *testing.T) {
 	signer := newReleaseKey(t)
 	t.Setenv(StatementKeyEnv, fmt.Sprintf("%d:%s", testVersion, derOf(t, &signer.PublicKey)))
@@ -80,11 +80,7 @@ func TestNewVerifierReadsTheStatementKeyEnv(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, key := range production.keys {
-		if key.Equal(&signer.PublicKey) {
-			t.Fatal("the production host took the key from the environment")
-		}
-	}
+	requireProductionKeys(t, production.keys)
 	t.Setenv(StatementKeyEnv, "garbage")
 	if _, err := NewVerifier("https://"+testHost, t.TempDir()); err == nil {
 		t.Fatal("NewVerifier accepted a malformed value")

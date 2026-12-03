@@ -47,6 +47,7 @@ type Preset struct {
 type Config struct {
 	APIKey string `yaml:"api_key,omitempty"`
 	// Organization is the organization id Volume uploads seal data keys for; RUNWARE_ORGANIZATION overrides it.
+	// When neither is set, Volume uploads look up the organization the API key belongs to.
 	Organization string            `yaml:"organization,omitempty"`
 	Defaults     Defaults          `yaml:"defaults"`
 	Presets      map[string]Preset `yaml:"presets,omitempty"`
