@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/runware/runware-cli/internal/api/transport"
 )
 
 // RunOptions configures the behavior of Client.Run.
@@ -17,8 +18,9 @@ type RunOptions struct {
 	// Accepted values: "sync", "async". Empty means resolve from schema or payload.
 	DeliveryMethod string
 
-	// PollInterval is the interval between getResponse polls while Run waits for a result.
-	// Defaults to 2 seconds when zero.
+	// PollInterval is the interval between reads while Run waits for a result:
+	// getResponse polls, and getTaskDetails reads of a sync task whose reply was
+	// lost. Defaults to 2 seconds when not positive.
 	PollInterval time.Duration
 
 	// OnProgress is called with the reported progress percentage (0–100) during async
@@ -224,8 +226,8 @@ type taskDetailsItem struct {
 }
 
 type taskDetailsResponse struct {
-	Data   []json.RawMessage  `json:"data"`
-	Errors []pollResponseItem `json:"errors"`
+	Data   []json.RawMessage        `json:"data"`
+	Errors []transport.RunwareError `json:"errors"`
 }
 
 // pollResponseItem is the minimal shape of each item returned by a getResponse

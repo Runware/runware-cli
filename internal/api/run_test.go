@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -615,7 +616,7 @@ func submittedTaskUUID(t *testing.T, mock *mockTransport) string {
 func TestClientRun_AsyncSubmitLostNamesResult(t *testing.T) {
 	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("videoInference", "async"))
 	lost := &transport.ConnectionLostError{
-		TaskUUID: "lost",
+		TaskUUID: lostTaskUUID,
 		TaskType: "videoInference",
 	}
 	mock := &mockTransport{
@@ -643,7 +644,7 @@ func TestClientRun_AsyncSubmitLostNamesResult(t *testing.T) {
 func TestClientRun_SyncSubmitLostHasNoResultHint(t *testing.T) {
 	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("controlNetPreprocess", "sync"))
 	lost := &transport.ConnectionLostError{
-		TaskUUID: "lost",
+		TaskUUID: lostTaskUUID,
 		TaskType: "controlNetPreprocess",
 	}
 	mock := &mockTransport{
@@ -677,17 +678,29 @@ func detailsReply(t *testing.T, data []json.RawMessage, errs []map[string]any) [
 	})}
 }
 
+// lostTaskUUID names the task whose reply the tests below lose.
+const lostTaskUUID = "lost"
+
+// requireLost fails unless err is the lost reply's error itself, not a
+// read-back that ran out of time and wraps it.
+func requireLost(t *testing.T, err, lost error) {
+	t.Helper()
+	if _, stopped := errors.AsType[*readBackStoppedError](err); stopped || !errors.Is(err, lost) {
+		t.Fatalf("expected the lost reply's error, got %v", err)
+	}
+}
+
 func taskNotFound() error {
 	return transport.CreateRunwareError("taskNotFound", "No task found for the provided taskUUID", transport.RunwareErrorDetails{})
 }
 
 // runLostSync runs a sync task of taskType whose submission fails with a lost
 // reply, then answers each getTaskDetails read with reads in turn.
-func runLostSync(t *testing.T, taskType string, args []string, configure func(*Client), reads ...mockResponse) (*mockTransport, []json.RawMessage, error, error) {
+func runLostSync(t *testing.T, taskType string, args []string, configure func(*Client, *RunOptions), reads ...mockResponse) (*mockTransport, []json.RawMessage, error, error) {
 	t.Helper()
 	srv := inferenceSchemaServer(t, requestSchemaWithTaskType(taskType, "sync"))
 	lost := &transport.ConnectionLostError{
-		TaskUUID: "lost",
+		TaskUUID: lostTaskUUID,
 		TaskType: taskType,
 	}
 	mock := &mockTransport{
@@ -695,12 +708,16 @@ func runLostSync(t *testing.T, taskType string, args []string, configure func(*C
 	}
 	c := NewClient(mock, slog.Default())
 	c.schemaBaseURLOverride = srv.URL + "/"
-	if configure != nil {
-		configure(c)
-	}
-	results, err := c.Run(context.Background(), testModelAIR, args, RunOptions{
+	opts := RunOptions{
 		PollInterval: time.Millisecond,
-	})
+	}
+	if configure != nil {
+		configure(c, &opts)
+	}
+	// A read-back that should have ended runs into this, so it fails, not hangs.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	results, err := c.Run(ctx, testModelAIR, args, opts)
 	return mock, results, err, lost
 }
 
@@ -734,15 +751,13 @@ func TestClientRun_LostSyncReplyIsReadBack(t *testing.T) {
 // TestClientRun_LostSyncReplyGivesUpOnNotFound: a task still unknown after the
 // wait most likely never arrived, so the original error comes back.
 func TestClientRun_LostSyncReplyGivesUpOnNotFound(t *testing.T) {
-	noWait := func(c *Client) { c.lostReplyNotFoundWait = 0 }
+	noWait := func(c *Client, _ *RunOptions) { c.lostReplyNotFoundWait = 0 }
 
 	_, _, err, lost := runLostSync(t, "imageInference", nil, noWait,
 		mockResponse{err: taskNotFound()},
 	)
 
-	if !errors.Is(err, lost) {
-		t.Fatalf("expected the lost reply's error, got %v", err)
-	}
+	requireLost(t, err, lost)
 }
 
 // TestClientRun_LostSyncReplyReturnsTheTaskError: a task that failed comes back
@@ -757,11 +772,12 @@ func TestClientRun_LostSyncReplyReturnsTheTaskError(t *testing.T) {
 		mockResponse{data: detailsReply(t, nil, []map[string]any{failure})},
 	)
 
-	if err == nil || errors.Is(err, lost) {
+	taskErr, ok := errors.AsType[*transport.RunwareError](err)
+	if !ok || errors.Is(err, lost) {
 		t.Fatalf("expected the task's own error, got %v", err)
 	}
-	if !strings.Contains(err.Error(), "invalidPrompt") {
-		t.Errorf("error %q does not carry the task's code", err)
+	if taskErr.RawCode != "invalidPrompt" || taskErr.Message != "The prompt was refused" {
+		t.Errorf("error = %s %q, want the task's invalidPrompt", taskErr.RawCode, taskErr.Message)
 	}
 }
 
@@ -774,9 +790,7 @@ func TestClientRun_LostSyncReplyGivesUpOnAFailedRead(t *testing.T) {
 		mockResponse{err: serverError},
 	)
 
-	if !errors.Is(err, lost) {
-		t.Fatalf("expected the lost reply's error, got %v", err)
-	}
+	requireLost(t, err, lost)
 }
 
 // TestClientRun_LostReplyOfASeveralResultTaskIsNotReadBack: getTaskDetails
@@ -784,11 +798,9 @@ func TestClientRun_LostSyncReplyGivesUpOnAFailedRead(t *testing.T) {
 func TestClientRun_LostReplyOfASeveralResultTaskIsNotReadBack(t *testing.T) {
 	mock, _, err, lost := runLostSync(t, "imageInference", []string{"numberResults=2"}, nil)
 
-	if !errors.Is(err, lost) {
-		t.Fatalf("expected the lost reply's error, got %v", err)
-	}
-	if mock.callCount != 1 {
-		t.Errorf("expected no getTaskDetails read, got %d transport calls", mock.callCount)
+	requireLost(t, err, lost)
+	if len(mock.captured) != 1 {
+		t.Errorf("expected no getTaskDetails read, got %d transport calls", len(mock.captured))
 	}
 }
 
@@ -797,10 +809,246 @@ func TestClientRun_LostReplyOfASeveralResultTaskIsNotReadBack(t *testing.T) {
 func TestClientRun_LostReplyOfAnUnrecordedTypeIsNotReadBack(t *testing.T) {
 	mock, _, err, lost := runLostSync(t, "controlNetPreprocess", nil, nil)
 
-	if !errors.Is(err, lost) {
-		t.Fatalf("expected the lost reply's error, got %v", err)
+	requireLost(t, err, lost)
+	if len(mock.captured) != 1 {
+		t.Errorf("expected no getTaskDetails read, got %d transport calls", len(mock.captured))
 	}
-	if mock.callCount != 1 {
-		t.Errorf("expected no getTaskDetails read, got %d transport calls", mock.callCount)
+}
+
+// TestClientRun_LostReplyOfAOneResultTaskIsReadBack: an explicit numberResults
+// of 1 is one result.
+func TestClientRun_LostReplyOfAOneResultTaskIsReadBack(t *testing.T) {
+	image := successItem(t, nil)
+
+	_, results, err, _ := runLostSync(t, "imageInference", []string{"numberResults=1"}, nil,
+		mockResponse{data: detailsReply(t, []json.RawMessage{image}, nil)},
+	)
+
+	if err != nil || len(results) != 1 {
+		t.Fatalf("expected the recorded result, got %v, %v", results, err)
+	}
+}
+
+// TestClientRun_LostReplyReadBackDefaultsTheInterval: no poll interval reads
+// every 2 seconds, instead of failing to start the ticker.
+func TestClientRun_LostReplyReadBackDefaultsTheInterval(t *testing.T) {
+	image := successItem(t, nil)
+	noInterval := func(_ *Client, opts *RunOptions) { opts.PollInterval = 0 }
+
+	_, results, err, _ := runLostSync(t, "imageInference", nil, noInterval,
+		mockResponse{data: detailsReply(t, []json.RawMessage{image}, nil)},
+	)
+
+	if err != nil || len(results) != 1 {
+		t.Fatalf("expected the recorded result, got %v, %v", results, err)
+	}
+}
+
+// TestClientRun_LostReplyReadBackSkipsAnEmptyReply: a reply with no item says
+// nothing about the task.
+func TestClientRun_LostReplyReadBackSkipsAnEmptyReply(t *testing.T) {
+	image := successItem(t, nil)
+
+	_, results, err, _ := runLostSync(t, "imageInference", nil, nil,
+		mockResponse{data: []json.RawMessage{}},
+		mockResponse{data: detailsReply(t, []json.RawMessage{image}, nil)},
+	)
+
+	if err != nil || len(results) != 1 {
+		t.Fatalf("expected the recorded result, got %v, %v", results, err)
+	}
+}
+
+// TestClientRun_LostReplyReadBackGivesUpOnAnUnreadableItem: an item that is
+// not task details gives up with the original error.
+func TestClientRun_LostReplyReadBackGivesUpOnAnUnreadableItem(t *testing.T) {
+	_, _, err, lost := runLostSync(t, "imageInference", nil, nil,
+		mockResponse{data: []json.RawMessage{json.RawMessage(`"not an object"`)}},
+	)
+
+	requireLost(t, err, lost)
+}
+
+// TestClientRun_LostReplyReadBackRidesOutANetworkError: a read that fails to
+// reach the API is tried again, since the failure that lost the reply can last
+// a moment.
+func TestClientRun_LostReplyReadBackRidesOutANetworkError(t *testing.T) {
+	image := successItem(t, nil)
+	refused := &net.OpError{
+		Op:  "dial",
+		Net: "tcp",
+		Err: errors.New("connection refused"),
+	}
+
+	_, results, err, _ := runLostSync(t, "imageInference", nil, nil,
+		mockResponse{err: refused},
+		mockResponse{data: detailsReply(t, []json.RawMessage{image}, nil)},
+	)
+
+	if err != nil || len(results) != 1 {
+		t.Fatalf("expected the recorded result, got %v, %v", results, err)
+	}
+}
+
+// TestClientRun_LostReplyReadBackGivesUpWhenTheAPIStaysUnreachable: reads that
+// keep failing to reach the API give up with the original error.
+func TestClientRun_LostReplyReadBackGivesUpWhenTheAPIStaysUnreachable(t *testing.T) {
+	refused := &net.OpError{
+		Op:  "dial",
+		Net: "tcp",
+		Err: errors.New("connection refused"),
+	}
+	noWait := func(c *Client, _ *RunOptions) { c.lostReplyNotFoundWait = 0 }
+
+	_, _, err, lost := runLostSync(t, "imageInference", nil, noWait,
+		mockResponse{err: refused},
+	)
+
+	requireLost(t, err, lost)
+}
+
+// TestClientRun_LostReplyReadBackGivesUpOnAnotherError: only taskNotFound is
+// waited through, so another error from getTaskDetails gives up at once.
+func TestClientRun_LostReplyReadBackGivesUpOnAnotherError(t *testing.T) {
+	other := transport.CreateRunwareError("modelNotFound", "No such model", transport.RunwareErrorDetails{})
+
+	mock, _, err, lost := runLostSync(t, "imageInference", nil, nil,
+		mockResponse{err: other},
+	)
+
+	requireLost(t, err, lost)
+	if len(mock.captured) != 2 {
+		t.Errorf("expected one read, got %d transport calls", len(mock.captured))
+	}
+}
+
+// cancelingTransport answers like mockTransport, and cancels the run on the
+// call numbered cancelOn, before answering it.
+type cancelingTransport struct {
+	mockTransport
+	cancelOn int
+	cancel   context.CancelFunc
+}
+
+func (c *cancelingTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage, error) {
+	if c.callCount+1 == c.cancelOn {
+		c.cancel()
+	}
+	return c.mockTransport.Send(ctx, tasks)
+}
+
+// TestClientRun_StoppedReadBackStillNamesTheTask: a read-back the caller stops
+// returns an error that says the task may have run and that the CLI prints even
+// when interrupted.
+func TestClientRun_StoppedReadBackStillNamesTheTask(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		cancelOn int
+		reads    []mockResponse
+	}{
+		{
+			name:     "while waiting for the next read",
+			cancelOn: 2,
+			reads:    []mockResponse{{data: detailsReply(t, nil, nil)}},
+		},
+		{
+			name:     "after a failed read",
+			cancelOn: 2,
+			reads:    []mockResponse{{err: errors.New("read failed")}},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", "sync"))
+			lost := &transport.ConnectionLostError{
+				TaskUUID: lostTaskUUID,
+				TaskType: "imageInference",
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			tr := &cancelingTransport{
+				responses: append([]mockResponse{{err: lost}}, tc.reads...),
+				cancelOn:  tc.cancelOn,
+				cancel:    cancel,
+			}
+			c := NewClient(tr, slog.Default())
+			c.schemaBaseURLOverride = srv.URL + "/"
+
+			_, err := c.Run(ctx, testModelAIR, nil, RunOptions{
+				PollInterval: time.Millisecond,
+			})
+
+			if !errors.Is(err, context.Canceled) || !errors.Is(err, lost) {
+				t.Fatalf("expected an error that is both the interruption and the lost reply, got %v", err)
+			}
+			if _, ok := err.(interface{ Resumable() }); !ok {
+				t.Errorf("error %T is not resumable, so an interrupted run would not print it", err)
+			}
+		})
+	}
+}
+
+// TestCanReadBack_RecordedTypes: every type getTaskDetails records can be read
+// back with one result, and no other.
+func TestCanReadBack_RecordedTypes(t *testing.T) {
+	recorded := []string{
+		"imageInference",
+		"3dInference",
+		"imageCaption",
+		"videoCaption",
+		"caption",
+		"audioTranscription",
+		"promptEnhance",
+		"imageUpscale",
+		"upscale",
+		"imageBackgroundRemoval",
+		"removeBackground",
+		"imageMasking",
+		"photoMaker",
+		"videoInference",
+		"audioInference",
+		"textInference",
+		"vectorize",
+		"training",
+		"tools",
+	}
+	for _, taskType := range recorded {
+		if !canReadBack(taskType, map[string]any{}) {
+			t.Errorf("canReadBack(%s) = false, want true", taskType)
+		}
+	}
+	if len(detailsTaskTypes) != len(recorded) {
+		t.Errorf("detailsTaskTypes has %d types, want the %d recorded ones", len(detailsTaskTypes), len(recorded))
+	}
+	for _, taskType := range []string{"controlNetPreprocess", "imageUpload", "mediaStorage", "getResponse"} {
+		if canReadBack(taskType, map[string]any{}) {
+			t.Errorf("canReadBack(%s) = true, want false", taskType)
+		}
+	}
+}
+
+// TestClientRun_LostReplyReadBackRestartsTheUnreachableWait: a read that
+// reaches the API restarts the wait, so only failures in a row end it.
+func TestClientRun_LostReplyReadBackRestartsTheUnreachableWait(t *testing.T) {
+	refused := &net.OpError{
+		Op:  "dial",
+		Net: "tcp",
+		Err: errors.New("connection refused"),
+	}
+	running := mockResponse{data: detailsReply(t, nil, nil)}
+	reads := []mockResponse{{err: refused}}
+	// At least 40 ms of reads that reach the API, past the 30 ms wait below.
+	for range 40 {
+		reads = append(reads, running)
+	}
+	reads = append(reads,
+		mockResponse{err: refused},
+		mockResponse{data: detailsReply(t, []json.RawMessage{successItem(t, nil)}, nil)},
+	)
+	shortWait := func(c *Client, _ *RunOptions) { c.lostReplyNotFoundWait = 30 * time.Millisecond }
+
+	_, results, err, _ := runLostSync(t, "imageInference", nil, shortWait, reads...)
+
+	if err != nil || len(results) != 1 {
+		t.Fatalf("expected the recorded result, got %v, %v", results, err)
 	}
 }

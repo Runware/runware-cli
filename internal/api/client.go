@@ -187,7 +187,8 @@ func (c *Client) submit(ctx context.Context, payload map[string]any) ([]json.Raw
 // For async delivery Run polls until a success result is received or the context
 // is canceled. For sync delivery the submit response is returned directly, unless
 // the task was still processing when the server stopped waiting, in which case
-// Run polls for it the same way.
+// Run polls for it the same way. A sync task whose reply was lost is read back with
+// getTaskDetails when that can work (see canReadBack).
 func (c *Client) Run(ctx context.Context, model string, args []string, opts RunOptions) ([]json.RawMessage, error) {
 	if model == "" {
 		return nil, ErrModelRequired
@@ -355,11 +356,13 @@ func canReadBack(taskType string, payload map[string]any) bool {
 
 // readLostReply reads the result of a sync task whose reply was lost with
 // getTaskDetails, every interval, until it is there or the context ends. It
-// waits through taskNotFound for lostReplyNotFoundWait, and while the task is
-// recorded with no outcome yet. A task that failed comes back with its own
-// error, and any other failed read gives up with lost, which names the task.
+// waits while the task is recorded with no outcome yet, through taskNotFound
+// for lostReplyNotFoundWait from the start, and through reads that fail to
+// reach the API for lostReplyNotFoundWait in a row. A task that failed comes
+// back with its own error, and any other failed read gives up with lost, which
+// names the task. Stopped by the caller, it still names the task.
 func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval time.Duration, lost error) ([]json.RawMessage, error) {
-	if interval == 0 {
+	if interval <= 0 {
 		interval = 2 * time.Second
 	}
 	c.logger.Info("reply lost, reading the result back with getTaskDetails", "taskUUID", taskID)
@@ -367,11 +370,15 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	start := time.Now()
+	var unreachableSince time.Time
 
 	for {
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return nil, &readBackStoppedError{
+				lost:  lost,
+				cause: ctx.Err(),
+			}
 		case <-ticker.C:
 		}
 
@@ -383,14 +390,26 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 		})
 		if err != nil {
 			if ctx.Err() != nil {
-				return nil, ctx.Err()
+				return nil, &readBackStoppedError{
+					lost:  lost,
+					cause: ctx.Err(),
+				}
 			}
 			re, ok := errors.AsType[*transport.RunwareError](err)
-			if ok && re.Code == transport.CodeNotFound && time.Since(start) < c.lostReplyNotFoundWait {
+			if ok && re.RawCode == "taskNotFound" && time.Since(start) < c.lostReplyNotFoundWait {
 				continue
+			}
+			if transport.IsConnectionError(err) {
+				if unreachableSince.IsZero() {
+					unreachableSince = time.Now()
+				}
+				if time.Since(unreachableSince) < c.lostReplyNotFoundWait {
+					continue
+				}
 			}
 			return nil, lost
 		}
+		unreachableSince = time.Time{}
 		if len(data) == 0 {
 			continue
 		}
@@ -400,7 +419,7 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 			return nil, lost
 		}
 		if len(details.Response.Errors) > 0 {
-			return nil, pollTerminalError(details.Response.Errors[0])
+			return nil, &details.Response.Errors[0]
 		}
 		if len(details.Response.Data) > 0 {
 			return details.Response.Data, nil

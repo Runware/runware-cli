@@ -5,9 +5,12 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -200,5 +203,126 @@ func TestHTTPTransport_RequestCutWhileBeingSentKeepsItsError(t *testing.T) {
 	}
 	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
 		t.Errorf("a request cut while being sent reported a lost reply: %v", err)
+	}
+}
+
+// refusingWriteConn accepts no byte: every write fails as on a reset
+// connection, so nothing of the request reaches the server.
+type refusingWriteConn struct {
+	net.Conn
+}
+
+func (c *refusingWriteConn) Write([]byte) (int, error) {
+	return 0, &net.OpError{
+		Op:  "write",
+		Net: "tcp",
+		Err: syscall.ECONNRESET,
+	}
+}
+
+// TestHTTPTransport_RequestNeverFlushedKeepsItsError: on HTTP/1.1 WroteRequest
+// fires once the request is buffered, so a request whose flush fails must keep
+// its write error rather than report a lost reply.
+func TestHTTPTransport_RequestNeverFlushedKeepsItsError(t *testing.T) {
+	var hits atomic.Int64
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		hits.Add(1)
+	}))
+	defer srv.Close()
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+				if err != nil {
+					return nil, err
+				}
+				return &refusingWriteConn{Conn: conn}, nil
+			},
+		},
+	}
+	tr, err := DialHTTP(context.Background(), "key", srv.URL, slog.Default(), WithHTTPClient(client))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+
+	_, err = tr.Send(context.Background(), lostTask())
+
+	if err == nil {
+		t.Fatal("expected the write error")
+	}
+	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
+		t.Errorf("a request of which no byte left reported a lost reply: %v", err)
+	}
+	if hits.Load() != 0 {
+		t.Errorf("the server saw %d requests, want none", hits.Load())
+	}
+}
+
+// TestHTTPTransport_LostReplyKeepsItsCause: a lost reply still says what lost
+// it, such as a timeout.
+func TestHTTPTransport_LostReplyKeepsItsCause(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body) //nolint:errcheck,gosec
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	tr, err := DialHTTP(context.Background(), "key", srv.URL, slog.Default(), WithTimeout(200*time.Millisecond))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+
+	_, err = tr.Send(context.Background(), lostTask())
+
+	if _, ok := errors.AsType[*ConnectionLostError](err); !ok {
+		t.Fatalf("expected a ConnectionLostError, got %v", err)
+	}
+	if !errors.Is(err, context.DeadlineExceeded) || !strings.Contains(err.Error(), "Client.Timeout") {
+		t.Errorf("error %q lost its cause, the client timeout", err)
+	}
+}
+
+// rawReply answers with head and body written straight to the connection,
+// which it then closes, so the body is framed by the close alone.
+func rawReply(t *testing.T, head, body string) http.HandlerFunc {
+	t.Helper()
+	return func(w http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body) //nolint:errcheck,gosec
+		conn, buf, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		buf.WriteString(head + "\r\n\r\n" + body) //nolint:errcheck,gosec
+		buf.Flush()                               //nolint:errcheck,gosec
+		conn.Close()                              //nolint:errcheck,gosec
+	}
+}
+
+// TestHTTPTransport_CloseFramedReplyCutIsLost: a reply framed by the
+// connection closing reads without an error when the connection drops, so a
+// body that stops mid-JSON is a lost reply too.
+func TestHTTPTransport_CloseFramedReplyCutIsLost(t *testing.T) {
+	head := "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close"
+
+	err := sendLost(context.Background(), t, rawReply(t, head, `{"data":[{"taskType":"imageInference"`))
+
+	if _, ok := errors.AsType[*ConnectionLostError](err); !ok {
+		t.Fatalf("expected a ConnectionLostError, got %v", err)
+	}
+}
+
+// TestHTTPTransport_ReplyThatIsNotJSONKeepsItsError: a whole reply that is not
+// JSON, such as a gateway's error page, was not cut, so it keeps its error.
+func TestHTTPTransport_ReplyThatIsNotJSONKeepsItsError(t *testing.T) {
+	head := "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/html\r\nConnection: close"
+
+	err := sendLost(context.Background(), t, rawReply(t, head, "<html>bad gateway</html>"))
+
+	if err == nil {
+		t.Fatal("expected a parse error")
+	}
+	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
+		t.Errorf("a complete non-JSON reply reported a lost reply: %v", err)
 	}
 }
