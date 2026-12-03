@@ -50,6 +50,8 @@ func IsResumable(err error) bool {
 //     after the line of an ExplainedError
 //   - *transport.RunwareError other → full API error fields (JSON/YAML) or
 //     structured key-value fields (table)
+//   - *transport.ConnectionLostError → code responseLost with the task's
+//     taskUUID and taskType, which a script needs for "runware result"
 //
 // For all other errors, err.Error() is used as the message.
 func PrintError(logger *log.Logger, format output.Format, err error) {
@@ -69,6 +71,21 @@ func PrintErrorTo(logger *log.Logger, w io.Writer, format output.Format, err err
 			return
 		}
 		logger.Error("No API key configured. Run 'runware auth login' to set your API key.")
+		return
+	}
+
+	if lost, ok := errors.AsType[*transport.ConnectionLostError](err); ok {
+		fields := map[string]any{
+			"code":       transport.ResponseLostCode,
+			fieldMessage: err.Error(),
+			"taskType":   lost.TaskType,
+			"taskUUID":   lost.TaskUUID,
+		}
+		if isStructuredFormat(format) {
+			writeStructuredError(w, format, structuredErrors(fields))
+			return
+		}
+		logger.Error(err.Error(), fieldLogArgs(fields)...)
 		return
 	}
 
@@ -141,7 +158,12 @@ func logRunwareError(logger *log.Logger, re *transport.RunwareError, message str
 }
 
 func runwareErrorLogArgs(re *transport.RunwareError) []any {
-	fields := re.APIFields()
+	return fieldLogArgs(re.APIFields())
+}
+
+// fieldLogArgs returns fields as key-value log arguments in key order, without
+// the message, which the log line carries.
+func fieldLogArgs(fields map[string]any) []any {
 	keys := sortedFieldKeys(fields)
 	args := make([]any, 0, len(keys)*2)
 	for _, key := range keys {

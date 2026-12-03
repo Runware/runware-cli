@@ -507,6 +507,11 @@ func IsAuthError(err error) bool {
 	return false
 }
 
+// ResponseLostCode is the error code JSON and YAML output give a request that
+// may have run but whose reply never came. Scripts read the task id beside it
+// in taskUUID.
+const ResponseLostCode = "responseLost"
+
 // ConnectionLostError is what a request still waiting for its reply gets when
 // the WebSocket connection drops. The API does not deliver a reply on the
 // resumed session, so the request may have been received and run.
