@@ -30,5 +30,5 @@ type TaskNotFoundError struct {
 }
 
 func (e *TaskNotFoundError) Error() string {
-	return fmt.Sprintf("task %s not found: the API had no record of it after %s. Check the taskUUID. Only an async task can be read back, not a sync one", e.TaskUUID, e.Waited)
+	return fmt.Sprintf("task %s not found: the API had no record of it after %s. Check the taskUUID. Only an async task can be read back, not a sync one", e.TaskUUID, e.Waited.Round(time.Second))
 }

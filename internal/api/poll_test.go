@@ -294,13 +294,15 @@ func TestClientPoll_KnownRowRestartsTheWait(t *testing.T) {
 }
 
 // TestClientPoll_EmptyReplyIsNotUnknown: a reply with no rows says nothing
-// about the task, so it does not count toward the wait.
+// about the task, so it breaks a run of no-record replies like a known one.
 func TestClientPoll_EmptyReplyIsNotUnknown(t *testing.T) {
 	unknown := []json.RawMessage{unknownItem(t)}
 	empty := []json.RawMessage{}
 	success := []json.RawMessage{successItem(t, nil)}
 
-	_, _, err := pollScripted(t, 10*time.Second, empty, empty, empty, unknown, empty, empty, empty, success)
+	// No record at 10s, empty at 20s and 30s, no record again from 40s: 30s
+	// after the first no-record reply, but only 10s into the second run.
+	_, _, err := pollScripted(t, 10*time.Second, unknown, empty, empty, unknown, unknown, success)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -326,10 +328,15 @@ func TestClientPoll_RowsWithoutTaskTypeAreKnown(t *testing.T) {
 // TestClientPoll_OneKnownRowMakesTheReplyKnown: a reply is no record of the
 // task only when every row says so.
 func TestClientPoll_OneKnownRowMakesTheReplyKnown(t *testing.T) {
-	mixed := []json.RawMessage{unknownItem(t), knownProcessingItem(t)}
+	knownLast := []json.RawMessage{unknownItem(t), knownProcessingItem(t)}
+	knownFirst := []json.RawMessage{knownProcessingItem(t), unknownItem(t)}
 	script := make([][]json.RawMessage, 0, 10)
-	for range 9 {
-		script = append(script, mixed)
+	for i := range 9 {
+		if i%2 == 0 {
+			script = append(script, knownLast)
+		} else {
+			script = append(script, knownFirst)
+		}
 	}
 	script = append(script, []json.RawMessage{successItem(t, nil)})
 
@@ -369,8 +376,10 @@ func TestClientPoll_DefaultClockReachesTheWait(t *testing.T) {
 	}
 	c := NewClient(mock, slog.Default())
 	c.unknownTaskWait = 0
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 
-	_, err := c.Poll(context.Background(), uuid.Nil, time.Millisecond, 1, nil)
+	_, err := c.Poll(ctx, uuid.Nil, time.Millisecond, 1, nil)
 
 	if _, ok := errors.AsType[*TaskNotFoundError](err); !ok {
 		t.Fatalf("expected a TaskNotFoundError, got %v", err)

@@ -443,8 +443,8 @@ func uploadFailureMessage(status, message string) (string, bool) {
 // It blocks until at least minResults items with status "success" have been
 // returned in a single poll cycle, a data item reports status "error", the
 // context is canceled, or a fatal API/auth error occurs. minResults < 1 is
-// treated as 1. When every row getResponse returns has no record of the task
-// for unknownTaskWait, it fails with a TaskNotFoundError.
+// treated as 1. When getResponse answers for unknownTaskWait in a row with rows
+// that all have no record of the task, it fails with a TaskNotFoundError.
 //
 // onProgress is called with the reported progress percentage (0–100) each time
 // a "processing" status item is received. It may be nil.
@@ -516,9 +516,9 @@ func (c *Client) poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 			if len(cycleResults) >= minResults {
 				return cycleResults, nil
 			}
-			if failUnknown && len(data) > 0 {
+			if failUnknown {
 				switch {
-				case known:
+				case known || len(data) == 0:
 					unknownSince = time.Time{}
 				case unknownSince.IsZero():
 					unknownSince = c.now()
