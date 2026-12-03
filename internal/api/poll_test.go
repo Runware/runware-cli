@@ -326,22 +326,35 @@ func TestClientPoll_RowsWithoutTaskTypeAreKnown(t *testing.T) {
 }
 
 // TestClientPoll_OneKnownRowMakesTheReplyKnown: a reply is no record of the
-// task only when every row says so.
+// task only when every row says so, wherever its known row is.
 func TestClientPoll_OneKnownRowMakesTheReplyKnown(t *testing.T) {
-	knownLast := []json.RawMessage{unknownItem(t), knownProcessingItem(t)}
-	knownFirst := []json.RawMessage{knownProcessingItem(t), unknownItem(t)}
-	script := make([][]json.RawMessage, 0, 10)
-	for i := range 9 {
-		if i%2 == 0 {
-			script = append(script, knownLast)
-		} else {
-			script = append(script, knownFirst)
-		}
-	}
-	script = append(script, []json.RawMessage{successItem(t, nil)})
+	for name, mixed := range map[string][]json.RawMessage{
+		"known row last":  {unknownItem(t), knownProcessingItem(t)},
+		"known row first": {knownProcessingItem(t), unknownItem(t)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			script := make([][]json.RawMessage, 0, 10)
+			for range 9 {
+				script = append(script, mixed)
+			}
+			script = append(script, []json.RawMessage{successItem(t, nil)})
 
-	if _, _, err := pollScripted(t, 10*time.Second, script...); err != nil {
-		t.Fatalf("unexpected error: %v", err)
+			if _, _, err := pollScripted(t, 10*time.Second, script...); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+		})
+	}
+}
+
+// TestClientPoll_ErrorRoundsTheWait: the error gives the wait in whole seconds.
+func TestClientPoll_ErrorRoundsTheWait(t *testing.T) {
+	unknown := []json.RawMessage{unknownItem(t)}
+
+	// Unknown from one step on: 25 steps of 1.234567891s are 30.864197275s.
+	_, _, err := pollScripted(t, 1234567891*time.Nanosecond, unknown)
+
+	if err == nil || !strings.Contains(err.Error(), "after 31s") {
+		t.Fatalf("expected the wait rounded to 31s, got %v", err)
 	}
 }
 
