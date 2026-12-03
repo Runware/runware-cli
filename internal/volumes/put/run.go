@@ -51,7 +51,7 @@ var errUploadRetriesExhausted = errors.New("the upload retry limit was reached")
 // Options configures one put.
 type Options struct {
 	Volume       VolumeRef
-	Organization string
+	Organization string // the configured organization id; empty uses LookupOrganization
 	Paths        []string
 	To           string // the Volume directory the paths land under; empty is the root
 	ConfigDir    string // the CLI config directory, holding the hash cache and the resume state
@@ -64,6 +64,11 @@ type Options struct {
 	ProgressTTY  bool         // Progress is a terminal
 	Logger       *slog.Logger // debug events, such as a resumed or discarded session; nil logs nothing
 
+	// LookupOrganization returns the organization the API key belongs to.
+	// Run calls it only when Organization is empty; nil makes Organization
+	// required.
+	LookupOrganization func(context.Context) (uuid.UUID, error)
+
 	now           func() time.Time
 	sleep         func(context.Context, time.Duration) error
 	tick          <-chan time.Time
@@ -75,16 +80,42 @@ type Options struct {
 
 // Run uploads the paths to the Volume, aborting the session on failure and keeping it open for a resume when put is interrupted.
 func Run(ctx context.Context, o Options) (Summary, error) {
+	lookedUp := false
+	if strings.TrimSpace(o.Organization) == "" && o.LookupOrganization != nil {
+		id, err := lookupOrganization(ctx, o.LookupOrganization)
+		if err != nil {
+			return Summary{}, err
+		}
+		o.Organization = id.String()
+		lookedUp = true
+	}
 	r, err := newRunner(o)
 	if err != nil {
 		return Summary{}, err
 	}
+	r.orgLookedUp = lookedUp
 	return r.run(ctx)
+}
+
+// lookupOrganization returns the organization the API key belongs to, or says
+// how to configure one instead. The cause is kept as text only, so an API
+// answer in it does not replace the hint when the error is printed.
+func lookupOrganization(ctx context.Context, lookup func(context.Context) (uuid.UUID, error)) (uuid.UUID, error) {
+	id, err := lookup(ctx)
+	if err == nil && id == uuid.Nil {
+		err = errors.New("the account details name no organization")
+	}
+	if err != nil {
+		return uuid.Nil, fmt.Errorf("%w, and the organization the API key belongs to could not be determined (%s); to skip this lookup, %s",
+			ErrNoOrganization, err.Error(), organizationHelp())
+	}
+	return id, nil
 }
 
 type runner struct {
 	o                   Options
 	org                 [16]byte
+	orgLookedUp         bool // org is the API key's organization, not a configured one
 	api                 API
 	keys                Keys
 	tr                  Transport
@@ -253,7 +284,11 @@ func (r *runner) openKeys(ctx context.Context) (KeySession, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: the key-pair signature is not base64url", ErrProtocol)
 	}
-	return r.keys.Open(statement, signature, r.org)
+	sess, err := r.keys.Open(statement, signature, r.org)
+	if err != nil && r.orgLookedUp {
+		return nil, fmt.Errorf("%w (checked against organization %s, which the API key belongs to)", err, uuid.UUID(r.org))
+	}
+	return sess, err
 }
 
 func (r *runner) keyPairStatement(ctx context.Context) (KeyPairStatement, error) {

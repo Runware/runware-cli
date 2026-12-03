@@ -1,6 +1,7 @@
 package serverless
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,8 @@ import (
 	"path/filepath"
 
 	"github.com/charmbracelet/log"
+	"github.com/google/uuid"
+	"github.com/runware/runware-cli/internal/api"
 	serverlessapi "github.com/runware/runware-cli/internal/api/serverless"
 	"github.com/runware/runware-cli/internal/api/transport"
 	"github.com/runware/runware-cli/internal/cmdutil"
@@ -53,6 +56,21 @@ func newHTTPPartTransport(client *http.Client, serverlessBaseURL string, logger 
 		WithTargetCheck(func(target string) bool {
 			return keypair.AllowsUploadTarget(serverlessBaseURL, target)
 		})
+}
+
+// keyOrganization returns the organization the API key belongs to, from the
+// account details call on the inference API. It logs nothing, so --debug does
+// not print the account's details.
+func keyOrganization(ctx context.Context) (uuid.UUID, error) {
+	t, err := transport.DialHTTP(ctx, config.GetAPIKey(), config.GetBaseURL(), nil)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	details, err := api.NewClient(t, nil).AccountDetails(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return details.OrganizationUUID, nil
 }
 
 // newVerifiedVolumeKeys verifies statements with the release keys for the
@@ -142,6 +160,8 @@ func newVolumesPutCmd(logger *log.Logger) *cobra.Command {
 				Progress:     stderr,
 				ProgressTTY:  isTerminal(stderr),
 				Logger:       debug,
+
+				LookupOrganization: keyOrganization,
 			})
 			if err != nil {
 				return putError(volume, err)
