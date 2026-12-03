@@ -31,8 +31,9 @@ type RunOptions struct {
 
 	// NoWait makes Run return the acknowledgment of an async submission instead
 	// of polling for its result, which runware result collects later. A sync
-	// task, or one whose schema offers no async delivery, is refused before it
-	// is sent, since it cannot be collected later.
+	// task (ErrNoWaitSync), or one whose schema offers no async delivery
+	// (ErrNoWaitNoAsync), is refused before it is sent, since it cannot be
+	// collected later.
 	NoWait bool
 
 	// Validate enables client-side validation of required and conditional

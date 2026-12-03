@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"github.com/charmbracelet/log"
 	"github.com/google/uuid"
 	"github.com/runware/runware-cli/internal/api"
+	"github.com/runware/runware-cli/internal/cmdutil"
 	"github.com/runware/runware-cli/internal/schema"
 	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
@@ -476,9 +478,13 @@ func captureStdout(t *testing.T, fn func()) string {
 
 // runUnderRoot is a run command under a root whose --format is format.
 func runUnderRoot(format string) *cobra.Command {
-	root := &cobra.Command{Use: "runware"}
+	root := &cobra.Command{
+		Use: "runware",
+	}
 	root.PersistentFlags().String("format", format, "")
-	cmd := &cobra.Command{Use: "run"}
+	cmd := &cobra.Command{
+		Use: "run",
+	}
 	root.AddCommand(cmd)
 	return cmd
 }
@@ -542,14 +548,30 @@ func TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand(t *testing.T)
 }
 
 // TestPrintSubmitted_UnreadableAcknowledgment: an acknowledgment that is not
-// JSON is an error, not a skipped line.
+// an object still prints the taskUUID that was sent, since the API took the
+// task, and the log keeps what it said.
 func TestPrintSubmitted_UnreadableAcknowledgment(t *testing.T) {
 	cmd := runUnderRoot("json")
+	sub := submittedForTest()
+	var logged bytes.Buffer
 
-	err := printSubmitted(cmd, log.New(io.Discard), api.Submission{}, []json.RawMessage{json.RawMessage("not json")})
+	var printErr error
+	out := captureStdout(t, func() {
+		printErr = printSubmitted(cmd, log.New(&logged), sub, []json.RawMessage{json.RawMessage(`"accepted"`)})
+	})
 
-	if err == nil {
-		t.Fatal("expected an error for an unreadable acknowledgment")
+	if printErr != nil {
+		t.Fatalf("printSubmitted: %v", printErr)
+	}
+	var printed map[string]any
+	if err := json.Unmarshal([]byte(out), &printed); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
+	}
+	if printed[fieldTaskUUID] != sub.TaskUUID.String() {
+		t.Errorf("stdout = %v, want the taskUUID that was sent", printed)
+	}
+	if !strings.Contains(logged.String(), "accepted") || !strings.Contains(logged.String(), "runware result "+sub.TaskUUID.String()) {
+		t.Errorf("log %q does not keep the acknowledgment and the collect command", logged.String())
 	}
 }
 
@@ -585,9 +607,10 @@ func TestPrintSubmitted_NoAcknowledgmentPrintsWhatWasSent(t *testing.T) {
 	}
 }
 
-// TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult: the command that
-// collects the result names the taskUUID that was sent, even when the
-// acknowledgment carries none, and waits for every result the task asked for.
+// TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult: when the
+// acknowledgment carries no taskUUID, stdout still names the one that was
+// sent, and so does the command that collects the result, which also waits for
+// every result the task asked for.
 func TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult(t *testing.T) {
 	cmd := runUnderRoot("json")
 	sub := submittedForTest()
@@ -599,12 +622,19 @@ func TestPrintSubmitted_CollectsWithTheSentTaskAndEveryResult(t *testing.T) {
 	}
 	var logged bytes.Buffer
 
-	captureStdout(t, func() {
+	out := captureStdout(t, func() {
 		if err := printSubmitted(cmd, log.New(&logged), sub, []json.RawMessage{ack}); err != nil {
 			t.Errorf("printSubmitted: %v", err)
 		}
 	})
 
+	var printed map[string]any
+	if err := json.Unmarshal([]byte(out), &printed); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
+	}
+	if printed[fieldTaskUUID] != sub.TaskUUID.String() {
+		t.Errorf("stdout = %v, want the taskUUID that was sent", printed)
+	}
 	want := "runware result " + sub.TaskUUID.String() + " --number-results 4"
 	if !strings.Contains(logged.String(), want) {
 		t.Errorf("log %q does not carry %q", logged.String(), want)
@@ -628,41 +658,209 @@ func (s *countingPollServer) ServeHTTP(w http.ResponseWriter, _ *http.Request) {
 		items = append(items, map[string]any{
 			fieldTaskType: taskTypeVideo,
 			fieldTaskUUID: submittedForTest().TaskUUID.String(),
-			"status":      "success",
+			fieldStatus:   "success",
 		})
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"data": items}) //nolint:errcheck,gosec
+	reply := map[string]any{
+		"data": items,
+	}
+	json.NewEncoder(w).Encode(reply) //nolint:errcheck,gosec
+}
+
+// resultPollsCase runs runware result with flags and the polls it should send.
+type resultPollsCase struct {
+	name  string
+	flags []string
+	polls int
 }
 
 // TestResultCmd_WaitsForTheNumberOfResults: --number-results makes runware
-// result poll until that many results are ready, as runware run does.
+// result poll until that many results are ready, as runware run does, and
+// without it one result is enough.
 func TestResultCmd_WaitsForTheNumberOfResults(t *testing.T) {
-	server := &countingPollServer{}
-	srv := httptest.NewServer(server)
-	defer srv.Close()
-	t.Setenv("HOME", t.TempDir())
-	t.Setenv("RUNWARE_API_KEY", "key")
-	t.Setenv("RUNWARE_BASE_URL", srv.URL)
-	root := &cobra.Command{Use: "runware"}
-	root.PersistentFlags().String("format", "json", "")
-	root.PersistentFlags().String("transport", "http", "")
-	root.AddCommand(NewResultCmd(log.New(io.Discard)))
-	root.SetArgs([]string{"result", submittedForTest().TaskUUID.String(), "--number-results", "3", "--no-download", "--poll-interval", "1ms"})
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	for _, tc := range []resultPollsCase{
+		{
+			name:  "one by default",
+			polls: 1,
+		},
+		{
+			name:  "the number asked for",
+			flags: []string{"--number-results", "3"},
+			polls: 3,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := &countingPollServer{}
+			srv := httptest.NewServer(server)
+			defer srv.Close()
+			t.Setenv("HOME", t.TempDir())
+			t.Setenv("RUNWARE_API_KEY", "key")
+			t.Setenv("RUNWARE_BASE_URL", srv.URL)
+			root := runUnderRoot("json").Root()
+			root.PersistentFlags().String("transport", "http", "")
+			root.AddCommand(NewResultCmd(log.New(io.Discard)))
+			args := append([]string{"result", submittedForTest().TaskUUID.String(), "--no-download", "--poll-interval", "1ms"}, tc.flags...)
+			root.SetArgs(args)
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
 
-	var execErr error
-	captureStdout(t, func() {
-		execErr = root.ExecuteContext(ctx)
+			var execErr error
+			captureStdout(t, func() {
+				execErr = root.ExecuteContext(ctx)
+			})
+
+			if execErr != nil {
+				t.Fatalf("result: %v", execErr)
+			}
+			server.mu.Lock()
+			defer server.mu.Unlock()
+			if server.polls != tc.polls {
+				t.Errorf("result stopped after %d polls, want %d", server.polls, tc.polls)
+			}
+		})
+	}
+}
+
+// resultCommandCase is a task's number of results and its collect command.
+type resultCommandCase struct {
+	numberResults int
+	want          string
+}
+
+// TestResultCommand_NamesTheNumberOfResultsAboveOne: the collect command asks
+// for the task's results only when it has more than one, which is the default.
+func TestResultCommand_NamesTheNumberOfResultsAboveOne(t *testing.T) {
+	sub := submittedForTest()
+	for _, tc := range []resultCommandCase{
+		{
+			numberResults: 1,
+			want:          "runware result " + sub.TaskUUID.String(),
+		},
+		{
+			numberResults: 2,
+			want:          "runware result " + sub.TaskUUID.String() + " --number-results 2",
+		},
+	} {
+		sub.NumberResults = tc.numberResults
+		if got := resultCommand(sub); got != tc.want {
+			t.Errorf("numberResults %d: got %q, want %q", tc.numberResults, got, tc.want)
+		}
+	}
+}
+
+// TestAckResult_TaskFirstThenEveryFieldOnce: the table puts taskUUID and
+// taskType first, then each other field once, in key order.
+func TestAckResult_TaskFirstThenEveryFieldOnce(t *testing.T) {
+	res := ackResult(map[string]any{
+		"cost":        0.01,
+		fieldTaskType: taskTypeVideo,
+		fieldStatus:   "queued",
+		fieldTaskUUID: submittedForTest().TaskUUID.String(),
 	})
 
-	if execErr != nil {
-		t.Fatalf("result: %v", execErr)
+	keys := make([]string, 0, len(res.fields))
+	for _, field := range res.fields {
+		keys = append(keys, field.key)
 	}
-	server.mu.Lock()
-	defer server.mu.Unlock()
-	if server.polls != 3 {
-		t.Errorf("result stopped after %d polls, want 3", server.polls)
+	want := []string{fieldTaskUUID, fieldTaskType, "cost", "status"}
+	if !slices.Equal(keys, want) {
+		t.Errorf("rows %v, want %v", keys, want)
+	}
+}
+
+// fakeRunner stands in for api.Client: its Run records the options, hands
+// OnSubmit submitted and returns replies.
+type fakeRunner struct {
+	submitted api.Submission
+	replies   []json.RawMessage
+	opts      api.RunOptions
+}
+
+func (f *fakeRunner) Run(_ context.Context, _ string, _ []string, opts api.RunOptions) ([]json.RawMessage, error) {
+	f.opts = opts
+	if opts.OnSubmit != nil {
+		opts.OnSubmit(f.submitted)
+	}
+	return f.replies, nil
+}
+
+// TestRunTask_NoWaitPrintsTheSentTaskAndHowToCollectIt: --no-wait reaches Run,
+// and the command prints the taskUUID that was sent and the command that
+// collects every result, not the hint for a run that goes on waiting.
+func TestRunTask_NoWaitPrintsTheSentTaskAndHowToCollectIt(t *testing.T) {
+	ack, err := json.Marshal(map[string]any{
+		fieldTaskType: taskTypeVideo,
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	runner := &fakeRunner{
+		submitted: submittedForTest(),
+		replies:   []json.RawMessage{ack},
+	}
+	var logged bytes.Buffer
+	flags := runFlags{
+		noWait:     true,
+		noDownload: true,
+	}
+
+	var runErr error
+	out := captureStdout(t, func() {
+		runErr = runTask(runUnderRoot("json"), log.New(&logged), runner, cmdutil.NewSpinner(""), "model", nil, flags)
+	})
+
+	if runErr != nil {
+		t.Fatalf("runTask: %v", runErr)
+	}
+	if !runner.opts.NoWait {
+		t.Error("Run was not asked for NoWait")
+	}
+	var printed map[string]any
+	if err := json.Unmarshal([]byte(out), &printed); err != nil {
+		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
+	}
+	sent := runner.submitted.TaskUUID.String()
+	if printed[fieldTaskUUID] != sent {
+		t.Errorf("stdout = %v, want the taskUUID that was sent", printed)
+	}
+	if !strings.Contains(logged.String(), "Collect the result with: runware result "+sent+" --number-results 4") {
+		t.Errorf("log %q does not say how to collect every result", logged.String())
+	}
+	if strings.Contains(logged.String(), "To resume waiting") {
+		t.Errorf("log %q has the hint of a run that waits", logged.String())
+	}
+}
+
+// TestRunTask_ResumeHintCollectsEveryResult: a run that waits prints how to
+// resume it, asking for every result the task asked for.
+func TestRunTask_ResumeHintCollectsEveryResult(t *testing.T) {
+	result, err := json.Marshal(map[string]any{
+		fieldTaskType: taskTypeVideo,
+		fieldStatus:   "success",
+	})
+	if err != nil {
+		t.Fatalf("marshal: %v", err)
+	}
+	runner := &fakeRunner{
+		submitted: submittedForTest(),
+		replies:   []json.RawMessage{result},
+	}
+	var logged bytes.Buffer
+	flags := runFlags{
+		noDownload: true,
+	}
+
+	var runErr error
+	captureStdout(t, func() {
+		runErr = runTask(runUnderRoot("json"), log.New(&logged), runner, cmdutil.NewSpinner(""), "model", nil, flags)
+	})
+
+	if runErr != nil {
+		t.Fatalf("runTask: %v", runErr)
+	}
+	want := "To resume waiting if interrupted: runware result " + runner.submitted.TaskUUID.String() + " --number-results 4"
+	if !strings.Contains(logged.String(), want) {
+		t.Errorf("log %q does not carry %q", logged.String(), want)
 	}
 }

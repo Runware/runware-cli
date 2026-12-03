@@ -1,6 +1,8 @@
 package run
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -15,21 +17,29 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// runFlags holds the flags of the run command.
+type runFlags struct {
+	preset         string
+	taskType       string
+	outputDir      string
+	noDownload     bool
+	deliveryMethod string
+	pollInterval   time.Duration
+	validate       bool
+	noWait         bool
+}
+
+// taskRunner is the part of api.Client the run command uses.
+type taskRunner interface {
+	Run(ctx context.Context, model string, args []string, opts api.RunOptions) ([]json.RawMessage, error)
+}
+
 // NewCmd returns the "run" command — a unified inference gateway that accepts
 // any model AIR identifier and a set of key=value parameter pairs, validates
 // them against the model's runtime JSON Schema, and submits the request to the
 // Runware inference API.
 func NewCmd(logger *log.Logger) *cobra.Command {
-	var flags struct {
-		preset         string
-		taskType       string
-		outputDir      string
-		noDownload     bool
-		deliveryMethod string
-		pollInterval   time.Duration
-		validate       bool
-		noWait         bool
-	}
+	var flags runFlags
 
 	cmd := &cobra.Command{
 		Use:   "run <model> [key=value ...]",
@@ -88,7 +98,7 @@ The model positional argument may be omitted when --preset supplies one.`,
   runware run memories:1@1 --task-type caption --format json --no-download inputs.video="https://assets.runware.ai/assets/inputs/42b64dcb-3c21-4b50-83ab-779d338dde47.mp4"
 
   # Submit now, collect the result later
-  runware run klingai:kling-video@3.0-turbo positivePrompt="Ocean waves at sunset" --no-wait
+  runware run klingai:kling-video@3.0-turbo positivePrompt="Ocean waves at sunset" width=1920 height=1080 --no-wait
   runware result <taskUUID>
 
   # Load a saved preset, overriding individual params
@@ -146,45 +156,7 @@ The model positional argument may be omitted when --preset supplies one.`,
 			}
 			defer t.Close() //nolint:errcheck
 
-			client := api.NewClient(t, slog.New(logger))
-
-			var submitted api.Submission
-			results, err := client.Run(cmd.Context(), model, kvArgs, api.RunOptions{
-				TaskType:       flags.taskType,
-				DeliveryMethod: flags.deliveryMethod,
-				PollInterval:   flags.pollInterval,
-				OnProgress:     runProgress(spin),
-				OnSubmit: func(sub api.Submission) {
-					spin.Stop()
-					submitted = sub
-					logger.Info("Task submitted", "taskUUID", sub.TaskUUID)
-					if flags.noWait {
-						return
-					}
-					logger.Info("To resume waiting if interrupted: " + resultCommand(sub))
-					spin.SetMessage("Waiting for result...")
-					spin.Restart()
-				},
-				Validate: flags.validate,
-				NoWait:   flags.noWait,
-			})
-
-			if err != nil {
-				spin.Stop()
-				return err
-			}
-
-			spin.Stop()
-
-			if flags.noWait {
-				return printSubmitted(cmd, logger, submitted, results)
-			}
-
-			if len(results) == 0 {
-				return fmt.Errorf("no results returned from API")
-			}
-
-			return handleResults(cmd, logger, results, flags.outputDir, flags.noDownload, spin)
+			return runTask(cmd, logger, api.NewClient(t, slog.New(logger)), spin, model, kvArgs, flags)
 		},
 		// Dynamic completion: when the model arg is already typed, suggest
 		// key= completions from the schema's properties.
@@ -261,4 +233,46 @@ func runProgress(spin *cmdutil.Spinner) func(p int) {
 
 		spin.SetMessage(baseMsg)
 	}
+}
+
+// runTask runs model through client and prints what comes back: the result,
+// or with --no-wait the acknowledgment and the command that collects it.
+func runTask(cmd *cobra.Command, logger *log.Logger, client taskRunner, spin *cmdutil.Spinner, model string, kvArgs []string, flags runFlags) error {
+	var submitted api.Submission
+	results, err := client.Run(cmd.Context(), model, kvArgs, api.RunOptions{
+		TaskType:       flags.taskType,
+		DeliveryMethod: flags.deliveryMethod,
+		PollInterval:   flags.pollInterval,
+		OnProgress:     runProgress(spin),
+		OnSubmit: func(sub api.Submission) {
+			spin.Stop()
+			submitted = sub
+			logger.Info("Task submitted", "taskUUID", sub.TaskUUID)
+			if flags.noWait {
+				return
+			}
+			logger.Info("To resume waiting if interrupted: " + resultCommand(sub))
+			spin.SetMessage("Waiting for result...")
+			spin.Restart()
+		},
+		Validate: flags.validate,
+		NoWait:   flags.noWait,
+	})
+
+	if err != nil {
+		spin.Stop()
+		return err
+	}
+
+	spin.Stop()
+
+	if flags.noWait {
+		return printSubmitted(cmd, logger, submitted, results)
+	}
+
+	if len(results) == 0 {
+		return fmt.Errorf("no results returned from API")
+	}
+
+	return handleResults(cmd, logger, results, flags.outputDir, flags.noDownload, spin)
 }

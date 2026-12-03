@@ -112,26 +112,30 @@ func handleResults(cmd *cobra.Command, logger *log.Logger, results []json.RawMes
 	return nil
 }
 
-// printSubmitted prints the acknowledgment of a task sent with --no-wait, which
-// names its taskUUID and taskType, and says how to collect the result. The
-// command names the taskUUID that was sent, and an empty reply prints what was
-// sent: the task runs either way, so its taskUUID must reach the user.
+// printSubmitted prints the acknowledgment of a task sent with --no-wait and
+// says how to collect the result. The task runs whatever the reply looks like,
+// so its taskUUID must reach the user and a script: the printed acknowledgment
+// takes the taskUUID and taskType that were sent where the reply has none, a
+// reply that is empty or not an object prints those alone, and the collect
+// command names what was sent.
 func printSubmitted(cmd *cobra.Command, logger *log.Logger, sub api.Submission, acks []json.RawMessage) error {
 	if len(acks) == 0 {
-		sent, err := json.Marshal(map[string]any{
-			fieldTaskType: sub.TaskType,
-			fieldTaskUUID: sub.TaskUUID.String(),
-		})
-		if err != nil {
-			return err
-		}
-		acks = []json.RawMessage{sent}
+		acks = []json.RawMessage{json.RawMessage("{}")}
 	}
 	format := cmdutil.FormatFor(cmd)
-	for i, raw := range acks {
+	for _, raw := range acks {
 		var parsed map[string]any
 		if err := json.Unmarshal(raw, &parsed); err != nil {
-			return fmt.Errorf("failed to parse acknowledgment %d: %w", i, err)
+			logger.Warn("The acknowledgment is not an object, so only the task that was sent is printed", "acknowledgment", string(raw))
+		}
+		if parsed == nil {
+			parsed = map[string]any{}
+		}
+		if _, ok := parsed[fieldTaskUUID].(string); !ok {
+			parsed[fieldTaskUUID] = sub.TaskUUID.String()
+		}
+		if _, ok := parsed[fieldTaskType].(string); !ok {
+			parsed[fieldTaskType] = sub.TaskType
 		}
 		if format == output.FormatJSON || format == output.FormatYAML {
 			if err := emitRaw(format, parsed); err != nil {
@@ -156,7 +160,8 @@ func resultCommand(sub api.Submission) string {
 }
 
 // ackResult lays an acknowledgment out as a table: taskUUID and taskType first,
-// which buildRunResult would leave out of a result, then any other field.
+// then every other field in key order. buildRunResult would leave taskType out
+// and put media fields first.
 func ackResult(parsed map[string]any) runResult {
 	var res runResult
 	for _, key := range []string{fieldTaskUUID, fieldTaskType} {

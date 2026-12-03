@@ -66,7 +66,7 @@ runware run <model> [key=value ...] [flags]
   runware run memories:1@1 --task-type caption --format json --no-download inputs.video="https://assets.runware.ai/assets/inputs/42b64dcb-3c21-4b50-83ab-779d338dde47.mp4"
 
   # Submit now, collect the result later
-  runware run klingai:kling-video@3.0-turbo positivePrompt="Ocean waves at sunset" --no-wait
+  runware run klingai:kling-video@3.0-turbo positivePrompt="Ocean waves at sunset" width=1920 height=1080 --no-wait
   runware result <taskUUID>
 
   # Load a saved preset, overriding individual params

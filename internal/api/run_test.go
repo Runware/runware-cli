@@ -519,10 +519,12 @@ func TestClientRun_SyncHandedOffPollsForResult(t *testing.T) {
 	c.schemaBaseURLOverride = srv.URL + "/"
 
 	var submitted uuid.UUID
+	numberResults := 0
 	results, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{
 		PollInterval: time.Millisecond,
 		OnSubmit: func(sub Submission) {
 			submitted = sub.TaskUUID
+			numberResults = sub.NumberResults
 		},
 	})
 	if err != nil {
@@ -540,6 +542,10 @@ func TestClientRun_SyncHandedOffPollsForResult(t *testing.T) {
 	}
 	if submitted == uuid.Nil || poll.TaskUUID != submitted {
 		t.Errorf("expected the poll for the submitted task %s, got %s", submitted, poll.TaskUUID)
+	}
+	// No numberResults asks for one result.
+	if numberResults != 1 {
+		t.Errorf("Submission.NumberResults = %d, want 1", numberResults)
 	}
 }
 
@@ -650,27 +656,106 @@ func TestClientRun_NoWaitReturnsTheAcknowledgment(t *testing.T) {
 	}
 }
 
-// syncOnlySchema is a request schema whose deliveryMethod offers sync alone.
-func syncOnlySchema() map[string]any {
-	reqSchema := requestSchemaWithTaskType("imageInference", string(DeliveryMethodSync))
+// deliverySchema is a request schema whose deliveryMethod offers options, in
+// that order, with the first as its default, as the published schemas do.
+func deliverySchema(options ...DeliveryMethod) map[string]any {
+	reqSchema := requestSchemaWithTaskType("imageInference", string(options[0]))
+	oneOf := make([]any, 0, len(options))
+	for _, option := range options {
+		oneOf = append(oneOf, map[string]any{
+			"const": string(option),
+		})
+	}
 	properties, _ := reqSchema["properties"].(map[string]any)
 	properties[fieldDeliveryMethod] = map[string]any{
-		"oneOf": []any{
-			map[string]any{
-				"const": string(DeliveryMethodSync),
-			},
-		},
-		"default": string(DeliveryMethodSync),
+		"oneOf":   oneOf,
+		"default": string(options[0]),
 	}
 	return reqSchema
 }
 
-// noWaitRefusalCase sets the delivery of a no-wait run one way. schema, when
-// set, replaces the one built from schemaDefault.
+// runNoWait runs a no-wait task, with the async default the command sends,
+// against reqSchema and an acknowledgment.
+func runNoWait(t *testing.T, reqSchema map[string]any) (*mockTransport, error) {
+	t.Helper()
+	srv := inferenceSchemaServer(t, reqSchema)
+	ack := rawJSON(t, map[string]any{
+		fieldTaskType: "imageInference",
+	})
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{data: []json.RawMessage{ack}},
+		},
+	}
+	c := NewClient(mock, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+	_, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{
+		DeliveryMethod: string(DeliveryMethodAsync),
+		NoWait:         true,
+	})
+	return mock, err
+}
+
+// TestClientRun_NoWaitRefusesAModelWithoutAsync: the command sends async by
+// default, so a model whose schema offers no async delivery is refused before
+// it is sent, with an error that names that cause.
+func TestClientRun_NoWaitRefusesAModelWithoutAsync(t *testing.T) {
+	mock, err := runNoWait(t, deliverySchema(DeliveryMethodSync))
+
+	if !errors.Is(err, ErrNoWaitNoAsync) {
+		t.Fatalf("expected ErrNoWaitNoAsync, got %v", err)
+	}
+	if len(mock.captured) != 0 {
+		t.Errorf("expected nothing sent, got %d transport calls", len(mock.captured))
+	}
+}
+
+// TestClientRun_NoWaitSendsAModelThatOffersAsync: a schema that offers async
+// among other deliveries, sync first as every published schema does, is sent.
+func TestClientRun_NoWaitSendsAModelThatOffersAsync(t *testing.T) {
+	mock, err := runNoWait(t, deliverySchema(DeliveryMethodSync, DeliveryMethodAsync))
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(mock.captured) != 1 {
+		t.Errorf("expected the submission alone, got %d transport calls", len(mock.captured))
+	}
+}
+
+// TestClientRun_AsyncWaitsForEveryResult: an async task that asked for several
+// results is polled until one answer carries all of them, not the first.
+func TestClientRun_AsyncWaitsForEveryResult(t *testing.T) {
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("videoInference", string(DeliveryMethodAsync)))
+	ack := rawJSON(t, map[string]any{
+		fieldTaskType: "videoInference",
+	})
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{data: []json.RawMessage{ack}},
+			{data: []json.RawMessage{successItem(t, nil)}},
+			{data: []json.RawMessage{successItem(t, nil), successItem(t, nil)}},
+		},
+	}
+	c := NewClient(mock, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+
+	results, err := c.Run(context.Background(), testModelAIR, []string{"numberResults=2"}, RunOptions{
+		PollInterval: time.Millisecond,
+	})
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 2 || mock.callCount != 3 {
+		t.Errorf("got %d results after %d transport calls, want 2 after the submission and two polls", len(results), mock.callCount)
+	}
+}
+
+// noWaitRefusalCase sets the delivery of a no-wait run one way.
 type noWaitRefusalCase struct {
 	name           string
 	schemaDefault  string
-	schema         map[string]any
 	deliveryMethod string
 	args           []string
 }
@@ -680,12 +765,6 @@ type noWaitRefusalCase struct {
 // before anything is sent.
 func TestClientRun_NoWaitRefusesAnythingButAsync(t *testing.T) {
 	for _, tc := range []noWaitRefusalCase{
-		{
-			// The command sends --delivery-method's async default.
-			name:           "a schema that offers no async delivery",
-			schema:         syncOnlySchema(),
-			deliveryMethod: string(DeliveryMethodAsync),
-		},
 		{
 			name:           "sync by the option",
 			schemaDefault:  "async",
@@ -702,11 +781,7 @@ func TestClientRun_NoWaitRefusesAnythingButAsync(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			reqSchema := tc.schema
-			if reqSchema == nil {
-				reqSchema = requestSchemaWithTaskType("imageInference", tc.schemaDefault)
-			}
-			srv := inferenceSchemaServer(t, reqSchema)
+			srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", tc.schemaDefault))
 			mock := &mockTransport{}
 			c := NewClient(mock, slog.Default())
 			c.schemaBaseURLOverride = srv.URL + "/"

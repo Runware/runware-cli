@@ -343,7 +343,7 @@ The older `runware upload` command is deprecated; use `runware media upload` ins
 runware result <taskUUID>       # Resume waiting for an async task by UUID
 ```
 
-Use when `runware run` was interrupted before a task completed, or to collect a task sent with `runware run --no-wait`. The taskUUID is printed when the task is first submitted.
+Use when `runware run` was interrupted before a task completed, or to collect a task sent with `runware run --no-wait`. The taskUUID is printed when the task is first submitted, in the command that collects it. A task that asked for several results with `numberResults` needs the same count in `--number-results`, which that command includes.
 
 ### Other
 

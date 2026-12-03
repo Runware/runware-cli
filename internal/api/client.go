@@ -276,7 +276,7 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 		// The --delivery-method default is async, so a schema that offers no
 		// async delivery would otherwise be sent one.
 		if options, _ := schema.ExtractDeliveryMethod(reqSchema); len(options) > 0 && !slices.Contains(options, string(DeliveryMethodAsync)) {
-			return nil, ErrNoWaitSync
+			return nil, ErrNoWaitNoAsync
 		}
 	}
 
