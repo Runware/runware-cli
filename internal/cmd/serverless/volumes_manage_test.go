@@ -844,13 +844,13 @@ func TestVolumesDeleteNeverReportsARefusalAsDeleted(t *testing.T) {
 			name:   "delete not implemented",
 			refs:   ok(testNoReferences),
 			delete: answer(http.StatusNotImplemented, testNotImplemented),
-			want:   []string{"501 Not Implemented", "Volume model-weights was not deleted", "never had files published", "no app version uses"},
+			want:   []string{"501 Not Implemented", "Volume model-weights was not deleted", "this API release deletes only", "never had files published", "no app version uses", "retry once it supports"},
 		},
 		{
 			name:   "confirmed rollback loss not implemented",
 			refs:   ok(testRollbackReferences),
 			delete: answer(http.StatusNotImplemented, testNotImplemented),
-			want:   []string{"501 Not Implemented", "Volume model-weights was not deleted", "never had files published"},
+			want:   []string{"501 Not Implemented", "Volume model-weights was not deleted", "this API release deletes only", "never had files published"},
 		},
 		{
 			name: "references not implemented",
@@ -997,9 +997,12 @@ func TestVolumesFilesKeepsTheRetryAdviceAfterStaleCursors(t *testing.T) {
 	}
 }
 
-func TestVolumesDeleteHelpSaysWhichVolumesTheAPIDeletes(t *testing.T) {
+func TestVolumesDeleteHelpSaysWhichVolumesAnOlderAPIDeletes(t *testing.T) {
 	long := oneLine(newVolumesDeleteCmd(log.New(io.Discard)).Long)
-	requireOutput(t, long, "never had files published", "no app version uses", "501 Not Implemented")
+	requireOutput(t, long, "An older API release deletes only", "never had files published", "no app version uses", "501 Not Implemented")
+	if strings.Contains(long, "For now") {
+		t.Fatalf("help still says the API never deletes a published Volume:\n%s", long)
+	}
 	if strings.Contains(long, "can be deleted") {
 		t.Fatalf("help still says a Volume older versions use can be deleted:\n%s", long)
 	}
