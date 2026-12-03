@@ -1070,8 +1070,9 @@ func TestWSTransport_DropFailsInFlightSend(t *testing.T) {
 	defer tr.Close() //nolint:errcheck,gosec
 
 	task := testTask{
-		TaskType: testTaskTypeInference,
-		TaskUUID: taskUUID,
+		TaskType:       testTaskTypeInference,
+		TaskUUID:       taskUUID,
+		DeliveryMethod: deliveryMethodAsync,
 	}
 	done := make(chan error, 1)
 	go func() {
@@ -1085,8 +1086,8 @@ func TestWSTransport_DropFailsInFlightSend(t *testing.T) {
 		if !errors.As(err, &lost) {
 			t.Fatalf("expected a ConnectionLostError, got %v", err)
 		}
-		if lost.TaskUUID != taskUUID || lost.TaskType != testTaskTypeInference {
-			t.Errorf("ConnectionLostError names %s %s, want %s %s", lost.TaskType, lost.TaskUUID, testTaskTypeInference, taskUUID)
+		if lost.TaskUUID != taskUUID || lost.TaskType != testTaskTypeInference || lost.DeliveryMethod != deliveryMethodAsync {
+			t.Errorf("ConnectionLostError names %s %s %s, want %s %s %s", lost.DeliveryMethod, lost.TaskType, lost.TaskUUID, deliveryMethodAsync, testTaskTypeInference, taskUUID)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the in-flight Send was still waiting 5s after the drop")

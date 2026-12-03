@@ -51,7 +51,8 @@ func IsResumable(err error) bool {
 //   - *transport.RunwareError other → full API error fields (JSON/YAML) or
 //     structured key-value fields (table)
 //   - *transport.ConnectionLostError → code responseLost with the task's
-//     taskUUID and taskType, which a script needs for "runware result"
+//     taskUUID and taskType, and its deliveryMethod when the request set one:
+//     "runware result" can read the task when it is async
 //
 // For all other errors, err.Error() is used as the message.
 func PrintError(logger *log.Logger, format output.Format, err error) {
@@ -80,6 +81,9 @@ func PrintErrorTo(logger *log.Logger, w io.Writer, format output.Format, err err
 			fieldMessage: err.Error(),
 			"taskType":   lost.TaskType,
 			"taskUUID":   lost.TaskUUID,
+		}
+		if lost.DeliveryMethod != "" {
+			fields["deliveryMethod"] = lost.DeliveryMethod
 		}
 		if isStructuredFormat(format) {
 			writeStructuredError(w, format, structuredErrors(fields))

@@ -518,6 +518,9 @@ const ResponseLostCode = "responseLost"
 type ConnectionLostError struct {
 	TaskUUID string
 	TaskType string
+	// DeliveryMethod is the task's deliveryMethod, when the request set one.
+	// Only an async task can be read back with getResponse.
+	DeliveryMethod string
 }
 
 func (e *ConnectionLostError) Error() string {
