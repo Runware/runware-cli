@@ -717,6 +717,13 @@ func resolveDeployTarget(cmd *cobra.Command, client *serverlessapi.Client, id, g
 	if err := requireEnvironment(cmd.Context(), client, commandEnvironment(cmd)); err != nil {
 		return false, err
 	}
+	region, err := cmd.Flags().GetString("region")
+	if err != nil {
+		return false, err
+	}
+	if err := checkRegionAllowed(cmd, client, region); err != nil {
+		return false, err
+	}
 	return false, validateCreateDeployGPU(gpuType)
 }
 
@@ -882,7 +889,12 @@ func createOnlyFlagMatches(cmd *cobra.Command, app *serverlessapi.App, name stri
 	switch name {
 	case "region":
 		got, err := cmd.Flags().GetString(name)
-		return err == nil && app.Regions != nil && slices.Equal(*app.Regions, []string{got}), err
+		// A read without regions is an app created before regions: global.
+		current := []string{globalRegion}
+		if app.Regions != nil {
+			current = *app.Regions
+		}
+		return err == nil && slices.Equal(current, []string{got}), err
 	case "gpu-type":
 		got, err := cmd.Flags().GetString(name)
 		return err == nil && sameOptionalString(got, cfg.GpuType), err

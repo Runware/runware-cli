@@ -10,6 +10,11 @@ This is one-way: the app cannot go back to global or change to another region.
 Nothing moves and no workers restart. The server refuses a pin to another region
 or a region the app cannot be pinned to yet. To move an app, create another one.
 
+'apps show' prints global for an app the platform places, not the region it
+runs in. If you do not know that region, the error for a wrong region names it.
+
+Confirmation is required unless --yes or --force is passed.
+
 ```
 runware serverless apps pin-region <appId> <region> [flags]
 ```
@@ -23,7 +28,9 @@ runware serverless apps pin-region <appId> <region> [flags]
 ### Options
 
 ```
-  -h, --help   help for pin-region
+      --force   Skip the confirmation prompt
+  -h, --help    help for pin-region
+  -y, --yes     Skip the confirmation prompt
 ```
 
 ### Options inherited from parent commands

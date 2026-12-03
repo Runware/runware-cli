@@ -1,12 +1,15 @@
 package serverless
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 
 	"github.com/charmbracelet/log"
 	serverlessapi "github.com/runware/runware-cli/internal/api/serverless"
 	"github.com/runware/runware-cli/internal/cmdutil"
+	"github.com/runware/runware-cli/internal/config"
 	"github.com/runware/runware-cli/internal/output"
 	"github.com/spf13/cobra"
 )
@@ -14,6 +17,11 @@ import (
 const globalRegion = "global"
 
 const regionsListUse = "list"
+
+var (
+	errPinDeclined     = errors.New("pin declined")
+	errPinNeedsConfirm = errors.New("pinning requires confirmation; re-run with --yes or --force")
+)
 
 var regionPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
 
@@ -31,15 +39,35 @@ func createRegions(region string) *[]string {
 	return new([]string{region})
 }
 
+// checkRegionAllowed refuses a region the organization's list does not hold,
+// so a typo fails before the source upload. When the list cannot be read the
+// create goes on and the server decides.
+func checkRegionAllowed(cmd *cobra.Command, client *serverlessapi.Client, region string) error {
+	if region == "" || region == globalRegion {
+		return nil
+	}
+	regions, err := client.ListRegions(cmd.Context())
+	if err == nil && !slices.ContainsFunc(regions, func(r serverlessapi.Region) bool { return r.Code == region }) {
+		return fmt.Errorf("region %q is not available to your organization; see 'serverless regions list'", region)
+	}
+	return nil
+}
+
 func newAppsPinRegionCmd(logger *log.Logger) *cobra.Command {
-	return &cobra.Command{
+	var yes, force bool
+	cmd := &cobra.Command{
 		Use:   "pin-region <appId> <region>",
 		Short: "Permanently pin a global app to the region it runs in",
 		Long: `Pin a global app to the region it already runs in, in the selected environment.
 
 This is one-way: the app cannot go back to global or change to another region.
 Nothing moves and no workers restart. The server refuses a pin to another region
-or a region the app cannot be pinned to yet. To move an app, create another one.`,
+or a region the app cannot be pinned to yet. To move an app, create another one.
+
+'apps show' prints global for an app the platform places, not the region it
+runs in. If you do not know that region, the error for a wrong region names it.
+
+Confirmation is required unless --yes or --force is passed.`,
 		Example: "  runware serverless apps pin-region my-app eu",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -53,6 +81,9 @@ or a region the app cannot be pinned to yet. To move an app, create another one.
 			if _, err := fmt.Fprintf(cmd.ErrOrStderr(), "Pinning %s to %s is permanent: it cannot return to global or move to another region.\n", args[0], region); err != nil {
 				return err
 			}
+			if err := confirmAction("Pin", deleteSubject(cmd, "application "+args[0])+" to "+region, errPinNeedsConfirm, errPinDeclined, yes || force, cmd.InOrStdin(), cmd.ErrOrStderr(), stdinIsTerminal(cmd.InOrStdin()), config.GetAPIKey()); err != nil {
+				return err
+			}
 			app, err := newServerlessClient(cmd, logger).UpdateApp(cmd.Context(), args[0], serverlessapi.AppUpdate{
 				Regions: createRegions(region),
 			})
@@ -62,6 +93,8 @@ or a region the app cannot be pinned to yet. To move an app, create another one.
 			return output.Print(cmdutil.FormatFor(cmd), appResult(*app))
 		},
 	}
+	addDeleteConfirmFlags(cmd, &yes, &force)
+	return cmd
 }
 
 func newRegionsCmd(logger *log.Logger) *cobra.Command {
