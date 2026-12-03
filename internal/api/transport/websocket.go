@@ -111,6 +111,9 @@ type taskMeta struct {
 	TaskType       string `json:"taskType"`
 	NumberResults  int    `json:"numberResults"`
 	DeliveryMethod string `json:"deliveryMethod"`
+	// Model is set on an inference task only: the utilities, such as uploads,
+	// media storage and the reads of a result, name none.
+	Model string `json:"model"`
 }
 
 // deliveryMethodAsync is the deliveryMethod value for tasks whose results are

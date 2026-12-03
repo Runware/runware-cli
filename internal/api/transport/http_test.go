@@ -5,6 +5,7 @@ import (
 	"compress/gzip"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -73,12 +74,21 @@ func TestDialHTTP_DefaultTimeoutOutlastsServerSyncWait(t *testing.T) {
 
 const lostTaskUUID = "aaaaaaaa-0000-0000-0000-000000000040"
 
-// lostTask is a sync task whose reply the tests below lose.
+// wireTask is a task with the fields the transport reads.
+type wireTask struct {
+	TaskType       string `json:"taskType"`
+	TaskUUID       string `json:"taskUUID"`
+	DeliveryMethod string `json:"deliveryMethod,omitempty"`
+	Model          string `json:"model,omitempty"`
+}
+
+// lostTask is a sync inference task whose reply the tests below lose.
 func lostTask() []any {
-	return []any{map[string]string{
-		"taskType":       "imageInference",
-		"taskUUID":       lostTaskUUID,
-		"deliveryMethod": "sync",
+	return []any{wireTask{
+		TaskType:       "imageInference",
+		TaskUUID:       lostTaskUUID,
+		DeliveryMethod: "sync",
+		Model:          "runware:101@1",
 	}}
 }
 
@@ -343,9 +353,10 @@ func TestHTTPTransport_CloseFramedReplyCutIsLost(t *testing.T) {
 }
 
 // TestHTTPTransport_ReplyThatIsNotJSONKeepsItsError: a whole reply that is not
-// JSON, such as a gateway's error page, was not cut, so it keeps its error.
+// JSON, such as a page a proxy answers with, was not cut, so it keeps its
+// error. Its status is a success, so only the body tells.
 func TestHTTPTransport_ReplyThatIsNotJSONKeepsItsError(t *testing.T) {
-	head := "HTTP/1.1 502 Bad Gateway\r\nContent-Type: text/html\r\nConnection: close"
+	head := "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close"
 
 	err := sendLost(context.Background(), t, rawReply(t, head, "<html>bad gateway</html>"))
 
@@ -464,12 +475,12 @@ func TestHTTPTransport_CloseFramedReplyCutAfterTheHeadersIsLost(t *testing.T) {
 // TestHTTPTransport_EmptyReplyWithALengthKeepsItsError: a reply whose length
 // says it is empty arrived whole, so it is no lost reply.
 func TestHTTPTransport_EmptyReplyWithALengthKeepsItsError(t *testing.T) {
-	head := "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close"
+	head := "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close"
 
 	err := sendLost(context.Background(), t, rawReply(t, head, ""))
 
 	if err == nil {
-		t.Fatal("expected an error for an empty 401")
+		t.Fatal("expected an error for an empty reply")
 	}
 	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
 		t.Errorf("a complete empty reply reported a lost reply: %v", err)
@@ -497,7 +508,7 @@ func TestHTTPTransport_WholeChunkedReplyKeepsItsError(t *testing.T) {
 func TestHTTPTransport_WholeHTTP2ReplyKeepsItsError(t *testing.T) {
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.ReadAll(r.Body) //nolint:errcheck,gosec
-		w.WriteHeader(http.StatusBadGateway)
+		w.WriteHeader(http.StatusOK)
 		w.(http.Flusher).Flush()
 	}))
 	srv.EnableHTTP2 = true
@@ -528,7 +539,7 @@ func TestHTTPTransport_WholeGzipReplyKeepsItsError(t *testing.T) {
 		io.ReadAll(r.Body) //nolint:errcheck,gosec
 		w.Header().Set("Content-Encoding", "gzip")
 		w.Header().Set("Content-Length", strconv.Itoa(gz.Len()))
-		w.WriteHeader(http.StatusUnauthorized)
+		w.WriteHeader(http.StatusOK)
 		w.Write(gz.Bytes()) //nolint:errcheck,gosec
 	}))
 	defer srv.Close()
@@ -544,5 +555,137 @@ func TestHTTPTransport_WholeGzipReplyKeepsItsError(t *testing.T) {
 	}
 	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
 		t.Errorf("a whole gzip reply reported a lost reply: %v", err)
+	}
+}
+
+// cutReplyCase is a reply that ends early, served by handler. status is the
+// status its error must name, or 0 when the error need not name one.
+type cutReplyCase struct {
+	name    string
+	status  int
+	handler func(t *testing.T) http.HandlerFunc
+}
+
+// droppedBeforeTheReply reads the request and closes the connection with no
+// reply at all.
+func droppedBeforeTheReply(t *testing.T) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body) //nolint:errcheck,gosec
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		conn.Close() //nolint:errcheck,gosec
+	}
+}
+
+// lengthFramedCut answers status with a body cut short of its length, which
+// fails in ReadAll.
+func lengthFramedCut(status int) func(t *testing.T) http.HandlerFunc {
+	return func(*testing.T) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			io.ReadAll(r.Body) //nolint:errcheck,gosec
+			w.Header().Set("Content-Length", "100")
+			w.WriteHeader(status)
+			w.Write([]byte(`{"errors":[`)) //nolint:errcheck,gosec
+		}
+	}
+}
+
+// closeFramedCut answers status with a body that stops mid-JSON, framed by the
+// connection closing.
+func closeFramedCut(status int) func(t *testing.T) http.HandlerFunc {
+	return func(t *testing.T) http.HandlerFunc {
+		head := fmt.Sprintf("HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nConnection: close", status, http.StatusText(status))
+		return rawReply(t, head, `{"errors":[{"code":`)
+	}
+}
+
+// TestHTTPTransport_CutRefusalKeepsItsError: only a success can carry a billed
+// result, so a refusal cut on its way back, such as a 401 or a 429, keeps its
+// own error rather than report a lost reply, and a close-framed one still
+// names its status.
+func TestHTTPTransport_CutRefusalKeepsItsError(t *testing.T) {
+	cases := []cutReplyCase{
+		{
+			name:    "a close-framed 401",
+			status:  http.StatusUnauthorized,
+			handler: closeFramedCut(http.StatusUnauthorized),
+		},
+		{
+			name:    "a close-framed 429",
+			status:  http.StatusTooManyRequests,
+			handler: closeFramedCut(http.StatusTooManyRequests),
+		},
+		{
+			name:    "a 401 cut short of its length",
+			handler: lengthFramedCut(http.StatusUnauthorized),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := sendLost(context.Background(), t, tc.handler(t))
+
+			if err == nil {
+				t.Fatal("expected an error for a cut refusal")
+			}
+			if _, ok := errors.AsType[*ConnectionLostError](err); ok {
+				t.Fatalf("a cut refusal reported a lost reply: %v", err)
+			}
+			if tc.status == 0 {
+				return
+			}
+			if bad, ok := errors.AsType[*UnreadableReplyError](err); !ok || bad.StatusCode != tc.status {
+				t.Errorf("expected an UnreadableReplyError with status %d, got %v", tc.status, err)
+			}
+		})
+	}
+}
+
+// TestHTTPTransport_CutReplyToAUtilityIsNotLost: a task that names no model,
+// such as an upload, media storage or a read of a result, holds no billed
+// result, so its cut reply is no lost reply. It is still a connection error, so
+// a read-back tries its read again.
+func TestHTTPTransport_CutReplyToAUtilityIsNotLost(t *testing.T) {
+	cases := []cutReplyCase{
+		{
+			name:    "dropped before the reply",
+			handler: droppedBeforeTheReply,
+		},
+		{
+			name:    "cut short of its length",
+			handler: lengthFramedCut(http.StatusOK),
+		},
+		{
+			name:    "close-framed and cut",
+			handler: closeFramedCut(http.StatusOK),
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(tc.handler(t))
+			defer srv.Close()
+			tr, err := DialHTTP(context.Background(), "key", srv.URL, slog.Default(), WithTimeout(5*time.Second))
+			if err != nil {
+				t.Fatalf("dial: %v", err)
+			}
+			read := []any{wireTask{
+				TaskType: "getTaskDetails",
+				TaskUUID: lostTaskUUID,
+			}}
+
+			_, err = tr.Send(context.Background(), read)
+
+			if err == nil {
+				t.Fatal("expected an error for a cut reply")
+			}
+			if _, ok := errors.AsType[*ConnectionLostError](err); ok {
+				t.Errorf("the cut reply to a utility reported a lost reply: %v", err)
+			}
+			if !IsConnectionError(err) {
+				t.Errorf("IsConnectionError(%v) = false, want true", err)
+			}
+		})
 	}
 }

@@ -139,7 +139,7 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 	elapsed := time.Since(start)
 
 	if err != nil {
-		if lost := t.replyLost(ctx, sent.Load(), metas, err); lost != nil {
+		if lost := t.replyLost(ctx, sent.Load(), 0, metas, err); lost != nil {
 			return nil, lost
 		}
 		return nil, fmt.Errorf("request failed: %w", err)
@@ -148,7 +148,7 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		if lost := t.replyLost(ctx, sent.Load(), metas, err); lost != nil {
+		if lost := t.replyLost(ctx, sent.Load(), resp.StatusCode, metas, err); lost != nil {
 			return nil, lost
 		}
 		return nil, fmt.Errorf("failed to read response: %w", err)
@@ -167,9 +167,13 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 		// and reports with no length.
 		closeFramed := resp.ProtoMajor == 1 && !resp.Uncompressed && resp.ContentLength < 0 && len(resp.TransferEncoding) == 0
 		if cut := cutJSON(respBody); closeFramed && cut != nil {
-			if lost := t.replyLost(ctx, sent.Load(), metas, cut); lost != nil {
+			if lost := t.replyLost(ctx, sent.Load(), resp.StatusCode, metas, cut); lost != nil {
 				return nil, lost
 			}
+			// A cut reply that is not lost still failed to arrive, as one that
+			// fails in ReadAll does, so it stays a connection error: a read-back
+			// tries its read again.
+			err = cut
 		}
 		return nil, &UnreadableReplyError{
 			StatusCode: resp.StatusCode,
@@ -203,8 +207,16 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 // whose connection could not be opened, or whose write failed, which
 // WroteRequest cannot rule out on HTTP/1.1, since it fires once the request is
 // buffered and before it is flushed. So does one the caller canceled.
-func (t *HTTPTransport) replyLost(ctx context.Context, sent bool, metas []taskMeta, cause error) *ConnectionLostError {
-	if !sent || len(metas) == 0 {
+//
+// Only a reply that can hold a billed result is lost: the reply to an
+// inference task, with a 2xx status when status is not 0, which means none
+// came. A cut refusal, such as a 401 or a 429, keeps its own error, and so do
+// the utilities, such as an upload, which name no model.
+func (t *HTTPTransport) replyLost(ctx context.Context, sent bool, status int, metas []taskMeta, cause error) *ConnectionLostError {
+	if !sent || len(metas) == 0 || metas[0].Model == "" {
+		return nil
+	}
+	if status != 0 && (status < http.StatusOK || status >= http.StatusMultipleChoices) {
 		return nil
 	}
 	if opErr, ok := errors.AsType[*net.OpError](cause); ok && opErr.Op == "write" {
