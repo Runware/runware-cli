@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -18,11 +19,13 @@ import (
 // Client provides business-logic methods for the Runware API.
 // It delegates wire-level communication to the injected Transport.
 type Client struct {
-	transport             transport.Transport
-	logger                *slog.Logger
-	schemaBaseURLOverride string // non-empty overrides the package-level schemaBaseURL constant
-	unknownTaskWait       time.Duration
-	now                   func() time.Time
+	transport                transport.Transport
+	logger                   *slog.Logger
+	schemaBaseURLOverride    string // non-empty overrides the package-level schemaBaseURL constant
+	unknownTaskWait          time.Duration
+	now                      func() time.Time
+	lostReplyNotFoundWait    time.Duration
+	lostReplyUnreachableWait time.Duration
 }
 
 // unknownTaskWait is how long Poll accepts getResponse rows with no record of
@@ -32,13 +35,25 @@ type Client struct {
 // long as it is asked.
 const unknownTaskWait = 30 * time.Second
 
+// lostReplyNotFoundWait is how long reading a lost reply back accepts
+// taskNotFound. getTaskDetails takes a few seconds to record a task, so a task
+// still unknown after this most likely never arrived.
+const lostReplyNotFoundWait = 30 * time.Second
+
+// lostReplyUnreachableWait is how long reading a lost reply back retries reads
+// that fail with a connection error in a row, which the failure that lost the
+// reply can still cause.
+const lostReplyUnreachableWait = 30 * time.Second
+
 // NewClient creates a Client backed by the given transport.
 func NewClient(t transport.Transport, logger *slog.Logger) *Client {
 	return &Client{
-		transport:       t,
-		logger:          logger,
-		unknownTaskWait: unknownTaskWait,
-		now:             time.Now,
+		transport:                t,
+		logger:                   logger,
+		unknownTaskWait:          unknownTaskWait,
+		now:                      time.Now,
+		lostReplyNotFoundWait:    lostReplyNotFoundWait,
+		lostReplyUnreachableWait: lostReplyUnreachableWait,
 	}
 }
 
@@ -194,7 +209,8 @@ func (c *Client) submit(ctx context.Context, payload map[string]any) ([]json.Raw
 // the task was still processing when the server stopped waiting, in which case
 // the API continues it as async and Run polls for it the same way. Unlike Poll,
 // Run never fails a task for getResponse having no record of it: its submission
-// already showed that the API received it.
+// already showed that the API received it. A sync task whose reply was lost is
+// read back with getTaskDetails when that can work (see canReadBack).
 func (c *Client) Run(ctx context.Context, model string, args []string, opts RunOptions) ([]json.RawMessage, error) {
 	if model == "" {
 		return nil, ErrModelRequired
@@ -314,8 +330,13 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 	// Submit the request to the API.
 	initialResults, err := c.submit(ctx, payload)
 	if err != nil {
-		if _, lost := errors.AsType[*transport.ConnectionLostError](err); lost && deliveryMethod == string(DeliveryMethodAsync) {
-			return nil, fmt.Errorf("%w. If it was, wait for it with: runware result %s", err, taskUUID)
+		if _, lost := errors.AsType[*transport.ConnectionLostError](err); lost {
+			if deliveryMethod == string(DeliveryMethodAsync) {
+				return nil, fmt.Errorf("%w. If it was, wait for it with: runware result %s", err, taskUUID)
+			}
+			if canReadBack(taskType, payload) {
+				return c.readLostReply(ctx, taskUUID, opts.PollInterval, err)
+			}
 		}
 		return nil, err
 	}
@@ -340,6 +361,147 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 	}
 
 	return initialResults, nil
+}
+
+// detailsTaskTypes are the task types the API records for getTaskDetails. Any
+// other type answers taskNotFound.
+var detailsTaskTypes = map[string]struct{}{
+	"imageInference":         {},
+	"3dInference":            {},
+	"imageCaption":           {},
+	"videoCaption":           {},
+	"caption":                {},
+	"audioTranscription":     {},
+	"promptEnhance":          {},
+	"imageUpscale":           {},
+	"upscale":                {},
+	"imageBackgroundRemoval": {},
+	"removeBackground":       {},
+	"imageMasking":           {},
+	"photoMaker":             {},
+	"videoInference":         {},
+	"audioInference":         {},
+	"textInference":          {},
+	"vectorize":              {},
+	"training":               {},
+	"tools":                  {},
+}
+
+// canReadBack reports whether a sync task whose reply was lost can be read back
+// with getTaskDetails: its type must be recorded, and it must have one result,
+// since getTaskDetails returns only one result of a task that has several.
+// promptEnhance counts its results in promptVersions.
+func canReadBack(taskType string, payload map[string]any) bool {
+	_, recorded := detailsTaskTypes[taskType]
+	return recorded && extractInt(payload, "numberResults") <= 1 && extractInt(payload, "promptVersions") <= 1
+}
+
+// retryableRead reports whether a failed getTaskDetails read is worth another
+// within lostReplyUnreachableWait: the connection failed or the read timed out
+// (its context.DeadlineExceeded is a net.Error), the API answered with an error
+// it marks retryable, such as a rate limit or a server error, or a gateway
+// answered with a 5xx page. These are most likely in the outage that lost the
+// reply.
+func retryableRead(err error) bool {
+	if transport.IsConnectionError(err) {
+		return true
+	}
+	if re, ok := errors.AsType[*transport.RunwareError](err); ok {
+		return re.Retryable
+	}
+	if bad, ok := errors.AsType[*transport.UnreadableReplyError](err); ok {
+		return bad.StatusCode >= http.StatusInternalServerError
+	}
+	return false
+}
+
+// readLostReply reads the result of a sync task whose reply was lost with
+// getTaskDetails, every interval, until it is there or the context ends. It
+// waits while the task is recorded with no outcome yet, through taskNotFound
+// for lostReplyNotFoundWait from the start, and through reads that fail in a
+// way retryableRead accepts for lostReplyUnreachableWait in a row, which also
+// bounds each read. A task that failed comes back with its own error, and
+// any other failed read gives up with lost, which names the task. Stopped by
+// the caller, it still names the task.
+func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval time.Duration, lost error) ([]json.RawMessage, error) {
+	if interval <= 0 {
+		interval = 2 * time.Second
+	}
+	c.logger.Info("reply lost, reading the result back with getTaskDetails", "taskUUID", taskID)
+
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	start := time.Now()
+	var unreachableSince time.Time
+
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, &readBackStoppedError{
+				lost:  lost,
+				cause: ctx.Err(),
+			}
+		case <-ticker.C:
+		}
+
+		// A read can wait on a reconnect or a timeout far longer than the wait
+		// for reads that fail, so it gets what is left of that wait, and none is
+		// sent once the wait is spent.
+		readStart := time.Now()
+		budget := c.lostReplyUnreachableWait
+		if !unreachableSince.IsZero() {
+			budget -= time.Since(unreachableSince)
+		}
+		if budget <= 0 {
+			return nil, lost
+		}
+		readCtx, cancelRead := context.WithTimeout(ctx, budget)
+		data, err := c.transport.Send(readCtx, []any{
+			&GetTaskDetailsRequest{
+				TaskType: taskTypeGetTaskDetails,
+				TaskUUID: taskID,
+			},
+		})
+		cancelRead()
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, &readBackStoppedError{
+					lost:  lost,
+					cause: ctx.Err(),
+				}
+			}
+			re, ok := errors.AsType[*transport.RunwareError](err)
+			if ok && re.RawCode == "taskNotFound" && time.Since(start) < c.lostReplyNotFoundWait {
+				// The API answered, so the connection is back.
+				unreachableSince = time.Time{}
+				continue
+			}
+			if retryableRead(err) {
+				if unreachableSince.IsZero() {
+					unreachableSince = readStart
+				}
+				if time.Since(unreachableSince) < c.lostReplyUnreachableWait {
+					continue
+				}
+			}
+			return nil, lost
+		}
+		unreachableSince = time.Time{}
+		if len(data) == 0 {
+			continue
+		}
+
+		var details taskDetailsItem
+		if err := json.Unmarshal(data[0], &details); err != nil {
+			return nil, lost
+		}
+		if len(details.Response.Errors) > 0 {
+			return nil, &details.Response.Errors[0]
+		}
+		if len(details.Response.Data) > 0 {
+			return details.Response.Data, nil
+		}
+	}
 }
 
 func hasProcessingItem(items []json.RawMessage) bool {

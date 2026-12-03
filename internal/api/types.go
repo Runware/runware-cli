@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/runware/runware-cli/internal/api/transport"
 )
 
 // RunOptions configures the behavior of Client.Run.
@@ -17,8 +18,9 @@ type RunOptions struct {
 	// Accepted values: "sync", "async". Empty means resolve from schema or payload.
 	DeliveryMethod string
 
-	// PollInterval is the interval between getResponse polls while Run waits for a result.
-	// Defaults to 2 seconds when zero.
+	// PollInterval is the interval between reads while Run waits for a result:
+	// getResponse polls, and getTaskDetails reads of a sync task whose reply was
+	// lost. Defaults to 2 seconds when zero.
 	PollInterval time.Duration
 
 	// OnProgress is called with the reported progress percentage (0–100) during async
@@ -221,6 +223,24 @@ type VideoInferenceResult struct {
 type GetResponseRequest struct {
 	TaskType TaskType  `json:"taskType"`
 	TaskUUID uuid.UUID `json:"taskUUID"`
+}
+
+// GetTaskDetailsRequest asks for the recorded request and response of a task.
+type GetTaskDetailsRequest struct {
+	TaskType TaskType  `json:"taskType"`
+	TaskUUID uuid.UUID `json:"taskUUID"`
+}
+
+// taskDetailsItem is the part of a getTaskDetails item that carries the task's
+// outcome: its results, or the errors it failed with. Both are empty while the
+// task runs.
+type taskDetailsItem struct {
+	Response taskDetailsResponse `json:"response"`
+}
+
+type taskDetailsResponse struct {
+	Data   []json.RawMessage        `json:"data"`
+	Errors []transport.RunwareError `json:"errors"`
 }
 
 // pollResponseItem is the minimal shape of each item returned by a getResponse
