@@ -75,7 +75,6 @@ const (
 	testBlockingReferences           = `{"blocking":[{"appId":"img-gen","appVersionNumber":7,"kind":"current-app-version"}],"rollbackTargets":[{"appId":"img-gen","appVersionNumber":3,"kind":"rollback-target"}]}`
 	testRollbackReferences           = `{"blocking":[],"rollbackTargets":[{"appId":"img-gen","appVersionNumber":3,"kind":"rollback-target"}]}`
 	testSettingsEnabled              = `{"available":true,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":536870912000,"uploadSessionTtlSeconds":86400},"usage":{"storedBytes":12884901888}}`
-	testSettingsWithoutUsage         = `{"available":true,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":536870912000,"uploadSessionTtlSeconds":86400}}`
 	testSettingsDisabledWithUsage    = `{"available":false,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":268435456000,"uploadSessionTtlSeconds":86400},"usage":{"storedBytes":0}}`
 	testSettingsDisabled             = `{"available":false,"limits":{"maxStoredBytes":1099511627776,"maxFileBytes":268435456000,"maxFilesPerVolume":100000,"maxMountedBytesPerAppVersion":268435456000,"uploadSessionTtlSeconds":86400}}`
 	testNotImplemented               = `{"type":"https://docs.runware.ai/serverless/errors#not-implemented","title":"Not Implemented","status":501,"detail":"Not Implemented"}`
@@ -845,13 +844,13 @@ func TestVolumesDeleteNeverReportsARefusalAsDeleted(t *testing.T) {
 			name:   "delete not implemented",
 			refs:   ok(testNoReferences),
 			delete: answer(http.StatusNotImplemented, testNotImplemented),
-			want:   []string{"501 Not Implemented", "Volume model-weights was not deleted", "never had files published", "no app version uses"},
+			want:   []string{"501 Not Implemented", "Volume model-weights was not deleted", "this API release deletes only", "never had files published", "no app version uses", "retry once it supports"},
 		},
 		{
 			name:   "confirmed rollback loss not implemented",
 			refs:   ok(testRollbackReferences),
 			delete: answer(http.StatusNotImplemented, testNotImplemented),
-			want:   []string{"501 Not Implemented", "Volume model-weights was not deleted", "never had files published"},
+			want:   []string{"501 Not Implemented", "Volume model-weights was not deleted", "this API release deletes only", "never had files published"},
 		},
 		{
 			name: "references not implemented",
@@ -998,9 +997,12 @@ func TestVolumesFilesKeepsTheRetryAdviceAfterStaleCursors(t *testing.T) {
 	}
 }
 
-func TestVolumesDeleteHelpSaysWhichVolumesTheAPIDeletes(t *testing.T) {
+func TestVolumesDeleteHelpSaysWhichVolumesAnOlderAPIDeletes(t *testing.T) {
 	long := oneLine(newVolumesDeleteCmd(log.New(io.Discard)).Long)
-	requireOutput(t, long, "never had files published", "no app version uses", "501 Not Implemented")
+	requireOutput(t, long, "An older API release deletes only", "never had files published", "no app version uses", "501 Not Implemented")
+	if strings.Contains(long, "For now") {
+		t.Fatalf("help still says the API never deletes a published Volume:\n%s", long)
+	}
 	if strings.Contains(long, "can be deleted") {
 		t.Fatalf("help still says a Volume older versions use can be deleted:\n%s", long)
 	}
@@ -1075,15 +1077,19 @@ func TestVolumesSettingsJSONLeavesUsageToUsage(t *testing.T) {
 	if run.err != nil {
 		t.Fatal(run.err)
 	}
-	var got serverlessapi.VolumeSettings
+	var got map[string]json.RawMessage
 	if err := json.Unmarshal([]byte(run.stdout), &got); err != nil {
 		t.Fatalf("decode: %v\n%s", err, run.stdout)
 	}
-	if got.Usage != nil {
+	if _, ok := got["usage"]; ok {
 		t.Fatalf("settings prints the usage, which 'volumes usage' shows:\n%s", run.stdout)
 	}
-	if got.Limits.MaxStoredBytes == 0 {
-		t.Fatalf("settings lacks the limits:\n%s", run.stdout)
+	var settings serverlessapi.VolumeSettings
+	if err := json.Unmarshal([]byte(run.stdout), &settings); err != nil {
+		t.Fatalf("decode: %v\n%s", err, run.stdout)
+	}
+	if !settings.Available || settings.Limits.MaxStoredBytes != 1099511627776 {
+		t.Fatalf("settings lacks the access or the limits:\n%s", run.stdout)
 	}
 }
 
@@ -1135,22 +1141,6 @@ func TestVolumesUsageFailsAfterPrintingWhenNotEnabled(t *testing.T) {
 	var got volumeUsageResult
 	if err := json.Unmarshal([]byte(run.stdout), &got); err != nil {
 		t.Fatalf("JSON output did not print the usage before failing: %v\n%s", err, run.stdout)
-	}
-}
-
-// An API without usage must not hide that Shared Volumes are not enabled.
-func TestVolumesUsageSaysNotEnabledWhenTheAPISendsNoUsage(t *testing.T) {
-	api := newVolumeAPI(t, map[string][]stubResponse{
-		"GET " + testVolumeSettings: ok(testSettingsDisabled),
-	})
-
-	run := runVolumesTable(t, api, testUsageCommand)
-
-	if !errors.Is(run.err, errVolumesNotEnabled) {
-		t.Fatalf("err = %v, want %v", run.err, errVolumesNotEnabled)
-	}
-	if run.stdout != "" {
-		t.Fatalf("usage printed output without the API's usage:\n%s", run.stdout)
 	}
 }
 
@@ -1249,22 +1239,6 @@ func TestVolumesUsageJSONKeepsBytes(t *testing.T) {
 	}
 	if strings.Contains(run.stderr, volumeUsageNote) {
 		t.Fatalf("JSON output printed the table note on stderr:\n%s", run.stderr)
-	}
-}
-
-// Settings without usage must not print zero stored bytes.
-func TestVolumesUsageFailsWhenTheAPISendsNoUsage(t *testing.T) {
-	api := newVolumeAPI(t, map[string][]stubResponse{
-		"GET " + testVolumeSettings: ok(testSettingsWithoutUsage),
-	})
-
-	run := runVolumesTable(t, api, testUsageCommand)
-
-	if !errors.Is(run.err, errVolumeUsageMissing) {
-		t.Fatalf("err = %v, want %v", run.err, errVolumeUsageMissing)
-	}
-	if run.stdout != "" {
-		t.Fatalf("usage printed output without the API's usage:\n%s", run.stdout)
 	}
 }
 

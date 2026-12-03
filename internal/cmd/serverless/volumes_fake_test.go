@@ -126,6 +126,8 @@ type putFake struct {
 	pageSize           int
 	notAfter           time.Time
 	statementOrg       uuid.UUID
+	accountOrg         uuid.UUID // the organization the account details call answers
+	accountFails       bool      // the account details call answers an error
 	badSignature       bool
 	maxFileBytes       int64
 	limitOnDeclare     *fakeLimit
@@ -169,6 +171,7 @@ func newPutFake(t *testing.T) *putFake {
 		notAfter: time.Now().Add(time.Hour),
 	}
 	f.statementOrg = f.org
+	f.accountOrg = f.org
 	f.api = httptest.NewServer(http.HandlerFunc(f.serveAPI))
 	f.upload = httptest.NewTLSServer(http.HandlerFunc(f.servePart))
 	t.Cleanup(f.api.Close)
@@ -179,6 +182,7 @@ func newPutFake(t *testing.T) *putFake {
 	t.Setenv("USERPROFILE", f.home) // os.UserHomeDir reads it on Windows
 	t.Setenv("RUNWARE_API_KEY", "test-key")
 	t.Setenv("RUNWARE_SERVERLESS_BASE_URL", f.api.URL)
+	t.Setenv("RUNWARE_BASE_URL", f.api.URL+fakeInferencePath)
 	t.Setenv(config.OrganizationFromEnvVar, f.org.String())
 	t.Setenv("RUNWARE_ENV", "")
 	t.Setenv("GH_TOKEN", "")
@@ -300,6 +304,33 @@ func (f *putFake) statement() put.KeyPairStatement {
 	}
 }
 
+// fakeInferencePath is where the fake answers the inference API.
+const fakeInferencePath = "/inference"
+
+// serveAccountDetails answers the account details call with accountOrg, or
+// with an error when accountFails is set.
+func (f *putFake) serveAccountDetails(w http.ResponseWriter) {
+	if f.accountFails {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
+			memberErrors: []map[string]any{
+				{
+					"code":    "serviceUnavailable",
+					"message": "try again later",
+				},
+			},
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"data": []map[string]any{
+			{
+				"taskType":         "accountManagement",
+				"organizationUUID": f.accountOrg.String(),
+			},
+		},
+	})
+}
+
 func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
@@ -339,8 +370,20 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 		call += "?environment=" + env
 	}
 	f.calls = append(f.calls, call)
-	if r.Header.Get("Authorization") != "Bearer test-key" || f.keyRevoked {
+	keyRefused := r.Header.Get("Authorization") != "Bearer test-key" || f.keyRevoked
+	if keyRefused && r.URL.Path == fakeInferencePath {
+		// The inference API answers in its own error format.
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			memberErrors: []map[string]any{{"code": "invalidApiKey", "message": "invalid key"}},
+		})
+		return
+	}
+	if keyRefused {
 		writeProblem(w, http.StatusUnauthorized, "unauthorized", "no key", nil)
+		return
+	}
+	if r.URL.Path == fakeInferencePath && r.Method == http.MethodPost {
+		f.serveAccountDetails(w)
 		return
 	}
 	seg := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/"), "/")

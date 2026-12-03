@@ -174,6 +174,19 @@ func newReleaseKey(t *testing.T) *ecdsa.PrivateKey {
 	return key
 }
 
+// currentStatement returns the shared vectors' statement with the given signing key version,
+// valid now, and its signature by signer.
+func currentStatement(t *testing.T, version uint32, signer *ecdsa.PrivateKey) (spec statementSpec, raw, signature []byte) {
+	t.Helper()
+	now := time.Now()
+	spec = baseSpec(loadVectors(t))
+	spec.version = version
+	spec.issuedAt = now.Add(-time.Minute)
+	spec.notAfter = now.Add(time.Hour)
+	raw = join(spec.fields())
+	return spec, raw, sign(t, signer, raw)
+}
+
 func sign(t *testing.T, key *ecdsa.PrivateKey, statement []byte) []byte {
 	t.Helper()
 	digest := sha256.Sum256(statement)

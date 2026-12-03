@@ -34,6 +34,11 @@ var fromOnlyConflictFlags = []string{
 
 const appNameFlag = "name"
 
+// shmSizeFlag sets the worker's /dev/shm size in MiB on deploy and apps scale.
+const shmSizeFlag = "shm-size"
+
+const shmSizeHelp = "Size of the worker's /dev/shm in MiB (server default 2048, or the worker's memory when smaller; at least 64, at most the worker's memory, which --gpu-type and --gpus-per-worker set). /dev/shm in use counts against the worker's memory, and a change makes the next worker start cold"
+
 // createOnlyDeployFlags apply to CreateApp only. On an existing app a flag is
 // accepted when its value matches the app, and a changed value is rejected, so
 // a leftover create invocation cannot wipe environment variables or silently
@@ -41,6 +46,7 @@ const appNameFlag = "name"
 // is not here: it replaces the mounts of the version an update records.
 var createOnlyDeployFlags = []string{
 	"gpu-type",
+	"region",
 	appNameFlag,
 	"max-workers",
 	"idle-ttl",
@@ -50,6 +56,7 @@ var createOnlyDeployFlags = []string{
 	"fallback-gpu-type",
 	"min-available-workers",
 	"available-workers-pct",
+	shmSizeFlag,
 	volumeFlag,
 	"secret",
 	envVarFlag,
@@ -171,6 +178,7 @@ func newDeployCmd(logger *log.Logger) *cobra.Command {
 		scalingDelay        int32
 		baseImage           string
 		gpuType             string
+		region              string
 		requirements        []string
 		extraIndexURLs      []string
 		minWorkers          int32
@@ -178,6 +186,7 @@ func newDeployCmd(logger *log.Logger) *cobra.Command {
 		fallbackGPUType     string
 		minAvailableWorkers int32
 		availableWorkersPct int32
+		shmSizeMib          int32
 		srcDir              string
 		containerDir        string
 		from                string
@@ -207,10 +216,10 @@ with the same --id and environment uploads a new source, records version N+1,
 and rolls it when the build is ready. A source update on a stopped application
 is 409.
 
-Create-only flags are --gpu-type, --name, --max-workers, --idle-ttl,
+Create-only flags are --region, --gpu-type, --name, --max-workers, --idle-ttl,
 --scaling-delay, --min-workers, --gpus-per-worker, --fallback-gpu-type,
---min-available-workers, --available-workers-pct, --volume, --secret,
---env-var and --env-file.
+--min-available-workers, --available-workers-pct, --shm-size, --volume,
+--secret, --env-var and --env-file.
 
 On an existing copy, a create-only flag is accepted when its value matches the
 app, and a changed value is rejected; one error names every changed flag.
@@ -219,6 +228,12 @@ change environment variables with 'apps env-vars', and the display name with
 'apps rename'. --volume is still always rejected on an existing app, because
 the app read does not return volumes, so a repeated path cannot be told from a
 changed one.
+
+--region selects one region on create; omitted means global, where the
+platform picks where the app runs. See 'regions list' for allowed regions.
+Later deploys keep that region. To pin a global app to where it already runs,
+use 'apps pin-region'. To move an app, create another one. The API hostname
+stays the same for every region.
 
 A code deploy takes a Python entry file. The whole source directory is zipped
 and submitted as the application source, so the entry file can import its own
@@ -348,6 +363,11 @@ paths and an invoke example once the application is active.`,
     --id my-echo --gpu-type l40s`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("region") {
+				if err := validateRegion(region); err != nil {
+					return err
+				}
+			}
 			if err := validateWaitFlags(cmd, wait, timeout); err != nil {
 				return err
 			}
@@ -423,6 +443,11 @@ paths and an invoke example once the application is active.`,
 			}
 			if cmd.Flags().Changed("available-workers-pct") {
 				if err := validateAvailableWorkersPct(availableWorkersPct); err != nil {
+					return err
+				}
+			}
+			if cmd.Flags().Changed(shmSizeFlag) {
+				if err := validateShmSize(shmSizeMib); err != nil {
 					return err
 				}
 			}
@@ -541,6 +566,7 @@ paths and an invoke example once the application is active.`,
 				app, err = client.CreateApp(cmd.Context(), serverlessapi.AppCreate{
 					AppId:                id,
 					AppName:              name,
+					Regions:              createRegions(region),
 					AppSource:            *appSource,
 					Volumes:              appVolumes,
 					Mounts:               appMounts,
@@ -556,6 +582,7 @@ paths and an invoke example once the application is active.`,
 						FallbackGpuType:     manifestStringPtr(cmd, "fallback-gpu-type", fallbackGPUType, manifest.Compute.FallbackGpuType),
 						MinAvailableWorkers: manifestInt32Ptr(cmd, "min-available-workers", minAvailableWorkers, manifest.Compute.MinAvailableWorkers),
 						AvailableWorkersPct: manifestInt32Ptr(cmd, "available-workers-pct", availableWorkersPct, manifest.Compute.AvailableWorkersPct),
+						ShmSizeMib:          manifestInt32Ptr(cmd, shmSizeFlag, shmSizeMib, manifest.Compute.ShmSizeMib),
 					},
 				})
 			}
@@ -637,6 +664,7 @@ paths and an invoke example once the application is active.`,
 	}
 
 	cmd.Flags().StringVar(&srcDir, "src-dir", "", "Directory to package as the application source (default: the working directory; code deploys only)")
+	cmd.Flags().StringVar(&region, "region", "", "Region for a new app (default: global; see 'serverless regions list'); create only")
 	cmd.Flags().StringVar(&containerDir, "container", "", "Directory whose root contains Dockerfile and container.yaml")
 	cmd.Flags().StringVar(&from, "from", "", "URL of a packaged source to fetch and deploy as a new application, reading its "+manifestFile)
 	cmd.Flags().StringArrayVar(&volumes, volumeFlag, nil, "Absolute path inside the app backed by persistent node-local storage; immutable after create (repeatable)")
@@ -663,6 +691,7 @@ paths and an invoke example once the application is active.`,
 	cmd.Flags().StringVar(&fallbackGPUType, "fallback-gpu-type", "", "Secondary GPU type if the preferred type is unavailable")
 	cmd.Flags().Int32Var(&minAvailableWorkers, "min-available-workers", 0, "Minimum idle workers kept as a buffer")
 	cmd.Flags().Int32Var(&availableWorkersPct, "available-workers-pct", 0, "Idle-worker buffer as a percentage of load (0-100)")
+	cmd.Flags().Int32Var(&shmSizeMib, shmSizeFlag, 0, shmSizeHelp)
 	cmd.Flags().BoolVar(&wait, "wait", false, "Poll until the application is active or failed")
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Maximum time to wait (0 = no limit)")
 	cmd.Flags().DurationVar(&pollInterval, "poll-interval", 2*time.Second, "Polling interval when waiting for the application")
@@ -700,6 +729,13 @@ func resolveDeployTarget(cmd *cobra.Command, client *serverlessapi.Client, id, g
 		)
 	}
 	if err := requireEnvironment(cmd.Context(), client, commandEnvironment(cmd)); err != nil {
+		return false, err
+	}
+	region, err := cmd.Flags().GetString("region")
+	if err != nil {
+		return false, err
+	}
+	if err := checkRegionAllowed(cmd, client, region); err != nil {
 		return false, err
 	}
 	return false, validateCreateDeployGPU(gpuType)
@@ -797,6 +833,19 @@ func validateRequirementIndexURLs(requirements []string) error {
 	return nil
 }
 
+// minShmSizeMib is the smallest /dev/shm the API accepts. The largest is the
+// worker's memory, which only the server knows, so that bound stays its 422.
+const minShmSizeMib = 64
+
+// validateShmSize refuses a size the API would reject, before deploy builds and
+// uploads the source.
+func validateShmSize(n int32) error {
+	if n < minShmSizeMib {
+		return fmt.Errorf("--shm-size must be at least %d MiB", minShmSizeMib)
+	}
+	return nil
+}
+
 func validateExtraIndexURL(raw string) error {
 	parsed, err := url.Parse(raw)
 	if err != nil || !httpScheme(parsed.Scheme) || parsed.Host == "" || parsed.User != nil {
@@ -865,6 +914,14 @@ func validateUpdateDeployFlags(cmd *cobra.Command, app *serverlessapi.App) error
 func createOnlyFlagMatches(cmd *cobra.Command, app *serverlessapi.App, name string) (bool, error) {
 	cfg := app.Configuration
 	switch name {
+	case "region":
+		got, err := cmd.Flags().GetString(name)
+		// An app without regions runs globally.
+		current := app.Regions
+		if len(current) == 0 {
+			current = []string{globalRegion}
+		}
+		return err == nil && slices.Equal(current, []string{got}), err
 	case "gpu-type":
 		got, err := cmd.Flags().GetString(name)
 		return err == nil && sameOptionalString(got, cfg.GpuType), err
@@ -888,6 +945,8 @@ func createOnlyFlagMatches(cmd *cobra.Command, app *serverlessapi.App, name stri
 		return sameOptionalInt32Flag(cmd, name, cfg.MinAvailableWorkers)
 	case "available-workers-pct":
 		return sameOptionalInt32Flag(cmd, name, cfg.AvailableWorkersPct)
+	case shmSizeFlag:
+		return sameInt32Flag(cmd, name, cfg.ShmSizeMib)
 	case "volume":
 		return false, nil
 	case "secret":
@@ -996,7 +1055,9 @@ func envFlagsMatchApp(cmd *cobra.Command, app *serverlessapi.App) (bool, error) 
 // in environment, under defaultEnvironment.
 func createOnlyDeployHint(name, environment, defaultEnvironment string) string {
 	switch name {
-	case "gpu-type", "max-workers", "idle-ttl", "scaling-delay", "min-workers", "gpus-per-worker", "fallback-gpu-type", "min-available-workers", "available-workers-pct":
+	case "region":
+		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", "pin-region") + "' to pin a global app to where it runs; create another app to move it"
+	case "gpu-type", "max-workers", "idle-ttl", "scaling-delay", "min-workers", "gpus-per-worker", "fallback-gpu-type", "min-available-workers", "available-workers-pct", shmSizeFlag:
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", "scale") + "' to change worker configuration"
 	case envVarFlag, "env-file":
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", envVarsGroup) + "' to change environment variables"

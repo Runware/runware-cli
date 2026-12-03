@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/runware/runware-cli/internal/api/transport"
 	"github.com/runware/runware-cli/internal/config"
 	"github.com/runware/runware-cli/internal/output"
 	"github.com/runware/runware-cli/internal/volumes/keypair"
@@ -403,6 +404,215 @@ func TestPutRequiresOrganization(t *testing.T) {
 				t.Errorf("the API was called: %v", calls)
 			}
 		})
+	}
+}
+
+// lookupCounter is a LookupOrganization that answers org or err and counts its calls.
+type lookupCounter struct {
+	org   uuid.UUID
+	err   error
+	calls int
+}
+
+func (l *lookupCounter) lookup(context.Context) (uuid.UUID, error) {
+	l.calls++
+	return l.org, l.err
+}
+
+// Without a configured organization, put checks the statement against the API key's organization.
+func TestPutWithoutOrganizationUsesTheAPIKeysOrganization(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	dir := standardTree(t, e)
+	opts := e.options(e.cloud.newVolume("model-weights", ""), dir)
+	opts.Organization = ""
+	lookup := &lookupCounter{org: e.vec.org}
+	opts.LookupOrganization = lookup.lookup
+
+	if _, err := Run(t.Context(), opts); err != nil {
+		t.Fatal(err)
+	}
+	if lookup.calls != 1 {
+		t.Errorf("the organization was looked up %d times, want once", lookup.calls)
+	}
+	requireFiles(t, e, opts.Volume, expectedFiles(t, dir, ""))
+}
+
+// A configured organization is used as it is: no lookup, and a statement for another organization is refused as before.
+func TestPutWithConfiguredOrganizationMakesNoLookup(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	dir := standardTree(t, e)
+	lookup := &lookupCounter{org: e.vec.org}
+
+	opts := e.options(e.cloud.newVolume("model-weights", ""), dir)
+	opts.LookupOrganization = lookup.lookup
+	if _, err := Run(t.Context(), opts); err != nil {
+		t.Fatal(err)
+	}
+
+	other := e.options(e.cloud.newVolume("other", ""), dir)
+	other.Organization = uuid.NewString()
+	other.LookupOrganization = lookup.lookup
+	_, err := Run(t.Context(), other)
+	if !errors.Is(err, keypair.ErrStatement) || !strings.Contains(err.Error(), "organization") || strings.Contains(err.Error(), "API key") {
+		t.Errorf("another organization: error = %v, want the statement refused for its organization as before", err)
+	}
+	if lookup.calls != 0 {
+		t.Errorf("the organization was looked up %d times with one configured", lookup.calls)
+	}
+}
+
+// A statement for another organization than the API key's stops put before it hashes, seals or opens a session.
+func TestPutRefusesStatementForAnotherThanTheLookedUpOrganization(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	dir := standardTree(t, e)
+	opts := e.options(e.cloud.newVolume("model-weights", ""), dir)
+	opts.Organization = ""
+	other := uuid.New()
+	opts.LookupOrganization = (&lookupCounter{org: other}).lookup
+
+	_, err := Run(t.Context(), opts)
+
+	if !errors.Is(err, keypair.ErrStatement) {
+		t.Fatalf("error = %v, want a refused statement", err)
+	}
+	if !strings.Contains(err.Error(), other.String()) || !strings.Contains(err.Error(), "API key") {
+		t.Errorf("error %q does not name the API key's organization %s", err, other)
+	}
+	if n := e.cloud.count("open") + e.cloud.count("declare"); n != 0 {
+		t.Errorf("%d upload calls were made after the refusal: %v", n, e.cloud.callLog())
+	}
+	if e.keys.sealed() != 0 || e.hashedCount() != 0 {
+		t.Errorf("%d keys sealed and %d files hashed before the refusal", e.keys.sealed(), e.hashedCount())
+	}
+}
+
+// A failed lookup stops put before any work and says how to configure the organization instead.
+func TestPutRefusesWhenTheLookupFails(t *testing.T) {
+	t.Setenv("RUNWARE_DASHBOARD_URL", "")
+	cases := map[string]*lookupCounter{
+		"lookup error":    {err: errors.New("connection refused")},
+		"no organization": {org: uuid.Nil},
+	}
+	for name, lookup := range cases {
+		t.Run(name, func(t *testing.T) {
+			e := newTestEnv(t)
+			dir := standardTree(t, e)
+			opts := e.options(e.cloud.newVolume("model-weights", ""), dir)
+			opts.Organization = ""
+			opts.LookupOrganization = lookup.lookup
+
+			_, err := Run(t.Context(), opts)
+
+			if !errors.Is(err, ErrNoOrganization) {
+				t.Fatalf("error = %v, want ErrNoOrganization", err)
+			}
+			for _, want := range []string{"the organization the API key belongs to could not be determined", "to skip this lookup", config.OrganizationFromEnvVar, `"organization: <id>"`} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not mention %q", err, want)
+				}
+			}
+			if lookup.err != nil && !strings.Contains(err.Error(), lookup.err.Error()) {
+				t.Errorf("error %q does not give the lookup's cause", err)
+			}
+			if calls := e.cloud.callLog(); len(calls) != 0 {
+				t.Errorf("the API was called: %v", calls)
+			}
+			if e.keys.sealed() != 0 || e.hashedCount() != 0 {
+				t.Errorf("%d keys sealed and %d files hashed after a failed lookup", e.keys.sealed(), e.hashedCount())
+			}
+		})
+	}
+}
+
+// An interrupt and a missing or refused API key pass through the lookup as they are, without the hint about the organization.
+func TestPutPassesTheLookupsInterruptAndAPIKeyErrorsThrough(t *testing.T) {
+	cases := map[string]error{
+		"interrupt":       context.Canceled,
+		"no API key":      transport.ErrNoAPIKey,
+		"API key refused": &transport.RunwareError{Code: transport.CodeAuth, RawCode: "unauthorized", Message: "invalid API key"},
+	}
+	for name, cause := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			e := newTestEnv(t)
+			dir := standardTree(t, e)
+			opts := e.options(e.cloud.newVolume("model-weights", ""), dir)
+			opts.Organization = ""
+			opts.LookupOrganization = (&lookupCounter{err: cause}).lookup
+
+			_, err := Run(t.Context(), opts)
+
+			if !errors.Is(err, cause) {
+				t.Fatalf("error = %v, want %v", err, cause)
+			}
+			if re, ok := errors.AsType[*transport.RunwareError](cause); ok {
+				if got, _ := errors.AsType[*transport.RunwareError](err); got != re {
+					t.Errorf("error = %v, want the API's answer kept", err)
+				}
+			}
+			if errors.Is(err, ErrNoOrganization) || strings.Contains(err.Error(), config.OrganizationFromEnvVar) {
+				t.Errorf("error %q gives the hint about the organization", err)
+			}
+			if calls := e.cloud.callLog(); len(calls) != 0 {
+				t.Errorf("the API was called: %v", calls)
+			}
+			if e.keys.sealed() != 0 || e.hashedCount() != 0 {
+				t.Errorf("%d keys sealed and %d files hashed after a failed lookup", e.keys.sealed(), e.hashedCount())
+			}
+		})
+	}
+}
+
+// A path that does not exist is reported before the lookup, which it neither waits for nor is hidden by.
+func TestPutReadsThePathsBeforeTheLookup(t *testing.T) {
+	t.Parallel()
+	for _, lookupErr := range []error{nil, errors.New("connection refused")} {
+		e := newTestEnv(t)
+		opts := e.options(e.cloud.newVolume("model-weights", ""), filepath.Join(e.srcDir, "mistyped"))
+		opts.Organization = ""
+		lookup := &lookupCounter{org: e.vec.org, err: lookupErr}
+		opts.LookupOrganization = lookup.lookup
+
+		_, err := Run(t.Context(), opts)
+
+		if !errors.Is(err, os.ErrNotExist) || errors.Is(err, ErrNoOrganization) {
+			t.Errorf("lookup error %v: error = %v, want the missing path", lookupErr, err)
+		}
+		if lookup.calls != 0 {
+			t.Errorf("lookup error %v: the organization was looked up %d times for a missing path", lookupErr, lookup.calls)
+		}
+	}
+}
+
+// Missing paths still reach this invocation's saved session when the organization is looked up.
+func TestPutLooksUpTheOrganizationForASavedSessionWhenPathsAreMissing(t *testing.T) {
+	t.Parallel()
+	e := newTestEnv(t)
+	vol := e.cloud.newVolume("weights", "")
+	file := singleFile(t, e, "model.bin", []byte("original"))
+	opts := e.options(vol, file)
+	opts.Organization = ""
+	lookup := &lookupCounter{org: e.vec.org}
+	opts.LookupOrganization = lookup.lookup
+	opts.API = &lostCompletionResponse{API: e.cloud}
+	if _, err := Run(t.Context(), opts); !errors.Is(err, errUploadRetriesExhausted) {
+		t.Fatalf("first put = %v, want publication retries exhausted", err)
+	}
+	if err := os.Remove(file); err != nil {
+		t.Fatal(err)
+	}
+	opts.API = e.cloud
+
+	_, err := Run(t.Context(), opts)
+
+	if !errors.Is(err, os.ErrNotExist) || !strings.Contains(err.Error(), "may have published") {
+		t.Fatalf("error = %v, want the missing path and the publication uncertainty", err)
+	}
+	if lookup.calls != 2 || e.cloud.count("abort") != 1 {
+		t.Errorf("lookups = %d, calls = %v, want the saved session found and aborted", lookup.calls, e.cloud.callLog())
 	}
 }
 

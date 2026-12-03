@@ -17,6 +17,9 @@ import (
 
 const testSequence = 3
 
+// badSignature is the reason Verify gives for a signature the statement's key does not verify.
+const badSignature = "signature does not verify"
+
 var testOtherOrg = [16]byte(uuid.MustParse("5d0a7c1e-8b3f-4f62-a9d4-3e6b1c2f7a80"))
 
 type fieldEdit func(fields [][]byte) [][]byte
@@ -174,17 +177,17 @@ func TestVerifyStatementRefuses(t *testing.T) {
 		},
 		{
 			name:     "signed by a key that is not a release key",
-			reason:   "signature does not verify",
+			reason:   badSignature,
 			signWith: other,
 		},
 		{
 			name:   "changed after signing",
-			reason: "signature does not verify",
+			reason: badSignature,
 			tamper: true,
 		},
 		{
 			name:     "no signature",
-			reason:   "signature does not verify",
+			reason:   badSignature,
 			unsigned: true,
 		},
 		{
@@ -479,7 +482,7 @@ func TestVerifyChecksTheKeyOfTheStatementsVersion(t *testing.T) {
 
 			marks := readMarks(t, dir)
 			if tc.refused {
-				if !errors.Is(err, ErrStatement) || !strings.Contains(err.Error(), "signature does not verify") {
+				if !errors.Is(err, ErrStatement) || !strings.Contains(err.Error(), badSignature) {
 					t.Fatalf("error = %v, want ErrStatement for a bad signature", err)
 				}
 				if marks != nil {
@@ -506,7 +509,6 @@ func TestUnknownPlatformRefusesEverything(t *testing.T) {
 	t.Setenv(StatementKeyEnv, "")
 	v := loadVectors(t)
 	for _, base := range []string{
-		config.DefaultServerlessBaseURL,
 		"https://api.example.com",
 		"https://example.com",
 		"http://localhost:8080",
@@ -551,12 +553,8 @@ func TestNewVerifierAcceptsAStatementSignedByAPlatformKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now()
-	spec := baseSpec(loadVectors(t))
-	spec.issuedAt = now.Add(-time.Minute)
-	spec.notAfter = now.Add(time.Hour)
-	raw := join(spec.fields())
-	if _, err := verifier.Verify(raw, sign(t, signer, raw), spec.org); err != nil {
+	spec, raw, signature := currentStatement(t, testVersion, signer)
+	if _, err := verifier.Verify(raw, signature, spec.org); err != nil {
 		t.Fatal(err)
 	}
 	if mark := readMarks(t, dir)[orgKey(spec.org)]; mark != spec.sequence {

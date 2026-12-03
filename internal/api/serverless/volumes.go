@@ -57,6 +57,9 @@ type VolumeFilePage = gen.VolumeFilePage
 // limits and stored-byte usage.
 type VolumeSettings = gen.VolumeSettings
 
+// VolumeLimits are the organization's effective Shared Volume limits.
+type VolumeLimits = gen.VolumeLimits
+
 // GetVolumeReferencesParams are the query parameters for getVolumeReferences.
 type GetVolumeReferencesParams = gen.GetVolumeReferencesParams
 

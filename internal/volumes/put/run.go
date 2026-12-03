@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/runware/runware-cli/internal/api/transport"
 	"github.com/runware/runware-cli/internal/config"
 	"github.com/runware/runware-cli/pkg/volumeformat"
 )
@@ -51,7 +52,7 @@ var errUploadRetriesExhausted = errors.New("the upload retry limit was reached")
 // Options configures one put.
 type Options struct {
 	Volume       VolumeRef
-	Organization string
+	Organization string // the configured organization id; empty uses LookupOrganization
 	Paths        []string
 	To           string // the Volume directory the paths land under; empty is the root
 	ConfigDir    string // the CLI config directory, holding the hash cache and the resume state
@@ -63,6 +64,11 @@ type Options struct {
 	Progress     io.Writer
 	ProgressTTY  bool         // Progress is a terminal
 	Logger       *slog.Logger // debug events, such as a resumed or discarded session; nil logs nothing
+
+	// LookupOrganization returns the organization the API key belongs to.
+	// Run calls it only when Organization is empty, after reading the paths;
+	// nil makes Organization required.
+	LookupOrganization func(context.Context) (uuid.UUID, error)
 
 	now           func() time.Time
 	sleep         func(context.Context, time.Duration) error
@@ -82,9 +88,34 @@ func Run(ctx context.Context, o Options) (Summary, error) {
 	return r.run(ctx)
 }
 
+// lookupOrganization sets the organization to the one the API key belongs
+// to, or says how to configure one instead. An interrupt and a missing or
+// refused API key pass through as they are, so the CLI exits as for any
+// interrupt or prints its hint about the API key. Any other cause is kept as
+// text only, so an API answer in it does not replace the hint when the error
+// is printed.
+func (r *runner) lookupOrganization(ctx context.Context) error {
+	id, err := r.o.LookupOrganization(ctx)
+	if errors.Is(err, context.Canceled) || transport.IsAuthError(err) {
+		return fmt.Errorf("look up the organization the API key belongs to: %w", err)
+	}
+	if err == nil && id == uuid.Nil {
+		err = errors.New("the account details name no organization")
+	}
+	if err != nil {
+		return fmt.Errorf("%w, and the organization the API key belongs to could not be determined (%s); to skip this lookup, %s",
+			ErrNoOrganization, err.Error(), organizationHelp())
+	}
+	r.org = id
+	r.orgLookedUp = true
+	return nil
+}
+
 type runner struct {
 	o                   Options
 	org                 [16]byte
+	lookupOrg           bool // org is unknown until run looks up the API key's organization
+	orgLookedUp         bool // org is the API key's organization, not a configured one
 	api                 API
 	keys                Keys
 	tr                  Transport
@@ -105,9 +136,13 @@ type runner struct {
 }
 
 func newRunner(o Options) (*runner, error) {
-	org, err := parseOrganization(o.Organization)
-	if err != nil {
-		return nil, err
+	lookupOrg := strings.TrimSpace(o.Organization) == "" && o.LookupOrganization != nil
+	var org [16]byte
+	if !lookupOrg {
+		var err error
+		if org, err = parseOrganization(o.Organization); err != nil {
+			return nil, err
+		}
 	}
 	if o.ConfigDir == "" {
 		return nil, errors.New("volume upload: the config directory is not set")
@@ -119,6 +154,7 @@ func newRunner(o Options) (*runner, error) {
 	r := &runner{
 		o:          o,
 		org:        org,
+		lookupOrg:  lookupOrg,
 		api:        o.API,
 		keys:       o.Keys,
 		tr:         o.Transport,
@@ -179,6 +215,27 @@ func organizationHelp() string {
 
 func (r *runner) run(ctx context.Context) (Summary, error) {
 	sources, err := Walk(r.o.Paths, r.o.To)
+	// Missing paths abort this invocation's saved sessions; any other error
+	// stops put before it reads them.
+	missing := errors.Is(err, ErrNoFiles) || errors.Is(err, os.ErrNotExist)
+	if err != nil && !missing {
+		return Summary{}, err
+	}
+	// The organization is known before the saved sessions are read, which
+	// are filtered by it, and before anything is hashed, sealed or opened.
+	// Missing paths need it only when there are saved sessions to abort, and
+	// a failed lookup then leaves them to expire and reports the paths.
+	if r.lookupOrg {
+		if err != nil && !r.hasSavedState() {
+			return Summary{}, err
+		}
+		if lookupErr := r.lookupOrganization(ctx); lookupErr != nil {
+			if err != nil {
+				return Summary{}, err
+			}
+			return Summary{}, lookupErr
+		}
+	}
 	saved := r.sweep()
 	defer func() {
 		for _, s := range saved {
@@ -186,13 +243,11 @@ func (r *runner) run(ctx context.Context) (Summary, error) {
 		}
 	}()
 	if err != nil {
-		if errors.Is(err, ErrNoFiles) || errors.Is(err, os.ErrNotExist) {
-			for _, s := range saved {
-				if s.session.Invocation == r.invocation {
-					aborted := r.abortSaved(ctx, s, err.Error())
-					if s.publishing && !aborted {
-						return Summary{}, fmt.Errorf("%w (the earlier upload may have published. Check the Volume's files before running put again)", err)
-					}
+		for _, s := range saved {
+			if s.session.Invocation == r.invocation {
+				aborted := r.abortSaved(ctx, s, err.Error())
+				if s.publishing && !aborted {
+					return Summary{}, fmt.Errorf("%w (the earlier upload may have published. Check the Volume's files before running put again)", err)
 				}
 			}
 		}
@@ -253,7 +308,11 @@ func (r *runner) openKeys(ctx context.Context) (KeySession, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: the key-pair signature is not base64url", ErrProtocol)
 	}
-	return r.keys.Open(statement, signature, r.org)
+	sess, err := r.keys.Open(statement, signature, r.org)
+	if err != nil && r.orgLookedUp {
+		return nil, fmt.Errorf("%w (checked against organization %s, which the API key belongs to)", err, uuid.UUID(r.org))
+	}
+	return sess, err
 }
 
 func (r *runner) keyPairStatement(ctx context.Context) (KeyPairStatement, error) {

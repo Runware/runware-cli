@@ -22,6 +22,7 @@ func NewCmd(logger *log.Logger) *cobra.Command {
 		newDeployCmd(logger),
 		newUsageCmd(logger),
 		newGPUsCmd(logger),
+		newRegionsCmd(logger),
 		newOpenCmd(logger),
 		newSecretsCmd(logger),
 		newConnectorsCmd(logger),
