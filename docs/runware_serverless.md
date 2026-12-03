@@ -34,4 +34,5 @@ Deploy, monitor, and manage Runware serverless applications on the platform
 * [runware serverless regions](runware_serverless_regions.md)	 - List the regions available to your organization
 * [runware serverless secrets](runware_serverless_secrets.md)	 - Manage secrets for serverless applications
 * [runware serverless usage](runware_serverless_usage.md)	 - Show usage and cost for the organization or one environment
+* [runware serverless volumes](runware_serverless_volumes.md)	 - Manage Shared Volumes (beta)
 

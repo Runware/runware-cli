@@ -254,10 +254,6 @@ func newVolumesDeleteCmd(logger *log.Logger) *cobra.Command {
 worker uses is not deleted; when only older app versions use it, the command
 asks first, since they lose their rollback.
 
-An older API release deletes only a Volume that has never had files published
-and that no app version uses; for any other it answers 501 Not Implemented and
-the Volume is kept.
-
 Confirmation is required unless --yes or --force is passed.`,
 		Example: `  # delete a Volume (prompts for confirmation)
   runware serverless volumes delete model-weights

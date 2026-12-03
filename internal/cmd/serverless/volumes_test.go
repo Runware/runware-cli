@@ -85,14 +85,14 @@ func hasCall(calls []string, prefix, contains string) bool {
 	return false
 }
 
-func TestVolumesPutIsRegisteredInTheHiddenVolumesGroup(t *testing.T) {
+func TestVolumesPutIsRegisteredInTheVolumesGroup(t *testing.T) {
 	root := NewCmd(log.New(io.Discard))
 	put, _, err := root.Find([]string{segVolumes, putUse})
 	if err != nil || put.Name() != "put" {
 		t.Fatalf("volumes put is not registered: %v", err)
 	}
-	if !put.Parent().Hidden {
-		t.Error("the volumes group is not hidden")
+	if put.Parent().Hidden {
+		t.Error("the volumes group is hidden")
 	}
 	for _, flag := range []string{toFlag, concurrencyFlag, environmentFlag} {
 		if put.Flags().Lookup(flag) == nil {
