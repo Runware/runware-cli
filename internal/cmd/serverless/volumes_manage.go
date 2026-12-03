@@ -608,7 +608,7 @@ func volumeError(cmd *cobra.Command, client *serverlessapi.Client, err error, op
 		settings, settingsErr := client.GetVolumeSettings(cmd.Context())
 		switch {
 		case settingsErr == nil && !settings.Available:
-			return withMessage(re, "Shared Volumes are not enabled for this organization"+unchanged+"; ask Runware for beta access, and check it with '"+volumeSettingsCommand+"'")
+			return withMessage(re, volumesNotEnabled(unchanged))
 		case settingsErr == nil && op.name != "" && !op.creates && environmentExists(cmd, client, env):
 			return withMessage(re, fmt.Sprintf("no Volume named %s in environment %s%s; list them with '%s'", op.name, env, unchanged, serverlessCommand(env, defaultEnvironment(cmd), "volumes", "list")))
 		}
@@ -620,6 +620,12 @@ func volumeError(cmd *cobra.Command, client *serverlessapi.Client, err error, op
 		}
 	}
 	return err
+}
+
+// volumesNotEnabled says that the organization has no Shared Volumes access
+// and how to check it. unchanged is "" or "; " and what did not happen.
+func volumesNotEnabled(unchanged string) string {
+	return "Shared Volumes are in beta and are not enabled for this organization" + unchanged + "; ask Runware for beta access, and check it with '" + volumeSettingsCommand + "'"
 }
 
 // environmentExists reports whether the API knows environment env. Every

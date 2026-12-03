@@ -141,6 +141,8 @@ type putFake struct {
 	refuseOpenStatus   int  // opening the session answers this status when set
 	refuseAbortStatus  int  // aborting the session answers this status when set
 	keyRevoked         bool // every Volumes API call answers 401, as for a revoked key
+	noAccess           bool // the organization has no Shared Volumes access: the settings say so, and every other Volumes route answers 404
+	settingsStatus     int  // the settings answer this status when set
 	shortDeclaration   bool // the declaration answers one file fewer than declared
 	changeBetweenPages bool
 	pagesChanged       bool
@@ -361,6 +363,21 @@ func pointerTo(pointer string) map[string]any {
 	}
 }
 
+// serveSettings answers the organization's Shared Volume settings, which the
+// API answers for every organization.
+func (f *putFake) serveSettings(w http.ResponseWriter) {
+	if f.settingsStatus != 0 {
+		writeProblem(w, f.settingsStatus, "internal-server-error", "settings unavailable", nil)
+		return
+	}
+	body := testSettingsEnabled
+	if f.noAccess {
+		body = testSettingsDisabled
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = io.WriteString(w, body)
+}
+
 func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -387,6 +404,14 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seg := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/"), "/")
+	if len(seg) == 1 && seg[0] == "volumes-settings" && r.Method == http.MethodGet {
+		f.serveSettings(w)
+		return
+	}
+	if f.noAccess {
+		writeProblem(w, http.StatusNotFound, slugNotFound, "no route", nil)
+		return
+	}
 	if len(seg) == 1 && seg[0] == "volumes-key-pair" && r.Method == http.MethodGet {
 		off, err := coredump.Disabled()
 		f.coreDumpsOff = append(f.coreDumpsOff, off && err == nil)

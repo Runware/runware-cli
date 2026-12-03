@@ -162,7 +162,7 @@ func newVolumesPutCmd(logger *log.Logger) *cobra.Command {
 				LookupOrganization: keyOrganization,
 			})
 			if err != nil {
-				return putError(volume, err)
+				return putError(cmd.Context(), client, volume, err)
 			}
 			return printPutSummary(cmd.OutOrStdout(), cmdutil.FormatFor(cmd), summary)
 		},
@@ -200,10 +200,10 @@ func printPutSummary(w io.Writer, format output.Format, s put.Summary) error {
 // *transport.RunwareError, which prints it like any other serverless error:
 // JSON and YAML get the API's code and problem type, and the text format the
 // code, and for a 401 or 403 the CLI's auth hint after the line.
-func putError(volume put.VolumeRef, err error) error {
+func putError(ctx context.Context, client *serverlessapi.Client, volume put.VolumeRef, err error) error {
 	cause := putCause(err)
 	_, abortFailed := errors.AsType[*put.AbortFailedError](err)
-	explained := explainPutError(volume, err)
+	explained := explainPutError(ctx, client, volume, err)
 	a, ok := errors.AsType[*serverlessapi.VolumeAPIError](cause)
 	if (!ok || a.API == nil) && !abortFailed {
 		return explained
@@ -233,7 +233,11 @@ func putCause(err error) error {
 	return err
 }
 
-func explainPutError(volume put.VolumeRef, err error) error {
+// explainPutError names the cause of a Volume's 404 from the settings, which
+// answer every organization: every other Volume route answers an organization
+// without access with the 404 of an unknown path. When the settings cannot be
+// read, the line keeps both causes.
+func explainPutError(ctx context.Context, client *serverlessapi.Client, volume put.VolumeRef, err error) error {
 	cause := putCause(err)
 	if p, ok := errors.AsType[*put.ProblemError](cause); ok && p.Slug == volumeSlugUploadNotOpen {
 		return fmt.Errorf("the upload session is no longer open: it was completed, aborted or reached its deadline; run put again (%w)", err)
@@ -248,6 +252,13 @@ func explainPutError(volume put.VolumeRef, err error) error {
 	env := volume.Environment
 	if env == "" {
 		env = "production"
+	}
+	settings, settingsErr := client.GetVolumeSettings(ctx)
+	switch {
+	case settingsErr == nil && !settings.Available:
+		return fmt.Errorf("%s (%w)", volumesNotEnabled(""), err)
+	case settingsErr == nil:
+		return fmt.Errorf("volume %q was not found in environment %s; check the name and --env (%w)", volume.Name, env, err)
 	}
 	return fmt.Errorf("volume %q was not found in environment %s, or Shared Volumes is not enabled for the organization; check the name and --env (%w)", volume.Name, env, err)
 }

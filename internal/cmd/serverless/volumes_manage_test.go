@@ -1369,7 +1369,7 @@ func TestVolumesErrorsSayWhatToDoNext(t *testing.T) {
 				"GET " + testVolumesPath:    answer(http.StatusNotFound, testNoRoute),
 				"GET " + testVolumeSettings: ok(testSettingsDisabled),
 			},
-			want: []string{"not enabled for this organization", "volumes settings"},
+			want: []string{"in beta", "not enabled for this organization", "volumes settings"},
 		},
 		{
 			name: "beta switch off on create",
