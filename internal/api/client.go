@@ -438,8 +438,9 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 		select {
 		case <-ctx.Done():
 			return nil, &readBackStoppedError{
-				lost:  lost,
-				cause: ctx.Err(),
+				lost:     lost,
+				cause:    ctx.Err(),
+				taskUUID: taskID,
 			}
 		case <-ticker.C:
 		}
@@ -466,8 +467,9 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, &readBackStoppedError{
-					lost:  lost,
-					cause: ctx.Err(),
+					lost:     lost,
+					cause:    ctx.Err(),
+					taskUUID: taskID,
 				}
 			}
 			re, ok := errors.AsType[*transport.RunwareError](err)

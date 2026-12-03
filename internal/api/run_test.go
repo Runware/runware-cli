@@ -1099,6 +1099,17 @@ func TestClientRun_StoppedReadBackStillNamesTheTask(t *testing.T) {
 			if _, ok := err.(interface{ Resumable() }); !ok {
 				t.Errorf("error %T is not resumable, so an interrupted run would not print it", err)
 			}
+			// The CLI prints only the text: it must name the task, say it may
+			// have run, and say when runware result can still collect it.
+			for _, want := range []string{
+				lost.Error(),
+				context.Canceled.Error(),
+				"runware result " + submittedTaskUUID(t, &tr.mockTransport) + " can still read it back only if it was sent over HTTP and ran past the server's 120 s sync wait",
+			} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("error %q does not say %q", err, want)
+				}
+			}
 		})
 	}
 }

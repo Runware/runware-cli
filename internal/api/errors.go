@@ -22,14 +22,18 @@ var ErrModelUploadTransport = errors.New("model upload requires the WebSocket tr
 
 // readBackStoppedError is how reading a lost reply back ends when the caller
 // stops it. The task may still have run, so the error keeps lost, which names
-// it, and it is resumable, so the CLI prints it even when interrupted.
+// it, and it is resumable, so the CLI prints it even when interrupted. Its text
+// says when runware result can still collect the task: getResponse follows a
+// sync task only when an HTTP request outlasts the server's sync wait and the
+// task goes on as async. Over WebSocket there is no such wait.
 type readBackStoppedError struct {
-	lost  error
-	cause error
+	lost     error
+	cause    error
+	taskUUID uuid.UUID
 }
 
 func (e *readBackStoppedError) Error() string {
-	return fmt.Sprintf("%v. Reading it back stopped: %v", e.lost, e.cause)
+	return fmt.Sprintf("%v. Reading it back stopped (%v) before it showed whether the task ran. runware result %s can still read it back only if it was sent over HTTP and ran past the server's 120 s sync wait", e.lost, e.cause, e.taskUUID)
 }
 
 func (e *readBackStoppedError) Unwrap() []error { return []error{e.cause, e.lost} }
