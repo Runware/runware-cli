@@ -80,6 +80,7 @@ type wireTask struct {
 	TaskUUID       string `json:"taskUUID"`
 	DeliveryMethod string `json:"deliveryMethod,omitempty"`
 	Model          string `json:"model,omitempty"`
+	PositivePrompt string `json:"positivePrompt,omitempty"`
 }
 
 // lostTask is a sync inference task whose reply the tests below lose.
@@ -233,11 +234,11 @@ func TestHTTPTransport_RequestCutWhileBeingSentKeepsItsError(t *testing.T) {
 		t.Fatalf("dial: %v", err)
 	}
 	// Far more than the socket buffers hold, so the write fails part way.
-	tasks := []any{map[string]string{
-		"taskType":       "imageInference",
-		"taskUUID":       lostTaskUUID,
-		"model":          "runware:101@1",
-		"positivePrompt": strings.Repeat("a", 32<<20),
+	tasks := []any{wireTask{
+		TaskType:       "imageInference",
+		TaskUUID:       lostTaskUUID,
+		Model:          "runware:101@1",
+		PositivePrompt: strings.Repeat("a", 32<<20),
 	}}
 
 	_, err = tr.Send(context.Background(), tasks)
