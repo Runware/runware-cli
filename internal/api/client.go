@@ -47,12 +47,9 @@ const lostReplyNotFoundWait = 30 * time.Second
 // reply can still cause.
 const lostReplyUnreachableWait = 30 * time.Second
 
-// lostReplyOutcomeWait is how long reading a lost reply back accepts replies
-// that show neither the task running nor an outcome, such as an empty reply or
-// a response with neither data nor errors, from the start of the read that
-// brought the first of them, as for failing reads, until one shows the task
-// running. Those may never change, unlike the record of a running task, which
-// shows a null response until the task ends.
+// lostReplyOutcomeWait is how long a read-back accepts replies that show neither
+// the task running nor an outcome, since those may never change. A reply that
+// shows the task running starts the wait over.
 const lostReplyOutcomeWait = 30 * time.Second
 
 // NewClient creates a Client backed by the given transport.
@@ -221,10 +218,9 @@ func (c *Client) submit(ctx context.Context, payload map[string]any) ([]json.Raw
 // the API continues it as async and Run polls for it the same way. Unlike Poll,
 // Run never fails a task for getResponse having no record of it: its submission
 // already showed that the API received it. A sync task whose reply was lost is
-// read back with getTaskDetails when that can work (see canReadBack), and what
-// that brings is handled as the reply would have been. One that cannot be read
-// back, or whose read-back ends without its outcome, fails with an error that
-// says whether runware result can still collect it.
+// read back with getTaskDetails when that can work (see canReadBack). One that
+// cannot be read back, or whose read-back ends without its outcome, fails with
+// an error that says whether runware result can still collect it.
 func (c *Client) Run(ctx context.Context, model string, args []string, opts RunOptions) ([]json.RawMessage, error) {
 	if model == "" {
 		return nil, ErrModelRequired
@@ -349,16 +345,14 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 				return nil, fmt.Errorf("%w. If it was, wait for it with: runware result %s", err, taskUUID)
 			}
 			if canReadBack(taskType, payload) {
-				// What it reads back goes on as a reply that came back would,
-				// so an item still processing is polled for.
-				initialResults, err = c.readLostReply(ctx, taskUUID, opts.PollInterval, err)
-			} else {
-				err = c.lostSyncReply(err, taskUUID)
+				return c.readLostReply(ctx, taskUUID, opts.PollInterval, err)
+			}
+			return nil, &lostSyncReplyError{
+				lost:     err,
+				taskUUID: taskUUID,
 			}
 		}
-		if err != nil {
-			return nil, err
-		}
+		return nil, err
 	}
 	submitted := Submission{
 		TaskUUID: taskUUID,
@@ -453,13 +447,15 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 		interval = 2 * time.Second
 	}
 	c.logger.Info("reply lost, reading the result back with getTaskDetails", "taskUUID", taskID)
-	gaveUp := c.lostSyncReply(lost, taskID)
+	gaveUp := &lostSyncReplyError{
+		lost:     lost,
+		taskUUID: taskID,
+	}
 	stopped := func() error {
 		return &readBackStoppedError{
 			lost:     lost,
 			cause:    ctx.Err(),
 			taskUUID: taskID,
-			overHTTP: gaveUp.overHTTP,
 		}
 	}
 
@@ -547,18 +543,6 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 		if time.Since(noOutcomeSince) >= c.lostReplyOutcomeWait {
 			return nil, gaveUp
 		}
-	}
-}
-
-// lostSyncReply is lost, the error of a sync task whose reply was lost, with
-// whether runware result can still collect the task, which depends on the
-// transport it was sent over.
-func (c *Client) lostSyncReply(lost error, taskID uuid.UUID) *lostSyncReplyError {
-	_, overHTTP := c.transport.(*transport.HTTPTransport)
-	return &lostSyncReplyError{
-		lost:     lost,
-		taskUUID: taskID,
-		overHTTP: overHTTP,
 	}
 }
 

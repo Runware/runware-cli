@@ -238,6 +238,7 @@ func (t *HTTPTransport) replyLost(ctx context.Context, sent bool, status int, me
 		TaskUUID:       m.UUID,
 		TaskType:       m.TaskType,
 		DeliveryMethod: m.DeliveryMethod,
+		OverHTTP:       true,
 		Cause:          cause,
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/runware/runware-cli/internal/api/transport"
 )
 
 // ErrModelRequired is returned by Run when the model argument is empty.
@@ -27,11 +28,10 @@ type readBackStoppedError struct {
 	lost     error
 	cause    error
 	taskUUID uuid.UUID
-	overHTTP bool
 }
 
 func (e *readBackStoppedError) Error() string {
-	return fmt.Sprintf("%v. Reading it back stopped (%v) before it showed the task's outcome. %s", e.lost, e.cause, readBackHint(e.taskUUID, e.overHTTP))
+	return fmt.Sprintf("%v. Reading it back stopped (%v) before it showed the task's outcome. %s", e.lost, e.cause, readBackHint(e.taskUUID, e.lost))
 }
 
 func (e *readBackStoppedError) Unwrap() []error { return []error{e.cause, e.lost} }
@@ -47,21 +47,20 @@ func (*readBackStoppedError) Resumable() {}
 type lostSyncReplyError struct {
 	lost     error
 	taskUUID uuid.UUID
-	overHTTP bool
 }
 
 func (e *lostSyncReplyError) Error() string {
-	return fmt.Sprintf("%v. %s", e.lost, readBackHint(e.taskUUID, e.overHTTP))
+	return fmt.Sprintf("%v. %s", e.lost, readBackHint(e.taskUUID, e.lost))
 }
 
 func (e *lostSyncReplyError) Unwrap() error { return e.lost }
 
 // readBackHint says whether runware result can still collect a sync task whose
-// reply was lost. getResponse follows a sync task sent over HTTP that ran past
-// the server's sync wait, which goes on as async even after the connection
-// dropped, and never one whose WebSocket dropped.
-func readBackHint(taskUUID uuid.UUID, overHTTP bool) string {
-	if !overHTTP {
+// reply was lost, which depends on where lost says it was lost: getResponse
+// follows a sync task sent over HTTP that ran past the server's sync wait, even
+// after the connection dropped, and never one whose WebSocket dropped.
+func readBackHint(taskUUID uuid.UUID, lost error) string {
+	if connLost, ok := errors.AsType[*transport.ConnectionLostError](lost); !ok || !connLost.OverHTTP {
 		return "runware result cannot read back a sync task whose WebSocket dropped"
 	}
 	return fmt.Sprintf("runware result %s can still read it back if it ran past the server's 120 s sync wait", taskUUID)
@@ -78,14 +77,13 @@ type TaskNotFoundError struct {
 }
 
 func (e *TaskNotFoundError) Error() string {
-	return fmt.Sprintf("task %s not found: the API had no record of it after %s. Check the taskUUID. Only an async task can be read back, or a sync one the API continued as async after its 120 s sync wait", e.TaskUUID, e.Waited.Round(time.Second))
+	return fmt.Sprintf("task %s not found: the API had no record of it after %s. Check the taskUUID. Only an async task can be read back, or a sync one the API continued as async after its sync wait", e.TaskUUID, e.Waited.Round(time.Second))
 }
 
 // ErrNoWaitSync is returned by Run when NoWait is set for a task whose delivery
-// is not async: the API keeps a sync task's result to collect later only when
-// the task outlasts its sync wait and goes on as async.
-var ErrNoWaitSync = errors.New("--no-wait needs async delivery: a sync task's result can be collected later only if it outlasts the server's 120 s sync wait")
+// is not async: the API keeps no result of a sync task to collect later.
+var ErrNoWaitSync = errors.New("--no-wait needs async delivery: only an async task's result can be collected later")
 
 // ErrNoWaitNoAsync is returned by Run when NoWait is set for a model whose
 // schema offers no async delivery, before anything is sent.
-var ErrNoWaitNoAsync = errors.New("--no-wait needs async delivery, which this model does not offer: a sync task's result can be collected later only if it outlasts the server's 120 s sync wait")
+var ErrNoWaitNoAsync = errors.New("--no-wait needs async delivery, which this model does not offer: only an async task's result can be collected later")

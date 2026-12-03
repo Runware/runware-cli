@@ -151,6 +151,9 @@ func TestHTTPTransport_ReplyLostAfterTheRequestWasSent(t *testing.T) {
 	if lost.TaskUUID != lostTaskUUID || lost.TaskType != "imageInference" || lost.DeliveryMethod != "sync" {
 		t.Errorf("ConnectionLostError names %s %s %s, want sync imageInference %s", lost.DeliveryMethod, lost.TaskType, lost.TaskUUID, lostTaskUUID)
 	}
+	if !lost.OverHTTP {
+		t.Error("ConnectionLostError does not say the reply was lost over HTTP")
+	}
 }
 
 // TestHTTPTransport_BodyCutAfterTheRequestWasSent: a reply cut while its body

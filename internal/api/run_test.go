@@ -1424,30 +1424,6 @@ type stoppedReadBackCase struct {
 	reads    []mockResponse
 }
 
-// TestClientRun_LostReplyReadBackOfAProcessingItemIsPolled: a read-back that
-// brings an item still processing goes on as a reply that came back processing
-// does: getResponse follows the task until it ends.
-func TestClientRun_LostReplyReadBackOfAProcessingItemIsPolled(t *testing.T) {
-	processing := successItem(t, map[string]any{fieldStatus: "processing"})
-	image := successItem(t, nil)
-
-	mock, results, err, _ := runLostSync(t, "imageInference", nil, nil,
-		mockResponse{data: detailsReply(t, []json.RawMessage{processing}, nil)},
-		mockResponse{data: []json.RawMessage{image}},
-	)
-
-	if err != nil || len(results) != 1 || string(results[0]) != string(image) {
-		t.Fatalf("expected the polled result, got %s, %v", results, err)
-	}
-	poll, err := json.Marshal(mock.captured[2][0])
-	if err != nil {
-		t.Fatalf("marshal the third request: %v", err)
-	}
-	if !strings.Contains(string(poll), `"taskType":"getResponse"`) {
-		t.Errorf("the third request is %s, want a getResponse poll", poll)
-	}
-}
-
 // httpReadBackCase is a read-back over HTTP that ends without the task's
 // outcome: details is what every getTaskDetails read answers, and stopAt is the
 // read at which the caller stops, or 0 to let it give up.
@@ -2021,9 +1997,9 @@ type noWaitRefusalCase struct {
 	args           []string
 }
 
-// TestClientRun_NoWaitRefusesAnythingButAsync: only an async task's result can
-// always be collected later, so NoWait refuses every other delivery, however it
-// was set, before anything is sent.
+// TestClientRun_NoWaitRefusesAnythingButAsync: only an async task can be
+// collected later, so NoWait refuses every other delivery, however it was set,
+// before anything is sent.
 func TestClientRun_NoWaitRefusesAnythingButAsync(t *testing.T) {
 	for _, tc := range []noWaitRefusalCase{
 		{

@@ -553,11 +553,14 @@ const ResponseLostCode = "responseLost"
 type ConnectionLostError struct {
 	TaskUUID string
 	TaskType string
-	// DeliveryMethod is the task's deliveryMethod, when the request set one.
-	// getResponse reads back an async task, and a sync one only if it was sent
-	// over HTTP and outlasted the server's sync wait.
+	// DeliveryMethod is the task's deliveryMethod, when the request set one:
+	// getResponse reads back an async task.
 	DeliveryMethod string
-	Cause          error
+	// OverHTTP is set when the reply was lost over HTTP, where the server
+	// hands a sync task that outlasts its sync wait over to async even after
+	// the connection dropped, so getResponse can still read it back.
+	OverHTTP bool
+	Cause    error
 }
 
 func (e *ConnectionLostError) Error() string {
