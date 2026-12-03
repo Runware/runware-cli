@@ -1,6 +1,8 @@
 package transport
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"io"
@@ -8,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -443,5 +446,76 @@ func TestHTTPTransport_EmptyReplyWithALengthKeepsItsError(t *testing.T) {
 	}
 	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
 		t.Errorf("a complete empty reply reported a lost reply: %v", err)
+	}
+}
+
+// TestHTTPTransport_WholeChunkedReplyKeepsItsError: a chunked reply that
+// arrived whole is no lost reply, even when its JSON is not whole.
+func TestHTTPTransport_WholeChunkedReplyKeepsItsError(t *testing.T) {
+	head := "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\nConnection: close"
+	body := "9\r\n{\"data\":[\r\n0\r\n\r\n"
+
+	err := sendLost(context.Background(), t, rawReply(t, head, body))
+
+	if err == nil {
+		t.Fatal("expected a parse error")
+	}
+	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
+		t.Errorf("a whole chunked reply reported a lost reply: %v", err)
+	}
+}
+
+// TestHTTPTransport_WholeHTTP2ReplyKeepsItsError: an HTTP/2 reply without a
+// length arrived whole when it ended without an error.
+func TestHTTPTransport_WholeHTTP2ReplyKeepsItsError(t *testing.T) {
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body) //nolint:errcheck,gosec
+		w.WriteHeader(http.StatusBadGateway)
+		w.(http.Flusher).Flush()
+	}))
+	srv.EnableHTTP2 = true
+	srv.StartTLS()
+	defer srv.Close()
+	tr, err := DialHTTP(context.Background(), "key", srv.URL, slog.Default(), WithHTTPClient(srv.Client()))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+
+	_, err = tr.Send(context.Background(), lostTask())
+
+	if err == nil {
+		t.Fatal("expected a parse error")
+	}
+	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
+		t.Errorf("a whole HTTP/2 reply reported a lost reply: %v", err)
+	}
+}
+
+// TestHTTPTransport_WholeGzipReplyKeepsItsError: net/http drops the length of a
+// gzip reply it decompresses, which did not make it close-framed.
+func TestHTTPTransport_WholeGzipReplyKeepsItsError(t *testing.T) {
+	var gz bytes.Buffer
+	zw := gzip.NewWriter(&gz)
+	zw.Close() //nolint:errcheck,gosec
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body) //nolint:errcheck,gosec
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Length", strconv.Itoa(gz.Len()))
+		w.WriteHeader(http.StatusUnauthorized)
+		w.Write(gz.Bytes()) //nolint:errcheck,gosec
+	}))
+	defer srv.Close()
+	tr, err := DialHTTP(context.Background(), "key", srv.URL, slog.Default())
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+
+	_, err = tr.Send(context.Background(), lostTask())
+
+	if err == nil {
+		t.Fatal("expected a parse error")
+	}
+	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
+		t.Errorf("a whole gzip reply reported a lost reply: %v", err)
 	}
 }

@@ -160,10 +160,12 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 
 	var apiResp APIResponse
 	if err = json.Unmarshal(respBody, &apiResp); err != nil {
-		// A reply framed by the connection closing ends without an error when
-		// the connection drops, so its JSON is what shows it was cut. A reply
-		// with a length or chunks fails in ReadAll instead when it is cut.
-		closeFramed := resp.ContentLength < 0 && len(resp.TransferEncoding) == 0
+		// An HTTP/1 reply framed by the connection closing ends without an error
+		// when the connection drops, so its JSON is what shows it was cut. One
+		// with a length or chunks fails in ReadAll instead when it is cut, and
+		// so does an HTTP/2 reply, or a gzip one, which net/http decompresses
+		// and reports with no length.
+		closeFramed := resp.ProtoMajor == 1 && !resp.Uncompressed && resp.ContentLength < 0 && len(resp.TransferEncoding) == 0
 		if cut := cutJSON(respBody); closeFramed && cut != nil {
 			if lost := t.replyLost(ctx, sent.Load(), metas, cut); lost != nil {
 				return nil, lost
