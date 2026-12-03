@@ -323,7 +323,11 @@ func TestClientPoll_KnownTaskKeepsPolling(t *testing.T) {
 // restarts the wait, so only an unbroken run of unknown rows ends it.
 func TestClientPoll_KnownRowRestartsTheWait(t *testing.T) {
 	unknown := []json.RawMessage{unknownItem(t)}
-	known := []json.RawMessage{knownProcessingItem(t)}
+	// Another type than the other tests' rows, so no one type is special.
+	known := []json.RawMessage{rawJSON(t, map[string]any{
+		fieldTaskType: string(taskTypeVideoInference),
+		fieldStatus:   statusProcessing,
+	})}
 	success := []json.RawMessage{successItem(t, nil)}
 
 	_, _, err := pollScripted(t, 10*time.Second, unknown, unknown, unknown, known, unknown, unknown, unknown, success)
@@ -421,14 +425,17 @@ func TestClientPoll_UnreadableRowIsNotUnknown(t *testing.T) {
 // wait with its own clock.
 func TestClientPoll_DefaultClockReachesTheWait(t *testing.T) {
 	unknown := []json.RawMessage{unknownItem(t)}
+	// Far more replies than a 10 ms wait takes at a 1 ms interval, so only a
+	// clock that does not move lets them run out.
+	responses := make([]mockResponse, 0, 1000)
+	for range 1000 {
+		responses = append(responses, mockResponse{data: unknown})
+	}
 	mock := &mockTransport{
-		responses: []mockResponse{
-			{data: unknown},
-			{data: unknown},
-		},
+		responses: responses,
 	}
 	c := NewClient(mock, slog.Default())
-	c.unknownTaskWait = 0
+	c.unknownTaskWait = 10 * time.Millisecond
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
