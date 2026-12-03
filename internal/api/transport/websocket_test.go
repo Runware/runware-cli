@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -2154,5 +2155,830 @@ func TestWSTransport_ReconnectGivesUpAfterMaxAttempts(t *testing.T) {
 	}
 	if re.Code != CodeConnection {
 		t.Errorf("expected CodeConnection, got %v", re.Code)
+	}
+}
+
+// TestWSTransport_ReconnectWhoseDialHangsHoldsUpNoSendOrClose verifies that
+// while a reconnect waits on a server that never answers the upgrade, a Send
+// still returns at its own deadline and Close at once, and that Close ends the
+// dial and the reconnect, which does not go on to give up.
+func TestWSTransport_ReconnectWhoseDialHangsHoldsUpNoSendOrClose(t *testing.T) {
+	drop := make(chan struct{})
+	dialing := make(chan struct{})
+	dialEnded := make(chan struct{})
+	var (
+		connMu    sync.Mutex
+		connCount int
+	)
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		connMu.Lock()
+		connCount++
+		n := connCount
+		connMu.Unlock()
+		if n == 2 {
+			// Never answer the upgrade: wait until the client goes away.
+			close(dialing)
+			<-r.Context().Done()
+			close(dialEnded)
+			return
+		}
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close()                                                   //nolint:errcheck,gosec
+		conn.ReadMessage()                                                   //nolint:errcheck,gosec
+		conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
+		<-drop
+	}))
+	defer srv.Close()
+	defer srv.CloseClientConnections()
+	logged := &recordingHandler{}
+	tr, err := DialWS(context.Background(), "key", wsURL(srv), slog.New(logged),
+		WithMaxReconnectAttempts(1),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+	close(drop)
+	select {
+	case <-dialing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the transport never dialed again after the drop")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	sent := make(chan error, 1)
+	go func() {
+		_, err := sendOne(ctx, tr, "aaaaaaaa-0000-0000-0000-000000000060")
+		sent <- err
+	}()
+	select {
+	case err := <-sent:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("Send ended with %v, want its own deadline", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Error("a Send with a 100ms deadline was still waiting on the reconnect's dial 2s later")
+	}
+
+	closed := make(chan struct{})
+	go func() {
+		tr.Close() //nolint:errcheck,gosec
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Error("Close waited on the reconnect's dial")
+	}
+	select {
+	case <-dialEnded:
+	case <-time.After(5 * time.Second):
+		t.Error("the reconnect's dial was still waiting on the upgrade 5s after Close")
+	}
+	waitNoGoroutine(t, "(*WSTransport).reconnectLoop")
+	if logged.has(reconnectGiveUpMessage) {
+		t.Error("the reconnect gave up after Close had ended it")
+	}
+}
+
+const reconnectGiveUpMessage = "ws reconnect: giving up"
+
+// recordingHandler is a slog.Handler that keeps the message of every record.
+type recordingHandler struct {
+	mu       sync.Mutex
+	messages []string
+}
+
+func (h *recordingHandler) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h *recordingHandler) Handle(_ context.Context, r slog.Record) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.messages = append(h.messages, r.Message)
+	return nil
+}
+
+func (h *recordingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+
+func (h *recordingHandler) WithGroup(string) slog.Handler { return h }
+
+func (h *recordingHandler) has(msg string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Contains(h.messages, msg)
+}
+
+// TestWSTransport_DialCanceledWhileWaitingForAuthReturnsAtOnce verifies that
+// canceling DialWS while the server holds its auth reply ends the dial at once,
+// instead of when the auth timeout runs out.
+func TestWSTransport_DialCanceledWhileWaitingForAuthReturnsAtOnce(t *testing.T) {
+	authRead := make(chan struct{})
+	clientGone := make(chan struct{})
+	srv := newWSTestServer(nil)
+	srv.handler = func(conn *websocket.Conn) {
+		conn.ReadMessage() //nolint:errcheck,gosec // the auth frame, never answered
+		close(authRead)
+		conn.ReadMessage() //nolint:errcheck,gosec // returns once the client closes
+		close(clientGone)
+	}
+	defer srv.server.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	dialed := make(chan error, 1)
+	go func() {
+		tr, err := DialWS(ctx, "key", wsURL(srv.server), slog.Default())
+		if err == nil {
+			tr.Close() //nolint:errcheck,gosec
+		}
+		dialed <- err
+	}()
+	select {
+	case <-authRead:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the auth frame never arrived")
+	}
+	cancel()
+
+	select {
+	case err := <-dialed:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("DialWS ended with %v, want its context's error", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("DialWS was still waiting for the auth reply 2s after its context was canceled")
+	}
+	select {
+	case <-clientGone:
+	case <-time.After(5 * time.Second):
+		t.Error("the canceled dial left its connection open")
+	}
+}
+
+// waitGaveUp waits until the transport has no connection and no dial in
+// progress, as once the reconnect has given up.
+func waitGaveUp(t *testing.T, tr *WSTransport) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		tr.mu.Lock()
+		gaveUp := !tr.connected && tr.dialing == nil
+		tr.mu.Unlock()
+		if gaveUp {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the reconnect never gave up")
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// TestWSTransport_SendAfterAGiveUpDialsAloneAndTheOthersWait verifies that once
+// the reconnect has given up, the Send that dials again does so alone: two more
+// Sends wait for that dial instead of starting their own. When the first Send's
+// context ends the dial, one of them dials in turn, the other waits for that
+// dial, and both get their reply.
+func TestWSTransport_SendAfterAGiveUpDialsAloneAndTheOthersWait(t *testing.T) {
+	drop := make(chan struct{})
+	dialing := make(chan struct{})
+	var (
+		connMu    sync.Mutex
+		connCount int
+	)
+	connections := func() int {
+		connMu.Lock()
+		defer connMu.Unlock()
+		return connCount
+	}
+	srv := newWSTestServer(nil)
+	srv.handler = func(conn *websocket.Conn) {
+		connMu.Lock()
+		connCount++
+		n := connCount
+		connMu.Unlock()
+
+		conn.ReadMessage() //nolint:errcheck,gosec // the auth frame
+		switch n {
+		case 1:
+			conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
+			<-drop
+		case 2:
+			// The reconnect's only attempt: refused.
+		case 3:
+			// The first Send's dial: never answered, until the client closes.
+			close(dialing)
+			conn.ReadMessage() //nolint:errcheck,gosec
+		default:
+			conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
+			answerAll(t, conn)
+		}
+	}
+	defer srv.server.Close()
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithMaxReconnectAttempts(1),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+	close(drop)
+	waitGaveUp(t, tr)
+
+	firstCtx, cancelFirst := context.WithCancel(context.Background())
+	defer cancelFirst()
+	first := make(chan error, 1)
+	go func() {
+		_, err := sendOne(firstCtx, tr, "aaaaaaaa-0000-0000-0000-000000000061")
+		first <- err
+	}()
+	select {
+	case <-dialing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the first Send never dialed")
+	}
+
+	const waiting = 2
+	waitingCtx, cancelWaiting := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelWaiting()
+	errs := make(chan error, waiting)
+	for i := range waiting {
+		go func() {
+			_, err := sendOne(waitingCtx, tr, fmt.Sprintf("aaaaaaaa-0000-0000-0000-00000000006%d", 8+i))
+			errs <- err
+		}()
+	}
+	waitBlockedIn(t, "(*WSTransport).ensureConnected", waiting)
+	if n := connections(); n != 3 {
+		t.Fatalf("%d connections while the first Send's dial was in progress, want 3", n)
+	}
+
+	cancelFirst()
+	select {
+	case err := <-first:
+		if !errors.Is(err, context.Canceled) {
+			t.Errorf("the first Send ended with %v, want its context's error", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the first Send was still dialing 2s after its context was canceled")
+	}
+	for range waiting {
+		if err := <-errs; err != nil {
+			t.Errorf("a Send that waited on the first one's dial: %v", err)
+		}
+	}
+	if n := connections(); n != 4 {
+		t.Errorf("%d connections, want 4", n)
+	}
+}
+
+// holdingHandler is a slog.Handler that holds the first record whose message
+// is msg until release is closed, closing held when the hold starts, so a test
+// can pause the transport just after it logs msg.
+type holdingHandler struct {
+	msg     string
+	held    chan struct{}
+	release chan struct{}
+	first   *atomic.Bool
+}
+
+func (h holdingHandler) Enabled(context.Context, slog.Level) bool { return true }
+
+func (h holdingHandler) Handle(_ context.Context, r slog.Record) error {
+	if r.Message == h.msg && h.first.CompareAndSwap(false, true) {
+		close(h.held)
+		<-h.release
+	}
+	return nil
+}
+
+func (h holdingHandler) WithAttrs([]slog.Attr) slog.Handler { return h }
+
+func (h holdingHandler) WithGroup(string) slog.Handler { return h }
+
+// TestWSTransport_ReconnectedConnectionThatDropsAtOnceReconnectsAgain verifies
+// that a connection dropped right after a reconnect made it live starts a new
+// reconnect, however soon the drop comes, and that the first reconnect, ending
+// while the second one dials, leaves that dial alone: the test holds the first
+// reconnect just after it reconnected, the new connection drops meanwhile, and
+// a Send waits on the second reconnect.
+func TestWSTransport_ReconnectedConnectionThatDropsAtOnceReconnectsAgain(t *testing.T) {
+	drop := make(chan struct{})
+	thirdDialing := make(chan struct{})
+	authorizeThird := make(chan struct{})
+	var (
+		connMu    sync.Mutex
+		connCount int
+	)
+	connections := func() int {
+		connMu.Lock()
+		defer connMu.Unlock()
+		return connCount
+	}
+	srv := newWSTestServer(nil)
+	srv.handler = func(conn *websocket.Conn) {
+		connMu.Lock()
+		connCount++
+		n := connCount
+		connMu.Unlock()
+
+		conn.ReadMessage() //nolint:errcheck,gosec // the auth frame
+		if n == 3 {
+			close(thirdDialing)
+			<-authorizeThird
+		}
+		conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
+		switch n {
+		case 1:
+			<-drop
+		case 2:
+			// Drop right after the auth reply.
+		default:
+			answerAll(t, conn)
+		}
+	}
+	defer srv.server.Close()
+	handler := holdingHandler{
+		msg:     "ws reconnect: reconnected",
+		held:    make(chan struct{}),
+		release: make(chan struct{}),
+		first:   new(atomic.Bool),
+	}
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(handler.release) }) }
+	defer release()
+	var authorizeOnce sync.Once
+	authorize := func() { authorizeOnce.Do(func() { close(authorizeThird) }) }
+	defer authorize()
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.New(handler),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+	close(drop)
+	select {
+	case <-handler.held:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the transport never logged that it reconnected")
+	}
+	select {
+	case <-thirdDialing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no reconnect followed the drop of the connection the last reconnect made live")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	sent := make(chan error, 1)
+	go func() {
+		_, err := sendOne(ctx, tr, "aaaaaaaa-0000-0000-0000-000000000063")
+		sent <- err
+	}()
+	waitBlockedIn(t, "(*WSTransport).ensureConnected", 1)
+	second := currentDial(tr)
+	release()
+	waitGoroutinesIn(t, "(*WSTransport).reconnectLoop", 1)
+	if currentDial(tr) != second {
+		t.Fatal("the first reconnect, ending, ended the second one's dial")
+	}
+
+	authorize()
+	if err := <-sent; err != nil {
+		t.Fatalf("Send after the second drop: %v", err)
+	}
+	if n := connections(); n != 3 {
+		t.Errorf("%d connections, want 3", n)
+	}
+}
+
+func currentDial(tr *WSTransport) *wsDial {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	return tr.dialing
+}
+
+// goroutinesIn counts the goroutines running fn, a function name as it appears
+// in a stack trace, whose state starts with state ("" for any).
+func goroutinesIn(fn, state string) int {
+	buf := make([]byte, 4<<20)
+	n := runtime.Stack(buf, true)
+	count := 0
+	for g := range strings.SplitSeq(string(buf[:n]), "\n\n") {
+		if strings.Contains(g, fn) && strings.Contains(g, " ["+state) {
+			count++
+		}
+	}
+	return count
+}
+
+// waitGoroutinesIn waits until exactly n goroutines are running fn.
+func waitGoroutinesIn(t *testing.T, fn string, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for goroutinesIn(fn, "") != n {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d goroutines are running %s 5s later, want %d", goroutinesIn(fn, ""), fn, n)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// waitBlockedIn waits until n goroutines are blocked in a select inside fn.
+func waitBlockedIn(t *testing.T, fn string, n int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for goroutinesIn(fn, "select") < n {
+		if time.Now().After(deadline) {
+			t.Fatalf("%d goroutines are waiting in %s 5s later, want %d", goroutinesIn(fn, "select"), fn, n)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// TestWSTransport_SendsWaitingOnAReconnectThatGivesUpFail verifies that the
+// Send calls waiting on a reconnect fail with "reconnection failed" when it
+// gives up, without dialing again themselves.
+func TestWSTransport_SendsWaitingOnAReconnectThatGivesUpFail(t *testing.T) {
+	drop := make(chan struct{})
+	dialing := make(chan struct{})
+	refuse := make(chan struct{})
+	var (
+		connMu    sync.Mutex
+		connCount int
+	)
+	srv := newWSTestServer(nil)
+	srv.handler = func(conn *websocket.Conn) {
+		connMu.Lock()
+		connCount++
+		n := connCount
+		connMu.Unlock()
+
+		conn.ReadMessage() //nolint:errcheck,gosec // the auth frame
+		switch n {
+		case 1:
+			conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
+			<-drop
+		case 2:
+			// The reconnect's only attempt: refused once the Sends wait on it.
+			close(dialing)
+			<-refuse
+		default:
+			conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
+			answerAll(t, conn)
+		}
+	}
+	defer srv.server.Close()
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithMaxReconnectAttempts(1),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+	close(drop)
+	select {
+	case <-dialing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the transport never dialed again after the drop")
+	}
+
+	const waiting = 2
+	errs := make(chan error, waiting)
+	for i := range waiting {
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_, err := sendOne(ctx, tr, fmt.Sprintf("aaaaaaaa-0000-0000-0000-00000000006%d", 5+i))
+			errs <- err
+		}()
+	}
+	waitBlockedIn(t, "(*WSTransport).ensureConnected", waiting)
+	close(refuse)
+
+	for range waiting {
+		err := <-errs
+		re, ok := errors.AsType[*RunwareError](err)
+		if !ok || re.Message != "reconnection failed" {
+			t.Errorf("a Send waiting on the reconnect ended with %v, want reconnection failed", err)
+		}
+	}
+	connMu.Lock()
+	defer connMu.Unlock()
+	if connCount != 2 {
+		t.Errorf("%d connections, want 2: the Sends waiting on the reconnect dialed again", connCount)
+	}
+}
+
+// TestWSTransport_CloseEndsTheDialOfASend verifies that Close ends the dial a
+// Send started after the reconnect gave up, and that the Send fails as any
+// request Close cuts short does.
+func TestWSTransport_CloseEndsTheDialOfASend(t *testing.T) {
+	drop := make(chan struct{})
+	dialing := make(chan struct{})
+	dialEnded := make(chan struct{})
+	var (
+		connMu    sync.Mutex
+		connCount int
+	)
+	srv := newWSTestServer(nil)
+	srv.handler = func(conn *websocket.Conn) {
+		connMu.Lock()
+		connCount++
+		n := connCount
+		connMu.Unlock()
+
+		conn.ReadMessage() //nolint:errcheck,gosec // the auth frame
+		switch n {
+		case 1:
+			conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
+			<-drop
+		case 2:
+			// The reconnect's only attempt: refused.
+		case 3:
+			// The Send's dial: never answered, until the client closes.
+			close(dialing)
+			conn.ReadMessage() //nolint:errcheck,gosec
+			close(dialEnded)
+		}
+	}
+	defer srv.server.Close()
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithMaxReconnectAttempts(1),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+	close(drop)
+	waitGaveUp(t, tr)
+
+	sent := make(chan error, 1)
+	go func() {
+		_, err := sendOne(context.Background(), tr, "aaaaaaaa-0000-0000-0000-000000000067")
+		sent <- err
+	}()
+	select {
+	case <-dialing:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the Send never dialed")
+	}
+	tr.Close() //nolint:errcheck,gosec
+
+	select {
+	case err := <-sent:
+		re, ok := errors.AsType[*RunwareError](err)
+		if !ok || re.Message != "WebSocket connection disconnected by client" {
+			t.Errorf("the Send whose dial Close ended failed with %v, want the error of a request Close cuts short", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the Send was still dialing 2s after Close")
+	}
+	select {
+	case <-dialEnded:
+	case <-time.After(5 * time.Second):
+		t.Error("Close left the Send's dial open")
+	}
+}
+
+// TestWSTransport_DialCanceledAsTheAuthReplyArrivesFails verifies that a dial
+// whose context ends just after its auth reply arrived fails, since ending it
+// has closed its socket, instead of making that connection live.
+func TestWSTransport_DialCanceledAsTheAuthReplyArrivesFails(t *testing.T) {
+	srv := answeringServer(t, nil)
+	defer srv.server.Close()
+	handler := holdingHandler{
+		msg:     "ws auth response",
+		held:    make(chan struct{}),
+		release: make(chan struct{}),
+		first:   new(atomic.Bool),
+	}
+	var releaseOnce sync.Once
+	release := func() { releaseOnce.Do(func() { close(handler.release) }) }
+	defer release()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	dialed := make(chan error, 1)
+	go func() {
+		tr, err := DialWS(ctx, "key", wsURL(srv.server), slog.New(handler))
+		if err == nil {
+			tr.Close() //nolint:errcheck,gosec
+		}
+		dialed <- err
+	}()
+	select {
+	case <-handler.held:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the auth reply never arrived")
+	}
+	cancel()
+	release()
+
+	if err := <-dialed; !errors.Is(err, context.Canceled) {
+		t.Fatalf("DialWS ended with %v, want its context's error", err)
+	}
+}
+
+// TestWSTransport_ReconnectAfterAGiveUpStartsCountingAgain verifies that a
+// reconnect that gave up does not use up the attempts of the next one: after a
+// Send dials again, a later drop still reconnects on its own.
+func TestWSTransport_ReconnectAfterAGiveUpStartsCountingAgain(t *testing.T) {
+	drops := []chan struct{}{
+		make(chan struct{}),
+		make(chan struct{}),
+	}
+	fourthAuthenticated := make(chan struct{})
+	var (
+		connMu    sync.Mutex
+		connCount int
+	)
+	srv := newWSTestServer(nil)
+	srv.handler = func(conn *websocket.Conn) {
+		connMu.Lock()
+		connCount++
+		n := connCount
+		connMu.Unlock()
+
+		conn.ReadMessage() //nolint:errcheck,gosec // the auth frame
+		if n == 2 {
+			return // the first reconnect's only attempt: refused
+		}
+		conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
+		switch n {
+		case 1:
+			<-drops[0]
+		case 3:
+			go func() {
+				<-drops[1]
+				conn.Close() //nolint:errcheck,gosec
+			}()
+			answerAll(t, conn)
+		default:
+			if n == 4 {
+				close(fourthAuthenticated)
+			}
+			answerAll(t, conn)
+		}
+	}
+	defer srv.server.Close()
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithMaxReconnectAttempts(1),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+	close(drops[0])
+	waitGaveUp(t, tr)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, err := sendOne(ctx, tr, "aaaaaaaa-0000-0000-0000-000000000064"); err != nil {
+		t.Fatalf("Send after the reconnect gave up: %v", err)
+	}
+	close(drops[1])
+	select {
+	case <-fourthAuthenticated:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the drop after a Send dialed again started no reconnect")
+	}
+}
+
+// TestWSTransport_ConnectionDialedAcrossCloseIsClosed verifies that a dial
+// whose auth reply arrived just before Close, too late for Close to end it, is
+// closed instead of becoming the live connection of a closed transport.
+func TestWSTransport_ConnectionDialedAcrossCloseIsClosed(t *testing.T) {
+	srv := answeringServer(t, nil)
+	defer srv.server.Close()
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default())
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+	conn, sessionUUID, err := tr.dial(context.Background(), "")
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	tr.Close() //nolint:errcheck,gosec
+
+	if err := tr.publish(conn, sessionUUID); err == nil {
+		t.Error("publish made a connection live after Close")
+	}
+	if liveConn(tr) != nil {
+		t.Error("the closed transport has a live connection")
+	}
+	if err := conn.WriteMessage(websocket.TextMessage, []byte("[]")); !errors.Is(err, net.ErrClosed) {
+		t.Errorf("the connection dialed across Close is still open: write gave %v", err)
+	}
+}
+
+// stalledTLSConn dials a TLS WebSocket to a server that never reads and fills
+// the connection's send buffer, so a TLS close of it waits on the peer.
+func stalledTLSConn(t *testing.T) *websocket.Conn {
+	t.Helper()
+	hold := make(chan struct{})
+	upgrader := websocket.Upgrader{CheckOrigin: func(*http.Request) bool { return true }}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := upgrader.Upgrade(w, r, nil)
+		if err != nil {
+			return
+		}
+		defer conn.Close() //nolint:errcheck,gosec
+		<-hold
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(hold) })
+
+	transport, ok := srv.Client().Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("the test server's client transport is a %T", srv.Client().Transport)
+	}
+	dialer := websocket.Dialer{
+		TLSClientConfig: transport.TLSClientConfig,
+	}
+	conn, resp, err := dialer.Dial("wss"+strings.TrimPrefix(srv.URL, "https"), nil)
+	if resp != nil {
+		resp.Body.Close() //nolint:errcheck,gosec
+	}
+	if err != nil {
+		t.Fatalf("dial the TLS server: %v", err)
+	}
+	payload := make([]byte, 64<<10)
+	for {
+		conn.SetWriteDeadline(time.Now().Add(50 * time.Millisecond)) //nolint:errcheck,gosec
+		err := conn.WriteMessage(websocket.BinaryMessage, payload)
+		if err == nil {
+			continue
+		}
+		if netErr, ok := errors.AsType[net.Error](err); !ok || !netErr.Timeout() {
+			t.Fatalf("filling the send buffer: %v", err)
+		}
+		return conn
+	}
+}
+
+// makeLive makes conn the transport's live connection in place of the one it
+// dialed, which it closes.
+func makeLive(tr *WSTransport, conn *websocket.Conn) {
+	tr.mu.Lock()
+	dialed := tr.conn
+	tr.conn = conn
+	tr.mu.Unlock()
+	dialed.Close() //nolint:errcheck,gosec
+}
+
+// TestWSTransport_RetiringAStalledTLSConnectionReturnsAtOnce verifies that
+// retiring a TLS connection whose peer stopped reading, with its send buffer
+// full, waits on the peer neither under mu nor outside it.
+func TestWSTransport_RetiringAStalledTLSConnectionReturnsAtOnce(t *testing.T) {
+	srv := answeringServer(t, nil)
+	defer srv.server.Close()
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+	stalled := stalledTLSConn(t)
+	makeLive(tr, stalled)
+
+	retired := make(chan struct{})
+	go func() {
+		tr.retireConn(stalled)
+		close(retired)
+	}()
+	select {
+	case <-retired:
+	case <-time.After(time.Second):
+		t.Fatal("retiring a TLS connection whose peer stopped reading took over 1s")
+	}
+}
+
+// TestWSTransport_CloseOfAStalledTLSConnectionReturnsAtOnce verifies that Close
+// returns at once when the live connection is a TLS one whose peer stopped
+// reading with the send buffer full, as at Ctrl-C on a stalled network.
+func TestWSTransport_CloseOfAStalledTLSConnectionReturnsAtOnce(t *testing.T) {
+	srv := answeringServer(t, nil)
+	defer srv.server.Close()
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default())
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	stalled := stalledTLSConn(t)
+	makeLive(tr, stalled)
+
+	closed := make(chan struct{})
+	go func() {
+		tr.Close() //nolint:errcheck,gosec
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-time.After(time.Second):
+		t.Fatal("Close of a TLS connection whose peer stopped reading took over 1s")
 	}
 }

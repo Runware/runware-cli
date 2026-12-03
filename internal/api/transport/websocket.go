@@ -2,11 +2,14 @@ package transport
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"math"
 	"math/rand"
+	"net"
 	"net/http"
 	"sync"
 	"time"
@@ -152,6 +155,13 @@ type inflightEntry struct {
 	done           chan struct{} // closed when the caller stops reading ch
 }
 
+// wsDial is a dial in progress. done is closed when it ends, and gaveUp, set
+// before, says it was a reconnect that ran out of attempts.
+type wsDial struct {
+	done   chan struct{}
+	gaveUp bool
+}
+
 // WSTransport implements [Transport] over a persistent WebSocket connection.
 //
 // The first call to Send establishes the connection and authenticates with the API.
@@ -174,8 +184,9 @@ type WSTransport struct {
 	reconnectBaseDelay   time.Duration
 	pollBurstWindow      time.Duration
 
-	// mu guards conn, connCancel, sessionUUID, connected, shouldReconnect,
-	// reconnectAttempt, reconnectCh, and lastActivity.
+	// mu guards conn, connCancel, sessionUUID, connected, dialing, and
+	// lastActivity. It is never held across a dial or a wait on the network, so
+	// a dial that hangs holds up no Send and no Close.
 	mu           sync.Mutex
 	conn         *websocket.Conn
 	connCancel   context.CancelFunc // cancels reader + keepAlive for current conn
@@ -183,17 +194,20 @@ type WSTransport struct {
 	connected    bool
 	lastActivity time.Time
 
-	// shouldReconnect is set true when a connection is established and false by Close().
-	shouldReconnect  bool
-	reconnectAttempt int
-	// reconnectCh is non-nil while a reconnect is in progress; it is closed
-	// (and reset to nil) when the reconnect cycle finishes (success or exhausted).
-	reconnectCh chan struct{}
+	// dialing is non-nil while a dial is in progress, backoff included: the
+	// reconnect loop's, or a Send's after the loop gave up. Only its owner
+	// dials, so no two dials overlap, and Sends wait on it. Publishing a
+	// connection ends it in the same step, so a drop of that connection starts
+	// a new reconnect however soon it comes. A dial that ends without a
+	// connection ends it on its way out.
+	dialing *wsDial
 
-	// disconnected is closed exactly once by Close(). It permanently signals
-	// all current and future Send callers that the transport is shut down.
-	disconnected   chan struct{}
-	disconnectOnce sync.Once
+	// lifetime is canceled by Close, under mu, which ends any dial in progress.
+	// disconnected is its Done channel: it permanently signals all current and
+	// future Send callers that the transport is shut down.
+	lifetime     context.Context
+	endLifetime  context.CancelFunc
+	disconnected <-chan struct{}
 
 	// writeMu serialises writes; gorilla requires one concurrent writer.
 	writeMu sync.Mutex
@@ -221,6 +235,7 @@ func DialWS(ctx context.Context, apiKey, baseURL string, logger *slog.Logger, op
 	if agent := agents.Detect(); agent != "" {
 		ua += " agent/" + string(agent)
 	}
+	lifetime, endLifetime := context.WithCancel(context.Background())
 	t := &WSTransport{
 		apiKey:               apiKey,
 		baseURL:              baseURL,
@@ -233,7 +248,9 @@ func DialWS(ctx context.Context, apiKey, baseURL string, logger *slog.Logger, op
 		pollBurstWindow:      wsPollBurstWindow,
 		inflight:             make(map[string]inflightEntry),
 		inflightByType:       make(map[string][]string),
-		disconnected:         make(chan struct{}),
+		lifetime:             lifetime,
+		endLifetime:          endLifetime,
+		disconnected:         lifetime.Done(),
 	}
 	for _, opt := range opts {
 		opt(t)
@@ -244,36 +261,58 @@ func DialWS(ctx context.Context, apiKey, baseURL string, logger *slog.Logger, op
 	return t, nil
 }
 
-// connect establishes the WebSocket connection and authenticates with the API.
-// It is safe to call multiple times; subsequent calls are no-ops if already
-// connected. If a previous connectionSessionUUID is held, it is sent in the
-// auth request to resume the session. The API delivers no earlier reply on it.
-//
-// connect returns an error if called after Close.
+// connect dials and authenticates a connection, then makes it the live one. If
+// a previous connectionSessionUUID is held, it is sent in the auth request to
+// resume the session. The API delivers no earlier reply on it. Only one dial
+// runs at a time: DialWS's, or that of whoever set dialing.
 func (t *WSTransport) connect(ctx context.Context) error {
-	// Reject connect on a permanently closed transport.
-	select {
-	case <-t.disconnected:
-		return CreateRunwareError(
-			"connectionFailed",
-			"transport has been permanently disconnected",
-			RunwareErrorDetails{},
-		)
-	default:
-	}
-
-	t.mu.Lock()
-	defer t.mu.Unlock()
-
-	if t.connected {
-		return nil
-	}
 	if t.apiKey == "" {
 		return ErrNoAPIKey
 	}
+	t.mu.Lock()
+	sessionUUID := t.sessionUUID
+	t.mu.Unlock()
 
+	conn, sessionUUID, err := t.dial(ctx, sessionUUID)
+	if err != nil {
+		// Ending a dial closes its socket, which fails it with a network
+		// error. Report what ended it: Close, or the caller canceling, which
+		// the CLI reports as an interrupt.
+		if t.lifetime.Err() != nil {
+			return errDisconnectedByClient()
+		}
+		if errors.Is(ctx.Err(), context.Canceled) {
+			return ctx.Err()
+		}
+		return err
+	}
+	return t.publish(conn, sessionUUID)
+}
+
+// dial opens a connection and authenticates on it, holding no lock, and
+// returns the connectionSessionUUID the API gave it. It ends early when ctx is
+// done or the transport closes: the HTTP upgrade and the auth exchange watch
+// only deadlines, so the socket is closed under them.
+func (t *WSTransport) dial(ctx context.Context, sessionUUID string) (*websocket.Conn, string, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stopOnClose := context.AfterFunc(t.lifetime, cancel)
+	defer stopOnClose()
+
+	stopAbort := func() bool { return true }
 	dialer := websocket.Dialer{
 		HandshakeTimeout: websocket.DefaultDialer.HandshakeTimeout,
+		NetDialContext: func(dialCtx context.Context, network, addr string) (net.Conn, error) {
+			var netDialer net.Dialer
+			socket, err := netDialer.DialContext(dialCtx, network, addr)
+			if err != nil {
+				return nil, err
+			}
+			stopAbort = context.AfterFunc(ctx, func() {
+				socket.Close() //nolint:errcheck,gosec
+			})
+			return socket, nil
+		},
 	}
 	hdr := http.Header{"User-Agent": {t.userAgent}}
 	conn, resp, err := dialer.DialContext(ctx, t.baseURL, hdr)
@@ -281,7 +320,7 @@ func (t *WSTransport) connect(ctx context.Context) error {
 		resp.Body.Close() //nolint:errcheck,gosec
 	}
 	if err != nil {
-		return CreateRunwareError(
+		return nil, "", CreateRunwareError(
 			"connectionFailed",
 			fmt.Sprintf("WebSocket dial failed: %v", err),
 			RunwareErrorDetails{},
@@ -292,17 +331,17 @@ func (t *WSTransport) connect(ctx context.Context) error {
 	authTask := wsAuthRequest{
 		TaskType:              wsAuthTaskType,
 		APIKey:                t.apiKey,
-		ConnectionSessionUUID: t.sessionUUID,
+		ConnectionSessionUUID: sessionUUID,
 	}
 	authBody, err := json.Marshal([]any{authTask})
 	if err != nil {
 		conn.Close() //nolint:errcheck,gosec
-		return fmt.Errorf("failed to marshal auth request: %w", err)
+		return nil, "", fmt.Errorf("failed to marshal auth request: %w", err)
 	}
 
 	if err := conn.WriteMessage(websocket.TextMessage, authBody); err != nil {
 		conn.Close() //nolint:errcheck,gosec
-		return CreateRunwareError(
+		return nil, "", CreateRunwareError(
 			"connectionFailed",
 			fmt.Sprintf("failed to send auth request: %v", err),
 			RunwareErrorDetails{},
@@ -322,7 +361,7 @@ func (t *WSTransport) connect(ctx context.Context) error {
 	conn.SetReadDeadline(time.Time{}) //nolint:errcheck,gosec // clear deadline for all subsequent reads
 	if err != nil {
 		conn.Close() //nolint:errcheck,gosec
-		return CreateRunwareError(
+		return nil, "", CreateRunwareError(
 			"connectionFailed",
 			fmt.Sprintf("failed to read auth response: %v", err),
 			RunwareErrorDetails{},
@@ -336,7 +375,7 @@ func (t *WSTransport) connect(ctx context.Context) error {
 	var envelope wsEnvelope
 	if err := json.Unmarshal(msg, &envelope); err != nil {
 		conn.Close() //nolint:errcheck,gosec
-		return fmt.Errorf("failed to parse auth response: %w", err)
+		return nil, "", fmt.Errorf("failed to parse auth response: %w", err)
 	}
 
 	// Normalise: if the auth response used a singular "error" shape or another
@@ -350,26 +389,50 @@ func (t *WSTransport) connect(ctx context.Context) error {
 	if len(envelope.Errors) > 0 {
 		conn.Close() //nolint:errcheck,gosec
 		e := envelope.Errors[0]
-		return &e
+		return nil, "", &e
 	}
 
 	// Extract connectionSessionUUID from the auth data item.
 	for _, raw := range envelope.Data {
 		var item wsAuthData
 		if err := json.Unmarshal(raw, &item); err == nil && item.TaskType == wsAuthTaskType {
-			t.sessionUUID = item.ConnectionSessionUUID
+			sessionUUID = item.ConnectionSessionUUID
 			break
 		}
 	}
 
 	// Require connectionSessionUUID; without it session resumption is impossible.
-	if t.sessionUUID == "" {
+	if sessionUUID == "" {
 		conn.Close() //nolint:errcheck,gosec
-		return CreateRunwareError(
+		return nil, "", CreateRunwareError(
 			"unrecognizedResponse",
 			"authentication succeeded but missing connectionSessionUUID",
 			RunwareErrorDetails{},
 		)
+	}
+
+	// Keep the socket open past this dial, unless ctx ended first and it is
+	// already closing.
+	if !stopAbort() {
+		conn.Close() //nolint:errcheck,gosec
+		return nil, "", CreateRunwareError(
+			"connectionFailed",
+			fmt.Sprintf("WebSocket dial failed: %v", ctx.Err()),
+			RunwareErrorDetails{},
+		)
+	}
+	return conn, sessionUUID, nil
+}
+
+// publish makes conn the live connection and ends the dial's gate in the same
+// step. A connection dialed while Close ran is closed instead: Close ends the
+// dial, but can miss one whose auth reply has just arrived.
+func (t *WSTransport) publish(conn *websocket.Conn, sessionUUID string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.lifetime.Err() != nil {
+		closeSocket(conn)
+		return errDisconnectedByClient()
 	}
 
 	// Create a per-connection context to stop reader and keepAlive when this
@@ -378,8 +441,12 @@ func (t *WSTransport) connect(ctx context.Context) error {
 	t.connCancel = connCancel
 	t.conn = conn
 	t.connected = true
-	t.shouldReconnect = true
+	t.sessionUUID = sessionUUID
 	t.lastActivity = time.Now()
+	if t.dialing != nil {
+		close(t.dialing.done)
+		t.dialing = nil
+	}
 
 	go t.reader(conn, connCancel)
 	go t.keepAlive(connCtx, conn)
@@ -387,12 +454,13 @@ func (t *WSTransport) connect(ctx context.Context) error {
 	return nil
 }
 
-// Close permanently shuts down the WebSocket connection and unblocks all
-// in-flight Send calls. Close is terminal — the transport cannot be reused
-// afterwards. Safe to call if DialWS succeeded but no Send has been issued yet.
+// Close permanently shuts down the WebSocket connection, ends any dial in
+// progress, and unblocks all in-flight Send calls. Close is terminal — the
+// transport cannot be reused afterwards. Safe to call if DialWS succeeded but
+// no Send has been issued yet.
 func (t *WSTransport) Close() error {
 	t.mu.Lock()
-	t.shouldReconnect = false
+	t.endLifetime()
 	conn := t.conn
 	connCancel := t.connCancel
 	t.connected = false
@@ -404,49 +472,45 @@ func (t *WSTransport) Close() error {
 	if connCancel != nil {
 		connCancel()
 	}
-	// Close the raw connection.
 	if conn != nil {
-		conn.Close() //nolint:errcheck,gosec
+		closeSocket(conn)
 	}
-
-	// Permanently signal all current and future Send callers. Closing
-	// disconnected unblocks every select in Send that includes <-t.disconnected.
-	t.disconnectOnce.Do(func() {
-		close(t.disconnected)
-	})
 
 	return nil
 }
 
-// ensureConnected bails out if the transport is permanently disconnected,
-// waits out any in-progress reconnect cycle, and lazily connects otherwise.
+// ensureConnected returns once there is a live connection. It waits for the
+// dial in progress, as long as ctx and the transport last, and fails when that
+// dial was a reconnect that gave up. Any other dial that ends, it starts over.
+// With no dial in progress, as after a reconnect gave up, it dials itself,
+// behind a dial of its own that other Sends wait on.
 func (t *WSTransport) ensureConnected(ctx context.Context) error {
-	// Bail immediately if permanently disconnected.
-	select {
-	case <-t.disconnected:
-		return CreateRunwareError(
-			"connectionFailed",
-			"WebSocket connection disconnected by client",
-			RunwareErrorDetails{},
-		)
-	default:
-	}
-
-	// Lazy connect / reconnect-in-progress handling.
-	t.mu.Lock()
-	connected := t.connected
-	reconnectCh := t.reconnectCh
-	t.mu.Unlock()
-
-	if !connected && reconnectCh != nil {
-		// A reconnect cycle is running; wait for it to finish, then check
-		// whether it succeeded before proceeding.
-		select {
-		case <-reconnectCh:
-			t.mu.Lock()
-			connected = t.connected
+	for {
+		t.mu.Lock()
+		if t.lifetime.Err() != nil {
 			t.mu.Unlock()
-			if !connected {
+			return errDisconnectedByClient()
+		}
+		if t.connected {
+			t.mu.Unlock()
+			return nil
+		}
+		d := t.dialing
+		if d == nil {
+			d = &wsDial{
+				done: make(chan struct{}),
+			}
+			t.dialing = d
+			t.mu.Unlock()
+			err := t.connect(ctx)
+			t.endDial(d, false)
+			return err
+		}
+		t.mu.Unlock()
+
+		select {
+		case <-d.done:
+			if d.gaveUp {
 				return CreateRunwareError(
 					"connectionFailed",
 					"reconnection failed",
@@ -456,17 +520,30 @@ func (t *WSTransport) ensureConnected(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-t.disconnected:
-			return CreateRunwareError(
-				"connectionFailed",
-				"WebSocket connection disconnected by client",
-				RunwareErrorDetails{},
-			)
+			return errDisconnectedByClient()
 		}
-	} else if !connected {
-		return t.connect(ctx)
 	}
+}
 
-	return nil
+// endDial ends d, waking the Sends that wait on it, unless publishing its
+// connection already did.
+func (t *WSTransport) endDial(d *wsDial, gaveUp bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.dialing == d {
+		d.gaveUp = gaveUp
+		t.dialing = nil
+		close(d.done)
+	}
+}
+
+// errDisconnectedByClient is the error of a request made or cut short by Close.
+func errDisconnectedByClient() error {
+	return CreateRunwareError(
+		"connectionFailed",
+		"WebSocket connection disconnected by client",
+		RunwareErrorDetails{},
+	)
 }
 
 // Send marshals tasks, writes them to the WebSocket connection, and waits for
@@ -919,11 +996,11 @@ func (t *WSTransport) keepAlive(ctx context.Context, conn *websocket.Conn) {
 
 			t.mu.Lock()
 			idle := time.Since(t.lastActivity)
-			should := t.shouldReconnect
-			alreadyReconnecting := t.reconnectCh != nil
 			t.mu.Unlock()
 
-			if idle > t.inactivityTimeout && should && !alreadyReconnecting {
+			// No dial is in progress while conn is live, and once Close or a
+			// drop has replaced it, retiring it does nothing.
+			if idle > t.inactivityTimeout {
 				if t.logger != nil {
 					t.logger.Debug("ws keepAlive: inactivity timeout, triggering reconnect", "idle", idle)
 				}
@@ -935,29 +1012,19 @@ func (t *WSTransport) keepAlive(ctx context.Context, conn *websocket.Conn) {
 }
 
 // reconnectLoop attempts to re-establish the WebSocket connection with
-// exponential backoff and jitter, for the requests sent after the drop.
-// ch is closed when the loop exits (on success or after exhausting attempts),
-// waking any Send callers waiting on reconnectCh.
-func (t *WSTransport) reconnectLoop(ch chan struct{}) {
-	defer func() {
-		t.mu.Lock()
-		t.reconnectCh = nil
-		t.mu.Unlock()
-		close(ch)
-	}()
+// exponential backoff and jitter, for the requests sent after the drop. Each
+// loop counts its own attempts. It owns d: publishing the connection it dials
+// ends d, and so does the loop's exit when it ends without one.
+func (t *WSTransport) reconnectLoop(d *wsDial) {
+	gaveUp := false
+	defer func() { t.endDial(d, gaveUp) }()
 
-	for {
-		t.mu.Lock()
-		if !t.shouldReconnect {
-			t.mu.Unlock()
+	maxAttempts := t.maxReconnectAttempts
+	baseDelay := t.reconnectBaseDelay
+	for attempt := 1; ; attempt++ {
+		if t.lifetime.Err() != nil {
 			return
 		}
-		t.reconnectAttempt++
-		attempt := t.reconnectAttempt
-		maxAttempts := t.maxReconnectAttempts
-		baseDelay := t.reconnectBaseDelay
-		t.mu.Unlock()
-
 		if attempt > maxAttempts {
 			if t.logger != nil {
 				t.logger.Debug("ws reconnect: giving up", "attempts", attempt-1, "max", maxAttempts)
@@ -967,6 +1034,7 @@ func (t *WSTransport) reconnectLoop(ch chan struct{}) {
 				fmt.Sprintf("permanently disconnected after %d reconnect attempt(s)", attempt-1),
 				RunwareErrorDetails{},
 			))
+			gaveUp = true
 			return
 		}
 
@@ -991,11 +1059,6 @@ func (t *WSTransport) reconnectLoop(ch chan struct{}) {
 			}
 			continue
 		}
-
-		// Success.
-		t.mu.Lock()
-		t.reconnectAttempt = 0
-		t.mu.Unlock()
 
 		if t.logger != nil {
 			t.logger.Debug("ws reconnect: reconnected", "attempt", attempt)
@@ -1092,17 +1155,19 @@ func (t *WSTransport) retireConn(conn *websocket.Conn) {
 	t.connected = false
 	t.conn = nil
 	t.connCancel = nil
-	var reconnect chan struct{}
-	if t.reconnectCh == nil {
-		reconnect = make(chan struct{})
-		t.reconnectCh = reconnect
+	var reconnect *wsDial
+	if t.dialing == nil {
+		reconnect = &wsDial{
+			done: make(chan struct{}),
+		}
+		t.dialing = reconnect
 	}
 	// Closed before the requests in flight are detached: a Send that captured
 	// conn and registers after the detach then fails its write and goes again,
 	// instead of writing to a connection no reader answers for. Detached under
 	// mu, which the reconnect needs, so no request of the next connection can be
 	// among them, whatever order the rest runs in.
-	conn.Close() //nolint:errcheck,gosec
+	closeSocket(conn)
 	lost := t.detachInflight()
 	t.mu.Unlock()
 
@@ -1110,6 +1175,17 @@ func (t *WSTransport) retireConn(conn *websocket.Conn) {
 		go t.reconnectLoop(reconnect) //nolint:contextcheck
 	}
 	failLost(lost)
+}
+
+// closeSocket closes conn's network socket at once. Closing a TLS connection
+// sends a close_notify first, which waits up to 5s when the peer has stopped
+// reading and the send buffer is full. A connection being dropped needs none.
+func closeSocket(conn *websocket.Conn) {
+	socket := conn.NetConn()
+	if tlsConn, ok := socket.(*tls.Conn); ok {
+		socket = tlsConn.NetConn()
+	}
+	socket.Close() //nolint:errcheck,gosec
 }
 
 // detachInflight empties both lookup maps and returns the entries they held.
