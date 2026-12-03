@@ -22,7 +22,8 @@ var ErrModelUploadTransport = errors.New("model upload requires the WebSocket tr
 
 // TaskNotFoundError is returned by Poll when getResponse kept answering
 // without any record of the task for the whole wait: a taskUUID the API never
-// received, or a sync task, which getResponse never returns.
+// received, or a sync task, which getResponse never returns. Waited is how long
+// its answers had no record of the task.
 type TaskNotFoundError struct {
 	TaskUUID uuid.UUID
 	Waited   time.Duration

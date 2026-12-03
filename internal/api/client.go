@@ -190,7 +190,8 @@ func (c *Client) submit(ctx context.Context, payload map[string]any) ([]json.Raw
 // For async delivery Run polls until a success result is received or the context
 // is canceled. For sync delivery the submit response is returned directly, unless
 // the task was still processing when the server stopped waiting, in which case
-// Run polls for it the same way.
+// Run polls for it the same way, except that a task getResponse has no record of
+// is waited for rather than failed: nothing shows whether it lists such a task.
 func (c *Client) Run(ctx context.Context, model string, args []string, opts RunOptions) ([]json.RawMessage, error) {
 	if model == "" {
 		return nil, ErrModelRequired
@@ -310,7 +311,8 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 		}
 		interval := opts.PollInterval
 		minResults := max(extractInt(payload, "numberResults"), 1)
-		return c.Poll(ctx, taskUUID, interval, minResults, opts.OnProgress)
+		failUnknown := deliveryMethod == string(DeliveryMethodAsync)
+		return c.poll(ctx, taskUUID, interval, minResults, opts.OnProgress, failUnknown)
 	}
 
 	return initialResults, nil
@@ -447,6 +449,12 @@ func uploadFailureMessage(status, message string) (string, bool) {
 // onProgress is called with the reported progress percentage (0–100) each time
 // a "processing" status item is received. It may be nil.
 func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Duration, minResults int, onProgress func(int)) ([]json.RawMessage, error) {
+	return c.poll(ctx, taskID, interval, minResults, onProgress, true)
+}
+
+// poll is Poll, failing a task getResponse has no record of only when
+// failUnknown is set.
+func (c *Client) poll(ctx context.Context, taskID uuid.UUID, interval time.Duration, minResults int, onProgress func(int), failUnknown bool) ([]json.RawMessage, error) {
 	if minResults < 1 {
 		minResults = 1
 	}
@@ -487,6 +495,8 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 			for _, raw := range data {
 				var item pollResponseItem
 				if err := json.Unmarshal(raw, &item); err != nil {
+					// A row this client cannot read is no proof the API lacks the task.
+					known = true
 					continue
 				}
 				if item.TaskType != string(taskTypeGetResponse) {
@@ -506,7 +516,7 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 			if len(cycleResults) >= minResults {
 				return cycleResults, nil
 			}
-			if len(data) > 0 {
+			if failUnknown && len(data) > 0 {
 				switch {
 				case known:
 					unknownSince = time.Time{}
@@ -515,7 +525,7 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 				case c.now().Sub(unknownSince) >= c.unknownTaskWait:
 					return nil, &TaskNotFoundError{
 						TaskUUID: taskID,
-						Waited:   c.unknownTaskWait,
+						Waited:   c.now().Sub(unknownSince),
 					}
 				}
 			}

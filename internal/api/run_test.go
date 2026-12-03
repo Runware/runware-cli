@@ -597,3 +597,40 @@ func TestClientRun_SyncHandedOffTaskFails(t *testing.T) {
 		t.Fatalf("expected the task's error, got %v", err)
 	}
 }
+
+// TestClientRun_SyncHandedOffKeepsWaitingOnNoRecord: a sync task the server
+// handed back still processing is polled for however long getResponse has no
+// record of it, since nothing shows whether getResponse lists such a task.
+func TestClientRun_SyncHandedOffKeepsWaitingOnNoRecord(t *testing.T) {
+	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", "sync"))
+	unknown := []json.RawMessage{unknownItem(t)}
+	script := [][]json.RawMessage{
+		{processingItem(t, 0)},
+	}
+	for range 9 {
+		script = append(script, unknown)
+	}
+	script = append(script, []json.RawMessage{successItem(t, nil)})
+	clock := &fakeClock{now: time.Unix(0, 0)}
+	tr := &scriptedTransport{
+		script: script,
+		clock:  clock,
+		step:   10 * time.Second,
+	}
+	c := NewClient(tr, slog.Default())
+	c.schemaBaseURLOverride = srv.URL + "/"
+	c.now = clock.Now
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	results, err := c.Run(ctx, testModelAIR, nil, RunOptions{
+		PollInterval: time.Millisecond,
+	})
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(results))
+	}
+}

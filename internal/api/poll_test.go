@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -192,12 +193,14 @@ type fakeClock struct {
 
 func (c *fakeClock) Now() time.Time { return c.now }
 
+const statusProcessing = "processing"
+
 // unknownItem is what getResponse answers for a taskUUID it has no record of.
 func unknownItem(t *testing.T) json.RawMessage {
 	t.Helper()
 	return rawJSON(t, map[string]any{
 		"taskType":  "getResponse",
-		fieldStatus: "processing",
+		fieldStatus: statusProcessing,
 	})
 }
 
@@ -205,22 +208,27 @@ func knownProcessingItem(t *testing.T) json.RawMessage {
 	t.Helper()
 	return rawJSON(t, map[string]any{
 		"taskType":  "imageInference",
-		fieldStatus: "processing",
+		fieldStatus: statusProcessing,
 	})
 }
 
-func pollScripted(t *testing.T, script ...[]json.RawMessage) (*scriptedTransport, []json.RawMessage, error) {
+const scriptedTaskUUID = "7fbf4fc9-5b61-461c-84a4-1e496da4debb"
+
+// pollScripted polls through script, each reply step later on a fake clock. A
+// real timeout ends a poll that should have stopped, so it fails, not hangs.
+func pollScripted(t *testing.T, step time.Duration, script ...[]json.RawMessage) (*scriptedTransport, []json.RawMessage, error) {
 	t.Helper()
 	clock := &fakeClock{now: time.Unix(0, 0)}
 	tr := &scriptedTransport{
 		script: script,
 		clock:  clock,
-		step:   10 * time.Second,
+		step:   step,
 	}
 	c := NewClient(tr, slog.Default())
 	c.now = clock.Now
-	taskID := uuid.MustParse("7fbf4fc9-5b61-461c-84a4-1e496da4debb")
-	results, err := c.Poll(context.Background(), taskID, time.Millisecond, 1, nil)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	results, err := c.Poll(ctx, uuid.MustParse(scriptedTaskUUID), time.Millisecond, 1, nil)
 	return tr, results, err
 }
 
@@ -230,18 +238,24 @@ func pollScripted(t *testing.T, script ...[]json.RawMessage) (*scriptedTransport
 func TestClientPoll_UnknownTaskFailsAfterWait(t *testing.T) {
 	unknown := []json.RawMessage{unknownItem(t)}
 
-	tr, _, err := pollScripted(t, unknown)
+	tr, _, err := pollScripted(t, time.Second, unknown)
 
-	var notFound *TaskNotFoundError
-	if !errors.As(err, &notFound) {
+	notFound, ok := errors.AsType[*TaskNotFoundError](err)
+	if !ok {
 		t.Fatalf("expected a TaskNotFoundError, got %v", err)
 	}
-	if notFound.TaskUUID.String() != "7fbf4fc9-5b61-461c-84a4-1e496da4debb" {
+	if notFound.TaskUUID.String() != scriptedTaskUUID {
 		t.Errorf("TaskUUID = %s", notFound.TaskUUID)
 	}
-	// The first unknown reply comes at 10s, so the wait ends at 40s, the fourth poll.
-	if tr.sends != 4 {
-		t.Errorf("expected the error on the 4th poll, got it on poll %d", tr.sends)
+	// The first unknown reply comes at 1s, so 30s of them end at 31s, the 31st poll.
+	if tr.sends != 31 {
+		t.Errorf("expected the error on the 31st poll, got it on poll %d", tr.sends)
+	}
+	if notFound.Waited != 30*time.Second {
+		t.Errorf("Waited = %s, want 30s", notFound.Waited)
+	}
+	if !strings.Contains(notFound.Error(), scriptedTaskUUID) || !strings.Contains(notFound.Error(), "30s") {
+		t.Errorf("error %q does not name the task and the wait", notFound.Error())
 	}
 }
 
@@ -255,7 +269,7 @@ func TestClientPoll_KnownTaskKeepsPolling(t *testing.T) {
 	}
 	script = append(script, []json.RawMessage{successItem(t, nil)})
 
-	_, results, err := pollScripted(t, script...)
+	_, results, err := pollScripted(t, 10*time.Second, script...)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -272,7 +286,7 @@ func TestClientPoll_KnownRowRestartsTheWait(t *testing.T) {
 	known := []json.RawMessage{knownProcessingItem(t)}
 	success := []json.RawMessage{successItem(t, nil)}
 
-	_, _, err := pollScripted(t, unknown, unknown, unknown, known, unknown, unknown, unknown, success)
+	_, _, err := pollScripted(t, 10*time.Second, unknown, unknown, unknown, known, unknown, unknown, unknown, success)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -286,9 +300,97 @@ func TestClientPoll_EmptyReplyIsNotUnknown(t *testing.T) {
 	empty := []json.RawMessage{}
 	success := []json.RawMessage{successItem(t, nil)}
 
-	_, _, err := pollScripted(t, empty, empty, empty, unknown, empty, empty, empty, success)
+	_, _, err := pollScripted(t, 10*time.Second, empty, empty, empty, unknown, empty, empty, empty, success)
 
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// TestClientPoll_RowsWithoutTaskTypeAreKnown: only a row that says
+// getResponse counts as no record, so a row without a taskType does not end
+// the wait.
+func TestClientPoll_RowsWithoutTaskTypeAreKnown(t *testing.T) {
+	untyped := []json.RawMessage{processingItem(t, 0)}
+	script := make([][]json.RawMessage, 0, 10)
+	for range 9 {
+		script = append(script, untyped)
+	}
+	script = append(script, []json.RawMessage{successItem(t, nil)})
+
+	if _, _, err := pollScripted(t, 10*time.Second, script...); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// TestClientPoll_OneKnownRowMakesTheReplyKnown: a reply is no record of the
+// task only when every row says so.
+func TestClientPoll_OneKnownRowMakesTheReplyKnown(t *testing.T) {
+	mixed := []json.RawMessage{unknownItem(t), knownProcessingItem(t)}
+	script := make([][]json.RawMessage, 0, 10)
+	for range 9 {
+		script = append(script, mixed)
+	}
+	script = append(script, []json.RawMessage{successItem(t, nil)})
+
+	if _, _, err := pollScripted(t, 10*time.Second, script...); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// TestClientPoll_UnreadableRowIsNotUnknown: a row this client cannot decode is
+// no proof the API lacks the task.
+func TestClientPoll_UnreadableRowIsNotUnknown(t *testing.T) {
+	unreadable := []json.RawMessage{rawJSON(t, map[string]any{
+		"taskType":  "imageInference",
+		fieldStatus: statusProcessing,
+		"progress":  12.5,
+	})}
+	script := make([][]json.RawMessage, 0, 10)
+	for range 9 {
+		script = append(script, unreadable)
+	}
+	script = append(script, []json.RawMessage{successItem(t, nil)})
+
+	if _, _, err := pollScripted(t, 10*time.Second, script...); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+// TestClientPoll_DefaultClockReachesTheWait: a client from NewClient times the
+// wait with its own clock.
+func TestClientPoll_DefaultClockReachesTheWait(t *testing.T) {
+	unknown := []json.RawMessage{unknownItem(t)}
+	mock := &mockTransport{
+		responses: []mockResponse{
+			{data: unknown},
+			{data: unknown},
+		},
+	}
+	c := NewClient(mock, slog.Default())
+	c.unknownTaskWait = 0
+
+	_, err := c.Poll(context.Background(), uuid.Nil, time.Millisecond, 1, nil)
+
+	if _, ok := errors.AsType[*TaskNotFoundError](err); !ok {
+		t.Fatalf("expected a TaskNotFoundError, got %v", err)
+	}
+}
+
+// TestClientPoll_WaitedIsTheTimeWithNoRecord: the error reports how long the
+// answers had no record of the task, which a long poll interval makes longer
+// than the wait.
+func TestClientPoll_WaitedIsTheTimeWithNoRecord(t *testing.T) {
+	unknown := []json.RawMessage{unknownItem(t)}
+
+	_, _, err := pollScripted(t, 7*time.Second, unknown)
+
+	notFound, ok := errors.AsType[*TaskNotFoundError](err)
+	if !ok {
+		t.Fatalf("expected a TaskNotFoundError, got %v", err)
+	}
+	// Unknown from 7s on, polled every 7s: 28s is short of the wait, 35s is not.
+	if notFound.Waited != 35*time.Second {
+		t.Errorf("Waited = %s, want 35s", notFound.Waited)
 	}
 }

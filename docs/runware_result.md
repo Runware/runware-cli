@@ -15,7 +15,7 @@ task is first submitted.
 
 Only an async task can be read back. The API keeps no record of a sync task
 for this, so for one, as for a taskUUID it never received, the command fails
-after 30 seconds.
+once the API has answered for 30 seconds that it has no record of it.
 
 ```
 runware result <taskUUID> [flags]
