@@ -64,6 +64,7 @@ type manifestCompute struct {
 	AvailableWorkersPct *int32 `yaml:"availableWorkersPct"`
 	IdleTTL             *int32 `yaml:"idleTtl"`
 	ScalingDelay        *int32 `yaml:"scalingDelay"`
+	ShmSizeMib          *int32 `yaml:"shmSizeMib"`
 }
 
 type manifestBuild struct {
@@ -189,6 +190,11 @@ func (m deployManifest) validate() error {
 	if m.Compute.AvailableWorkersPct != nil {
 		if err := validateAvailableWorkersPct(*m.Compute.AvailableWorkersPct); err != nil {
 			return fmt.Errorf("compute.availableWorkersPct: %w", err)
+		}
+	}
+	if m.Compute.ShmSizeMib != nil {
+		if err := validateShmSize(*m.Compute.ShmSizeMib); err != nil {
+			return fmt.Errorf("compute.shmSizeMib: %w", err)
 		}
 	}
 	if m.Name != "" {
