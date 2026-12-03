@@ -568,6 +568,54 @@ func TestVolumesPutWithoutAnOrganizationSaysWhereToSetIt(t *testing.T) {
 	}
 }
 
+// TestVolumesPutWithoutAnOrganizationKeepsTheAPIKeyHint: a missing or refused
+// API key fails the lookup with the CLI's hint about the key, not the one
+// about the organization.
+func TestVolumesPutWithoutAnOrganizationKeepsTheAPIKeyHint(t *testing.T) {
+	cases := map[string]struct {
+		key  string
+		want []string
+	}{
+		"no API key":      {key: "", want: []string{"No API key configured", "runware auth login"}},
+		"API key refused": {key: "another-key", want: []string{"Authentication failed", "runware auth status"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newPutFake(t)
+			f.newVolume("", testVolume)
+			t.Setenv("RUNWARE_ORGANIZATION", "")
+			t.Setenv("RUNWARE_API_KEY", tc.key)
+			r := f.run(formatJSON, false, testVolume, newTree(t, testTree))
+			printed := printedError(t, r.err)
+			for _, want := range tc.want {
+				if !strings.Contains(printed, want) {
+					t.Errorf("printed %q, want it to hold %q", printed, want)
+				}
+			}
+			if strings.Contains(printed, "RUNWARE_ORGANIZATION") {
+				t.Errorf("printed %q, want no hint about the organization", printed)
+			}
+			if calls := f.callLog(); slices.ContainsFunc(calls, func(c string) bool { return c != lookupCall }) {
+				t.Fatalf("put sent %v after the lookup failed", calls)
+			}
+		})
+	}
+}
+
+// TestVolumesPutInterruptedDuringTheLookupIsAnInterrupt: the error keeps
+// context.Canceled, which the CLI exits on as an interrupt.
+func TestVolumesPutInterruptedDuringTheLookupIsAnInterrupt(t *testing.T) {
+	f := newPutFake(t)
+	f.newVolume("", testVolume)
+	t.Setenv("RUNWARE_ORGANIZATION", "")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	r := f.runContext(ctx, formatJSON, false, testVolume, newTree(t, testTree))
+	if !errors.Is(r.err, context.Canceled) || errors.Is(r.err, put.ErrNoOrganization) {
+		t.Fatalf("error = %v, want the interrupt", r.err)
+	}
+}
+
 func TestVolumesPutRefusesAStatementBeforeDeclaring(t *testing.T) {
 	cases := map[string]func(t *testing.T, f *putFake){
 		"another organization": func(t *testing.T, _ *putFake) {

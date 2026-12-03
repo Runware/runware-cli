@@ -370,7 +370,15 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 		call += "?environment=" + env
 	}
 	f.calls = append(f.calls, call)
-	if r.Header.Get("Authorization") != "Bearer test-key" || f.keyRevoked {
+	keyRefused := r.Header.Get("Authorization") != "Bearer test-key" || f.keyRevoked
+	if keyRefused && r.URL.Path == fakeInferencePath {
+		// The inference API answers in its own error format.
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			memberErrors: []map[string]any{{"code": "invalidApiKey", "message": "invalid key"}},
+		})
+		return
+	}
+	if keyRefused {
 		writeProblem(w, http.StatusUnauthorized, "unauthorized", "no key", nil)
 		return
 	}
