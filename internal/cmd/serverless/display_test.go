@@ -340,6 +340,7 @@ func TestAppResult_IncludesConfiguration(t *testing.T) {
 	want := map[string]any{
 		colID:                  testAppID,
 		colEnvironment:         testEnvironment,
+		colRegion:              noValue,
 		colName:                testDisplayName,
 		colStatus:              "active",
 		colHealth:              "unknown",

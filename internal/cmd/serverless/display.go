@@ -35,6 +35,7 @@ const (
 	colApp            = "App"
 	colCanceled       = "Canceled"
 	colEnvironment    = "Environment"
+	colRegion         = "Region"
 	colKey            = "Key"
 	colEnvVar         = "Env var"
 	colError          = "Error"
@@ -110,6 +111,7 @@ func (r appResult) Rows() [][]any {
 	rows := [][]any{
 		{colID, r.AppId},
 		{colEnvironment, r.Environment},
+		{colRegion, formatRegions(r.Regions)},
 		{colName, r.AppName},
 		{colStatus, string(r.Status)},
 		{colHealth, formatAppHealth(r.Health)},
@@ -286,7 +288,7 @@ func (r appResult) withRedactedEnv() serverlessapi.App {
 type appsResult []serverlessapi.App
 
 func (r appsResult) Headers() []string {
-	return []string{colID, colName, colStatus, colHealth, colCreated}
+	return []string{colID, colName, colRegion, colStatus, colHealth, colCreated}
 }
 
 func (r appsResult) Rows() [][]any {
@@ -296,12 +298,20 @@ func (r appsResult) Rows() [][]any {
 		rows[i] = []any{
 			d.AppId,
 			d.AppName,
+			formatRegions(d.Regions),
 			string(d.Status),
 			formatAppHealth(d.Health),
 			d.CreatedAt.Format(time.RFC3339),
 		}
 	}
 	return rows
+}
+
+func formatRegions(regions *[]string) string {
+	if regions == nil || len(*regions) == 0 {
+		return noValue
+	}
+	return strings.Join(*regions, ", ")
 }
 
 // An absent verdict never means healthy. Older servers and lifecycle transitions
