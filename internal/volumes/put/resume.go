@@ -161,6 +161,13 @@ func (r *runner) resume(ctx context.Context, saved []*savedSession, sources []So
 	return true, sum, err
 }
 
+// hasSavedState reports whether any upload state is saved, whatever its
+// organization, without reading or locking it.
+func (r *runner) hasSavedState() bool {
+	entries, err := os.ReadDir(filepath.Join(r.stateDir, uploadsDirName))
+	return err == nil && len(entries) > 0
+}
+
 // sweep removes expired resume state, and unreadable state old enough to be abandoned, and returns the
 // saved sessions of this organization's Volume.
 func (r *runner) sweep() []*savedSession {
