@@ -1174,6 +1174,19 @@ func TestClientRun_LostReplyRunningRecordRestartsTheOutcomeWait(t *testing.T) {
 	}
 }
 
+// TestClientRun_LostSyncReplyNullTaskErrorNamesTheTask: an errors entry that
+// is null still names the task read back in what the CLI prints.
+func TestClientRun_LostSyncReplyNullTaskErrorNamesTheTask(t *testing.T) {
+	mock, _, err, _ := runLostSync(t, "imageInference", nil, nil,
+		mockResponse{data: detailsReply(t, nil, []map[string]any{nil})},
+	)
+
+	taskErr, ok := errors.AsType[*transport.RunwareError](err)
+	if !ok || taskErr.APIFields()[fieldTaskUUID] != submittedTaskUUID(t, mock) {
+		t.Fatalf("expected the task's error naming the submitted task in what the CLI prints, got %v", err)
+	}
+}
+
 // nestedFailureCase is a failure getTaskDetails records nested one level down,
 // with details as its additionalDetails, and the message its error must carry.
 type nestedFailureCase struct {
@@ -1486,7 +1499,7 @@ func TestClientRun_LostReplyOverHTTPSaysRunwareResultCanReadItBack(t *testing.T)
 				PollInterval: time.Millisecond,
 			})
 
-			want := "runware result " + fmt.Sprint(submitted.Load()) + " can still read it back if it ran past the server's 120 s sync wait"
+			want := "runware result " + fmt.Sprint(submitted.Load()) + " can read it back after the server's 120 s sync wait, if the task was still running then"
 			if _, lost := errors.AsType[*transport.ConnectionLostError](err); !lost || !strings.Contains(err.Error(), want) {
 				t.Errorf("error %v, want a lost reply that says %q", err, want)
 			}

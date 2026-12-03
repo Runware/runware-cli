@@ -58,12 +58,13 @@ func (e *lostSyncReplyError) Unwrap() error { return e.lost }
 // readBackHint says whether runware result can still collect a sync task whose
 // reply was lost, which depends on where lost says it was lost: getResponse
 // follows a sync task sent over HTTP that ran past the server's sync wait, even
-// after the connection dropped, and never one whose WebSocket dropped.
+// after the connection dropped, though only from the end of that wait, and
+// never one whose WebSocket dropped.
 func readBackHint(taskUUID uuid.UUID, lost error) string {
 	if connLost, ok := errors.AsType[*transport.ConnectionLostError](lost); !ok || !connLost.OverHTTP {
 		return "runware result cannot read back a sync task whose WebSocket dropped"
 	}
-	return fmt.Sprintf("runware result %s can still read it back if it ran past the server's 120 s sync wait", taskUUID)
+	return fmt.Sprintf("runware result %s can read it back after the server's 120 s sync wait, if the task was still running then", taskUUID)
 }
 
 // TaskNotFoundError is returned by Poll when getResponse kept answering
