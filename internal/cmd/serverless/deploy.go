@@ -916,10 +916,10 @@ func createOnlyFlagMatches(cmd *cobra.Command, app *serverlessapi.App, name stri
 	switch name {
 	case "region":
 		got, err := cmd.Flags().GetString(name)
-		// A read without regions is an app created before regions: global.
-		current := []string{globalRegion}
-		if app.Regions != nil {
-			current = *app.Regions
+		// An app without regions runs globally.
+		current := app.Regions
+		if len(current) == 0 {
+			current = []string{globalRegion}
 		}
 		return err == nil && slices.Equal(current, []string{got}), err
 	case "gpu-type":

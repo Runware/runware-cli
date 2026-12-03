@@ -27,11 +27,6 @@ const (
 
 var errNothingToUpdateOnVolume = errors.New("nothing to update; pass --description <text> or --clear description")
 
-// errVolumeUsageMissing is returned when the settings the API answered with
-// carry no usage for an organization with Shared Volumes, so 'volumes usage'
-// never prints zero stored bytes for it.
-var errVolumeUsageMissing = errors.New("the API did not report the organization's stored bytes")
-
 // volumeUsageNote says why the Volume sizes 'volumes list' shows do not add up
 // to Stored, and why an upload that fits in Free can still be refused. The
 // usage table prints it on stderr, and the usage help holds it, so each rule is
@@ -523,7 +518,7 @@ YAML carry the exact bytes instead.
 ` + volumeUsageNote + `
 
 Like 'volumes settings', it exits non-zero when Shared Volumes are not enabled
-for the organization, after printing the usage when the API reports it.`,
+for the organization, after printing the usage.`,
 		Example: `  runware serverless volumes usage
   runware serverless volumes usage --format json`,
 		Args: cobra.NoArgs,
@@ -536,13 +531,6 @@ for the organization, after printing the usage when the API reports it.`,
 			if err != nil {
 				return err
 			}
-			if settings.Usage == nil {
-				if !settings.Available {
-					return errVolumesNotEnabled
-				}
-				return errVolumeUsageMissing
-			}
-
 			format := cmdutil.FormatFor(cmd)
 			if err := output.Print(format, volumeUsageResult{
 				StoredBytes:    settings.Usage.StoredBytes,
