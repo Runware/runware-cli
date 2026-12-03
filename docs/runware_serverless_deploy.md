@@ -18,8 +18,8 @@ is 409.
 
 Create-only flags are --region, --gpu-type, --name, --max-workers, --idle-ttl,
 --scaling-delay, --min-workers, --gpus-per-worker, --fallback-gpu-type,
---min-available-workers, --available-workers-pct, --volume, --secret,
---env-var and --env-file.
+--min-available-workers, --available-workers-pct, --shm-size, --volume,
+--secret, --env-var and --env-file.
 
 On an existing copy, a create-only flag is accepted when its value matches the
 app, and a changed value is rejected; one error names every changed flag.
@@ -198,6 +198,7 @@ runware serverless deploy [file] [flags]
       --requirement stringArray       Additional pip package to install (repeatable; code deploys only)
       --scaling-delay int32           Scaling delay in seconds (default 10)
       --secret stringArray            Secret of the same environment to attach at create, as NAME or NAME=ENV_VAR (repeatable)
+      --shm-size int32                Size of the worker's /dev/shm in MiB (server default 2048, or the worker's memory when smaller; at least 64, at most the worker's memory, which --gpu-type and --gpus-per-worker set). /dev/shm in use counts against the worker's memory, and a change makes the next worker start cold
       --src-dir string                Directory to package as the application source (default: the working directory; code deploys only)
       --timeout duration              Maximum time to wait (0 = no limit)
       --volume stringArray            Absolute path inside the app backed by persistent node-local storage; immutable after create (repeatable)

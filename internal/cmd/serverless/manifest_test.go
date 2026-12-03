@@ -18,6 +18,7 @@ source:
   entry: model.py
 compute:
   gpuType: rtx-pro-6000
+  shmSizeMib: 8192
 secrets:
   - name: S3_BUCKET
   - name: HF_TOKEN
@@ -60,6 +61,9 @@ func TestReadDeployManifestCode(t *testing.T) {
 	}
 	if manifest.Compute.GpuType != "rtx-pro-6000" {
 		t.Errorf("compute.gpuType = %q", manifest.Compute.GpuType)
+	}
+	if manifest.Compute.ShmSizeMib == nil || *manifest.Compute.ShmSizeMib != 8192 {
+		t.Errorf("compute.shmSizeMib = %v", manifest.Compute.ShmSizeMib)
 	}
 
 	args, srcDir, containerDir := manifest.localSource("/unpacked")
@@ -222,6 +226,20 @@ compute:
 	}
 }
 
+func TestReadDeployManifestRejectsSmallShmSize(t *testing.T) {
+	msg := manifestError(t, `configVersion: 1
+id: echo-app
+source:
+  type: code
+  entry: model.py
+compute:
+  shmSizeMib: 32
+`)
+	if !strings.Contains(msg, "compute.shmSizeMib") || !strings.Contains(msg, "at least 64") {
+		t.Errorf("error = %s", msg)
+	}
+}
+
 // mergeCmd is a command carrying the deploy flags the merge helpers consult.
 func mergeCmd(t *testing.T, passed ...string) *cobra.Command {
 	t.Helper()
@@ -236,6 +254,7 @@ func mergeCmd(t *testing.T, passed ...string) *cobra.Command {
 	cmd.Flags().Int32("max-workers", 1, "")
 	cmd.Flags().Int32("min-workers", 0, "")
 	cmd.Flags().String("fallback-gpu-type", "", "")
+	cmd.Flags().Int32(shmSizeFlag, 0, "")
 
 	cmd.SetArgs(passed)
 	cmd.SetOut(nil)
@@ -248,7 +267,7 @@ func mergeCmd(t *testing.T, passed ...string) *cobra.Command {
 // A flag the person passed wins over the manifest, which is what lets one
 // archive deploy on another GPU type without being edited.
 func TestManifestMergePrefersPassedFlags(t *testing.T) {
-	cmd := mergeCmd(t, "--gpu-type", testFallbackGPU, testMinWorkersFlag, "2")
+	cmd := mergeCmd(t, "--gpu-type", testFallbackGPU, testMinWorkersFlag, "2", testShmSizeFlag, "4096")
 
 	if got := manifestString(cmd, "gpu-type", testFallbackGPU, "rtx-pro-6000"); got != testFallbackGPU {
 		t.Errorf("gpu-type = %q, want the passed l40s", got)
@@ -266,6 +285,14 @@ func TestManifestMergePrefersPassedFlags(t *testing.T) {
 	if got := manifestInt32Ptr(cmd, "min-workers", 2, &manifestMin); got == nil || *got != 2 {
 		t.Errorf("min-workers = %v, want the passed 2", got)
 	}
+
+	manifestShm := int32(8192)
+	if got := manifestInt32Ptr(cmd, shmSizeFlag, 4096, &manifestShm); got == nil || *got != 4096 {
+		t.Errorf("shm-size = %v, want the passed 4096", got)
+	}
+	if got := manifestInt32Ptr(mergeCmd(t), shmSizeFlag, 0, &manifestShm); got == nil || *got != 8192 {
+		t.Errorf("shm-size = %v, want the manifest's 8192", got)
+	}
 }
 
 // Nothing in the merge may invent a value. An absent field has to leave the
@@ -275,6 +302,9 @@ func TestManifestMergeKeepsAbsentAbsent(t *testing.T) {
 
 	if got := manifestInt32Ptr(cmd, "min-workers", 0, nil); got != nil {
 		t.Errorf("min-workers = %v, want nil", got)
+	}
+	if got := manifestInt32Ptr(cmd, shmSizeFlag, 0, nil); got != nil {
+		t.Errorf("shm-size = %v, want nil", got)
 	}
 	if got := manifestStringPtr(cmd, "fallback-gpu-type", "", ""); got != nil {
 		t.Errorf("fallback-gpu-type = %v, want nil", got)

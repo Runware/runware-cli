@@ -2,6 +2,8 @@ package serverless
 
 import (
 	"encoding/json"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -25,6 +27,7 @@ func TestWorkerConfigPatchFromFlags_EachFlag(t *testing.T) {
 		{[]string{testFallbackGPUTypeFlag, testGPUType}, "fallbackGpuType", testGPUType},
 		{[]string{testMinAvailableWorkersFlag, "1"}, "minAvailableWorkers", float64(1)},
 		{[]string{testAvailableWorkersPctFlag, "50"}, "availableWorkersPct", float64(50)},
+		{[]string{testShmSizeFlag, "4096"}, "shmSizeMib", float64(4096)},
 	}
 
 	registered, _ := newScaleFlagCmd()
@@ -116,4 +119,25 @@ func newScaleFlagCmd() (*cobra.Command, *scaleFlags) {
 	flags := &scaleFlags{}
 	bindScaleFlags(cmd, flags)
 	return cmd, flags
+}
+
+// The API names the /dev/shm limit of the worker in its 422, and that limit is
+// the only way a person learns how high --shm-size may go.
+func TestAppsScale_ShowsTheShmSizeLimit(t *testing.T) {
+	const limit = "must be at most 49152, the memory in MiB of a l40s worker with 1 GPUs"
+	run := runServerlessAgainst(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPatch || r.URL.Path != testAppsPath+"/"+testAppID {
+			t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/problem+json")
+		w.WriteHeader(http.StatusUnprocessableEntity)
+		_, _ = io.WriteString(w, `{"type":"about:blank","title":"Unprocessable Entity","status":422,`+
+			`"detail":"/configuration/shmSizeMib: `+limit+`",`+
+			`"errors":[{"pointer":"/configuration/shmSizeMib","detail":"`+limit+`"}]}`)
+	}, testAppsGroup, "scale", testAppID, testShmSizeFlag, "10000000")
+	if got := printedError(t, run.err); !strings.Contains(got, limit) {
+		t.Fatalf("printed %q, want it to name the limit", got)
+	}
 }
