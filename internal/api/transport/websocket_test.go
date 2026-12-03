@@ -1048,8 +1048,12 @@ func TestWSTransport_DropFailsInFlightSend(t *testing.T) {
 				continue
 			}
 			for _, task := range tasks {
-				frame := makeDataFrame(t, testResultItem{TaskType: task.TaskType, TaskUUID: task.TaskUUID, Done: true})
-				conn.WriteMessage(websocket.TextMessage, frame) //nolint:errcheck,gosec
+				result := testResultItem{
+					TaskType: task.TaskType,
+					TaskUUID: task.TaskUUID,
+					Done:     true,
+				}
+				conn.WriteMessage(websocket.TextMessage, makeDataFrame(t, result)) //nolint:errcheck,gosec
 			}
 		}
 	}
@@ -1062,9 +1066,13 @@ func TestWSTransport_DropFailsInFlightSend(t *testing.T) {
 	}
 	defer tr.Close() //nolint:errcheck,gosec
 
+	task := testTask{
+		TaskType: testTaskTypeInference,
+		TaskUUID: taskUUID,
+	}
 	done := make(chan error, 1)
 	go func() {
-		_, err := tr.Send(context.Background(), []any{testTask{TaskType: testTaskTypeInference, TaskUUID: taskUUID}})
+		_, err := tr.Send(context.Background(), []any{task})
 		done <- err
 	}()
 
@@ -1081,7 +1089,102 @@ func TestWSTransport_DropFailsInFlightSend(t *testing.T) {
 		t.Fatal("the in-flight Send was still waiting 5s after the drop")
 	}
 
-	results, err := tr.Send(context.Background(), []any{testTask{TaskType: testTaskTypeInference, TaskUUID: nextUUID}})
+	next := testTask{
+		TaskType: testTaskTypeInference,
+		TaskUUID: nextUUID,
+	}
+	results, err := tr.Send(context.Background(), []any{next})
+	if err != nil {
+		t.Fatalf("Send after the reconnect: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result after the reconnect, got %d", len(results))
+	}
+}
+
+// TestWSTransport_InactivityDropFailsInFlightSend verifies that a connection
+// dropped for inactivity fails the request waiting on it, as a read error does,
+// and that the next Send goes over the new connection.
+func TestWSTransport_InactivityDropFailsInFlightSend(t *testing.T) {
+	const taskUUID = "aaaaaaaa-0000-0000-0000-00000000000e"
+	const nextUUID = "aaaaaaaa-0000-0000-0000-00000000000f"
+
+	var (
+		connMu    sync.Mutex
+		connCount int
+	)
+	srv := newWSTestServer(nil)
+	srv.handler = func(conn *websocket.Conn) {
+		connMu.Lock()
+		connCount++
+		n := connCount
+		connMu.Unlock()
+
+		conn.ReadMessage()                                                   //nolint:errcheck,gosec
+		conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
+
+		for {
+			_, msg, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			if n == 1 {
+				// Stay silent: no reply to the task or to any ping.
+				continue
+			}
+			var tasks []testTask
+			if json.Unmarshal(msg, &tasks) != nil {
+				continue
+			}
+			for _, task := range tasks {
+				result := testResultItem{
+					TaskType: task.TaskType,
+					TaskUUID: task.TaskUUID,
+					Done:     true,
+				}
+				conn.WriteMessage(websocket.TextMessage, makeDataFrame(t, result)) //nolint:errcheck,gosec
+			}
+		}
+	}
+	defer srv.server.Close()
+
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithPingInterval(20*time.Millisecond),
+		WithInactivityTimeout(100*time.Millisecond),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+
+	task := testTask{
+		TaskType: testTaskTypeInference,
+		TaskUUID: taskUUID,
+	}
+	done := make(chan error, 1)
+	go func() {
+		_, err := tr.Send(context.Background(), []any{task})
+		done <- err
+	}()
+
+	select {
+	case err := <-done:
+		lost, ok := errors.AsType[*ConnectionLostError](err)
+		if !ok {
+			t.Fatalf("expected a ConnectionLostError, got %v", err)
+		}
+		if lost.TaskUUID != taskUUID {
+			t.Errorf("ConnectionLostError names task %s, want %s", lost.TaskUUID, taskUUID)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the in-flight Send was still waiting 5s after the inactivity drop")
+	}
+
+	next := testTask{
+		TaskType: testTaskTypeInference,
+		TaskUUID: nextUUID,
+	}
+	results, err := tr.Send(context.Background(), []any{next})
 	if err != nil {
 		t.Fatalf("Send after the reconnect: %v", err)
 	}

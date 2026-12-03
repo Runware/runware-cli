@@ -486,6 +486,9 @@ func IsConnectionError(err error) bool {
 	if re, ok := errors.AsType[*RunwareError](err); ok {
 		return re.Code == CodeConnection || re.Code == CodeTimeout
 	}
+	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
+		return true
+	}
 	if errors.Is(err, io.ErrUnexpectedEOF) {
 		return true
 	}

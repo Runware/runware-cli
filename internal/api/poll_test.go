@@ -83,7 +83,10 @@ func TestClientPoll_TransientErrorKeepsPolling(t *testing.T) {
 func TestClientPoll_ConnectionLostKeepsPolling(t *testing.T) {
 	mock := &mockTransport{
 		responses: []mockResponse{
-			{err: &transport.ConnectionLostError{TaskUUID: "x", TaskType: "getResponse"}},
+			{err: &transport.ConnectionLostError{
+				TaskUUID: "x",
+				TaskType: "getResponse",
+			}},
 			{data: []json.RawMessage{successItem(t, nil)}},
 		},
 	}

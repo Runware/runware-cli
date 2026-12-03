@@ -59,7 +59,7 @@ const (
 type WSOption func(*WSTransport)
 
 // WithMaxReconnectAttempts sets the maximum number of reconnection attempts
-// before the transport gives up and fails all in-flight requests.
+// before the transport gives up and fails the Send calls waiting for it.
 // Default is 10.
 func WithMaxReconnectAttempts(n int) WSOption {
 	return func(t *WSTransport) { t.maxReconnectAttempts = n }
@@ -69,6 +69,13 @@ func WithMaxReconnectAttempts(n int) WSOption {
 // production code should rely on the default (30s).
 func WithPingInterval(d time.Duration) WSOption {
 	return func(t *WSTransport) { t.pingInterval = d }
+}
+
+// WithInactivityTimeout overrides how long a connection may go without inbound
+// traffic before keepAlive drops it. Intended for testing; production code
+// should rely on the default (100s).
+func WithInactivityTimeout(d time.Duration) WSOption {
+	return func(t *WSTransport) { t.inactivityTimeout = d }
 }
 
 // WithReconnectBaseDelay overrides the base delay between reconnect attempts.
@@ -161,6 +168,7 @@ type WSTransport struct {
 	logger               *slog.Logger
 	maxReconnectAttempts int
 	pingInterval         time.Duration
+	inactivityTimeout    time.Duration
 	reconnectBaseDelay   time.Duration
 	pollBurstWindow      time.Duration
 
@@ -218,6 +226,7 @@ func DialWS(ctx context.Context, apiKey, baseURL string, logger *slog.Logger, op
 		logger:               logger,
 		maxReconnectAttempts: 10,
 		pingInterval:         wsPingInterval,
+		inactivityTimeout:    wsInactivityTimeout,
 		reconnectBaseDelay:   wsReconnectBaseDelay,
 		pollBurstWindow:      wsPollBurstWindow,
 		inflight:             make(map[string]inflightEntry),
@@ -236,7 +245,7 @@ func DialWS(ctx context.Context, apiKey, baseURL string, logger *slog.Logger, op
 // connect establishes the WebSocket connection and authenticates with the API.
 // It is safe to call multiple times; subsequent calls are no-ops if already
 // connected. If a previous connectionSessionUUID is held, it is sent in the
-// auth request so the server can replay any buffered results.
+// auth request to resume the session. The API delivers no earlier reply on it.
 //
 // connect returns an error if called after Close.
 func (t *WSTransport) connect(ctx context.Context) error {
@@ -791,38 +800,7 @@ func (t *WSTransport) reader(conn *websocket.Conn, connCancel context.CancelFunc
 	for {
 		_, msg, err := conn.ReadMessage()
 		if err != nil {
-			// Connection closed or errored. Mark as disconnected and, if
-			// appropriate, start a reconnect cycle. Every request in flight
-			// fails now, since its reply will not come on the next connection.
-			t.mu.Lock()
-			isOurConn := t.conn == conn
-			if isOurConn {
-				t.connected = false
-				t.conn = nil
-				t.connCancel = nil
-			}
-			should := t.shouldReconnect
-			alreadyReconnecting := t.reconnectCh != nil
-			t.mu.Unlock()
-
-			if isOurConn && should {
-				t.failInflight()
-			}
-			if isOurConn && should && !alreadyReconnecting {
-				t.mu.Lock()
-				ch := make(chan struct{})
-				t.reconnectCh = ch
-				t.mu.Unlock()
-				go t.reconnectLoop(ch) //nolint:contextcheck
-			} else if isOurConn && !should {
-				// Close() was called; fail all waiters so they don't hang.
-				connErr := CreateRunwareError(
-					"connectionFailed",
-					fmt.Sprintf("WebSocket read error: %v", err),
-					RunwareErrorDetails{},
-				)
-				t.broadcastErr(connErr)
-			}
+			t.retireConn(conn)
 			return
 		}
 
@@ -908,19 +886,11 @@ func (t *WSTransport) keepAlive(ctx context.Context, conn *websocket.Conn) {
 			alreadyReconnecting := t.reconnectCh != nil
 			t.mu.Unlock()
 
-			if idle > wsInactivityTimeout && should && !alreadyReconnecting {
+			if idle > t.inactivityTimeout && should && !alreadyReconnecting {
 				if t.logger != nil {
 					t.logger.Debug("ws keepAlive: inactivity timeout, triggering reconnect", "idle", idle)
 				}
-				t.mu.Lock()
-				ch := make(chan struct{})
-				t.reconnectCh = ch
-				t.connected = false
-				t.conn = nil
-				t.connCancel = nil
-				t.mu.Unlock()
-				conn.Close()           //nolint:errcheck,gosec
-				go t.reconnectLoop(ch) //nolint:contextcheck,gosec
+				t.retireConn(conn)
 				return
 			}
 		}
@@ -928,8 +898,7 @@ func (t *WSTransport) keepAlive(ctx context.Context, conn *websocket.Conn) {
 }
 
 // reconnectLoop attempts to re-establish the WebSocket connection with
-// exponential backoff and jitter. In-flight channels are preserved so the
-// server can replay results via connectionSessionUUID after reconnection.
+// exponential backoff and jitter, for the requests sent after the drop.
 // ch is closed when the loop exits (on success or after exhausting attempts),
 // waking any Send callers waiting on reconnectCh.
 func (t *WSTransport) reconnectLoop(ch chan struct{}) {
@@ -1066,6 +1035,35 @@ func (t *WSTransport) broadcastErr(err error) {
 	t.inflightMu.Unlock()
 	for _, ch := range chs {
 		ch <- wsResult{err: err}
+	}
+}
+
+// retireConn ends conn's time as the live connection, if it still is. It marks
+// the transport disconnected and publishes the reconnect gate in one step, so no
+// Send connects around the backoff, then fails every request waiting for a
+// reply before the reconnect can admit new ones: the API does not deliver those
+// replies on the resumed session. A conn Close has already taken is no longer
+// the live one, so Close's waiters are left to Close.
+func (t *WSTransport) retireConn(conn *websocket.Conn) {
+	t.mu.Lock()
+	if t.conn != conn {
+		t.mu.Unlock()
+		return
+	}
+	t.connected = false
+	t.conn = nil
+	t.connCancel = nil
+	var reconnect chan struct{}
+	if t.reconnectCh == nil {
+		reconnect = make(chan struct{})
+		t.reconnectCh = reconnect
+	}
+	t.mu.Unlock()
+
+	conn.Close() //nolint:errcheck,gosec
+	t.failInflight()
+	if reconnect != nil {
+		go t.reconnectLoop(reconnect) //nolint:contextcheck
 	}
 }
 
