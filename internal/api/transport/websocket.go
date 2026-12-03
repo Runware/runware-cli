@@ -597,7 +597,11 @@ func (t *WSTransport) writeRequest(ctx context.Context, body []byte, localChans 
 
 		// A failed write means the connection is gone, whether or not the
 		// reader has noticed yet: retire it, so the next attempt waits for a
-		// new one. The request never left, so it is not among those retired.
+		// new one. The request never left whole, so going again cannot run it
+		// twice: gorilla writes each frame with one Write, which fails only
+		// when not all its bytes reached the socket, so the message's final
+		// frame is cut or unsent, and the API acts only on a whole message.
+		// It is also not among the requests the retirement fails.
 		t.cleanupLocalChans(localChans)
 		t.retireConn(conn)
 		if attempt < maxUnsentAttempts {
