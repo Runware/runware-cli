@@ -20,7 +20,7 @@ type RunOptions struct {
 
 	// PollInterval is the interval between reads while Run waits for a result:
 	// getResponse polls, and getTaskDetails reads of a sync task whose reply was
-	// lost. Defaults to 2 seconds when not positive.
+	// lost. Defaults to 2 seconds when zero.
 	PollInterval time.Duration
 
 	// OnProgress is called with the reported progress percentage (0–100) during async

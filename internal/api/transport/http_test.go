@@ -326,3 +326,122 @@ func TestHTTPTransport_ReplyThatIsNotJSONKeepsItsError(t *testing.T) {
 		t.Errorf("a complete non-JSON reply reported a lost reply: %v", err)
 	}
 }
+
+// toggleConn fails every write once failWrites is set.
+type toggleConn struct {
+	net.Conn
+	failWrites *atomic.Bool
+}
+
+func (c *toggleConn) Write(p []byte) (int, error) {
+	if c.failWrites.Load() {
+		return 0, &net.OpError{
+			Op:  "write",
+			Net: "tcp",
+			Err: syscall.ECONNRESET,
+		}
+	}
+	return c.Conn.Write(p)
+}
+
+// TestHTTPTransport_RetriedAttemptStartsUnsent: net/http tries a request again
+// on a new connection when a reused one fails, so an earlier attempt that
+// buffered the request does not make a later one that never connected count as
+// sent.
+func TestHTTPTransport_RetriedAttemptStartsUnsent(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"data":[]}`)) //nolint:errcheck,gosec
+	}))
+	defer srv.Close()
+	var failWrites, failDials atomic.Bool
+	client := &http.Client{
+		Timeout: 5 * time.Second,
+		Transport: &http.Transport{
+			DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+				if failDials.Load() {
+					return nil, &net.OpError{
+						Op:  "dial",
+						Net: "tcp",
+						Err: syscall.ECONNREFUSED,
+					}
+				}
+				conn, err := (&net.Dialer{}).DialContext(ctx, network, addr)
+				if err != nil {
+					return nil, err
+				}
+				return &toggleConn{
+					Conn:       conn,
+					failWrites: &failWrites,
+				}, nil
+			},
+		},
+	}
+	tr, err := DialHTTP(context.Background(), "key", srv.URL, slog.Default(), WithHTTPClient(client))
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+	if _, err := tr.Send(context.Background(), lostTask()); err != nil {
+		t.Fatalf("first send: %v", err)
+	}
+	failWrites.Store(true)
+	failDials.Store(true)
+
+	_, err = tr.Send(context.Background(), lostTask())
+
+	if err == nil {
+		t.Fatal("expected the dial error")
+	}
+	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
+		t.Errorf("a request that never left reported a lost reply: %v", err)
+	}
+}
+
+// TestHTTPTransport_ResetAfterTheRequestWasSentIsLost: a connection reset while
+// the reply is awaited fails on a read, after the request was written, so the
+// reply is lost.
+func TestHTTPTransport_ResetAfterTheRequestWasSentIsLost(t *testing.T) {
+	err := sendLost(context.Background(), t, func(w http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body) //nolint:errcheck,gosec
+		conn, _, hijackErr := w.(http.Hijacker).Hijack()
+		if hijackErr != nil {
+			t.Errorf("hijack: %v", hijackErr)
+			return
+		}
+		if tcp, ok := conn.(*net.TCPConn); ok {
+			tcp.SetLinger(0) //nolint:errcheck,gosec // close with a reset
+		}
+		conn.Close() //nolint:errcheck,gosec
+	})
+
+	if _, ok := errors.AsType[*ConnectionLostError](err); !ok {
+		t.Fatalf("expected a ConnectionLostError, got %v", err)
+	}
+}
+
+// TestHTTPTransport_CloseFramedReplyCutAfterTheHeadersIsLost: a close-framed
+// reply whose connection drops right after the headers has an empty body.
+func TestHTTPTransport_CloseFramedReplyCutAfterTheHeadersIsLost(t *testing.T) {
+	head := "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close"
+
+	err := sendLost(context.Background(), t, rawReply(t, head, ""))
+
+	if _, ok := errors.AsType[*ConnectionLostError](err); !ok {
+		t.Fatalf("expected a ConnectionLostError, got %v", err)
+	}
+}
+
+// TestHTTPTransport_EmptyReplyWithALengthKeepsItsError: a reply whose length
+// says it is empty arrived whole, so it is no lost reply.
+func TestHTTPTransport_EmptyReplyWithALengthKeepsItsError(t *testing.T) {
+	head := "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close"
+
+	err := sendLost(context.Background(), t, rawReply(t, head, ""))
+
+	if err == nil {
+		t.Fatal("expected an error for an empty 401")
+	}
+	if _, ok := errors.AsType[*ConnectionLostError](err); ok {
+		t.Errorf("a complete empty reply reported a lost reply: %v", err)
+	}
+}

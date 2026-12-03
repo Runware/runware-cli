@@ -17,10 +17,11 @@ import (
 // Client provides business-logic methods for the Runware API.
 // It delegates wire-level communication to the injected Transport.
 type Client struct {
-	transport             transport.Transport
-	logger                *slog.Logger
-	schemaBaseURLOverride string // non-empty overrides the package-level schemaBaseURL constant
-	lostReplyNotFoundWait time.Duration
+	transport                transport.Transport
+	logger                   *slog.Logger
+	schemaBaseURLOverride    string // non-empty overrides the package-level schemaBaseURL constant
+	lostReplyNotFoundWait    time.Duration
+	lostReplyUnreachableWait time.Duration
 }
 
 // lostReplyNotFoundWait is how long reading a lost reply back accepts
@@ -28,12 +29,18 @@ type Client struct {
 // still unknown after this most likely never arrived.
 const lostReplyNotFoundWait = 30 * time.Second
 
+// lostReplyUnreachableWait is how long reading a lost reply back retries reads
+// that fail with a connection error in a row, which the failure that lost the
+// reply can still cause.
+const lostReplyUnreachableWait = 30 * time.Second
+
 // NewClient creates a Client backed by the given transport.
 func NewClient(t transport.Transport, logger *slog.Logger) *Client {
 	return &Client{
-		transport:             t,
-		logger:                logger,
-		lostReplyNotFoundWait: lostReplyNotFoundWait,
+		transport:                t,
+		logger:                   logger,
+		lostReplyNotFoundWait:    lostReplyNotFoundWait,
+		lostReplyUnreachableWait: lostReplyUnreachableWait,
 	}
 }
 
@@ -357,8 +364,8 @@ func canReadBack(taskType string, payload map[string]any) bool {
 // readLostReply reads the result of a sync task whose reply was lost with
 // getTaskDetails, every interval, until it is there or the context ends. It
 // waits while the task is recorded with no outcome yet, through taskNotFound
-// for lostReplyNotFoundWait from the start, and through reads that fail to
-// reach the API for lostReplyNotFoundWait in a row. A task that failed comes
+// for lostReplyNotFoundWait from the start, and through reads that fail with a
+// connection error for lostReplyUnreachableWait in a row. A task that failed comes
 // back with its own error, and any other failed read gives up with lost, which
 // names the task. Stopped by the caller, it still names the task.
 func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval time.Duration, lost error) ([]json.RawMessage, error) {
@@ -397,13 +404,15 @@ func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval t
 			}
 			re, ok := errors.AsType[*transport.RunwareError](err)
 			if ok && re.RawCode == "taskNotFound" && time.Since(start) < c.lostReplyNotFoundWait {
+				// The API answered, so the connection is back.
+				unreachableSince = time.Time{}
 				continue
 			}
 			if transport.IsConnectionError(err) {
 				if unreachableSince.IsZero() {
 					unreachableSince = time.Now()
 				}
-				if time.Since(unreachableSince) < c.lostReplyNotFoundWait {
+				if time.Since(unreachableSince) < c.lostReplyUnreachableWait {
 					continue
 				}
 			}

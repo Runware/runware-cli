@@ -120,8 +120,13 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 	req.Header.Set("Authorization", "Bearer "+t.apiKey)
 	req.Header.Set("User-Agent", t.userAgent)
 
+	// sent says whether the latest attempt wrote the request: net/http may try
+	// again on another connection, and GetConn starts each attempt.
 	var sent atomic.Bool
 	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GetConn: func(string) {
+			sent.Store(false)
+		},
 		WroteRequest: func(info httptrace.WroteRequestInfo) {
 			if info.Err == nil {
 				sent.Store(true)
@@ -156,8 +161,10 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 	var apiResp APIResponse
 	if err = json.Unmarshal(respBody, &apiResp); err != nil {
 		// A reply framed by the connection closing ends without an error when
-		// the connection drops, so its JSON is what shows it was cut.
-		if cut := cutJSON(respBody); cut != nil {
+		// the connection drops, so its JSON is what shows it was cut. A reply
+		// with a length or chunks fails in ReadAll instead when it is cut.
+		closeFramed := resp.ContentLength < 0 && len(resp.TransferEncoding) == 0
+		if cut := cutJSON(respBody); closeFramed && cut != nil {
 			if lost := t.replyLost(ctx, sent.Load(), metas, cut); lost != nil {
 				return nil, lost
 			}
@@ -215,8 +222,9 @@ func (t *HTTPTransport) replyLost(ctx context.Context, sent bool, metas []taskMe
 }
 
 // cutJSON returns io.ErrUnexpectedEOF when body is JSON that stops before its
-// end, and nil for a complete document or one that is not JSON at all, such as
-// a gateway's error page.
+// end, or is empty, as a close-framed body is when the connection drops right
+// after the headers. It returns nil for a complete document or one that is not
+// JSON at all, such as a gateway's error page.
 func cutJSON(body []byte) error {
 	var v any
 	err := json.NewDecoder(bytes.NewReader(body)).Decode(&v)

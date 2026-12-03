@@ -627,7 +627,11 @@ func TestClientRun_AsyncSubmitLostNamesResult(t *testing.T) {
 	c := NewClient(mock, slog.Default())
 	c.schemaBaseURLOverride = srv.URL + "/"
 
-	_, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{})
+	// A Run that goes on to read back or poll runs into this, so it fails, not hangs.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	_, err := c.Run(ctx, testModelAIR, nil, RunOptions{})
 
 	if !errors.Is(err, lost) {
 		t.Fatalf("expected the ConnectionLostError, got %v", err)
@@ -687,6 +691,15 @@ func requireLost(t *testing.T, err, lost error) {
 	t.Helper()
 	if _, stopped := errors.AsType[*readBackStoppedError](err); stopped || !errors.Is(err, lost) {
 		t.Fatalf("expected the lost reply's error, got %v", err)
+	}
+}
+
+// refusedDial is the error of a read whose connection could not be opened.
+func refusedDial() error {
+	return &net.OpError{
+		Op:  "dial",
+		Net: "tcp",
+		Err: errors.New("connection refused"),
 	}
 }
 
@@ -874,11 +887,7 @@ func TestClientRun_LostReplyReadBackGivesUpOnAnUnreadableItem(t *testing.T) {
 // a moment.
 func TestClientRun_LostReplyReadBackRidesOutANetworkError(t *testing.T) {
 	image := successItem(t, nil)
-	refused := &net.OpError{
-		Op:  "dial",
-		Net: "tcp",
-		Err: errors.New("connection refused"),
-	}
+	refused := refusedDial()
 
 	_, results, err, _ := runLostSync(t, "imageInference", nil, nil,
 		mockResponse{err: refused},
@@ -893,12 +902,8 @@ func TestClientRun_LostReplyReadBackRidesOutANetworkError(t *testing.T) {
 // TestClientRun_LostReplyReadBackGivesUpWhenTheAPIStaysUnreachable: reads that
 // keep failing to reach the API give up with the original error.
 func TestClientRun_LostReplyReadBackGivesUpWhenTheAPIStaysUnreachable(t *testing.T) {
-	refused := &net.OpError{
-		Op:  "dial",
-		Net: "tcp",
-		Err: errors.New("connection refused"),
-	}
-	noWait := func(c *Client, _ *RunOptions) { c.lostReplyNotFoundWait = 0 }
+	refused := refusedDial()
+	noWait := func(c *Client, _ *RunOptions) { c.lostReplyUnreachableWait = 0 }
 
 	_, _, err, lost := runLostSync(t, "imageInference", nil, noWait,
 		mockResponse{err: refused},
@@ -937,15 +942,18 @@ func (c *cancelingTransport) Send(ctx context.Context, tasks []any) ([]json.RawM
 	return c.mockTransport.Send(ctx, tasks)
 }
 
+// stoppedReadBackCase stops a read-back on call cancelOn, after reads.
+type stoppedReadBackCase struct {
+	name     string
+	cancelOn int
+	reads    []mockResponse
+}
+
 // TestClientRun_StoppedReadBackStillNamesTheTask: a read-back the caller stops
 // returns an error that says the task may have run and that the CLI prints even
 // when interrupted.
 func TestClientRun_StoppedReadBackStillNamesTheTask(t *testing.T) {
-	for _, tc := range []struct {
-		name     string
-		cancelOn int
-		reads    []mockResponse
-	}{
+	for _, tc := range []stoppedReadBackCase{
 		{
 			name:     "while waiting for the next read",
 			cancelOn: 2,
@@ -1029,11 +1037,7 @@ func TestCanReadBack_RecordedTypes(t *testing.T) {
 // TestClientRun_LostReplyReadBackRestartsTheUnreachableWait: a read that
 // reaches the API restarts the wait, so only failures in a row end it.
 func TestClientRun_LostReplyReadBackRestartsTheUnreachableWait(t *testing.T) {
-	refused := &net.OpError{
-		Op:  "dial",
-		Net: "tcp",
-		Err: errors.New("connection refused"),
-	}
+	refused := refusedDial()
 	running := mockResponse{data: detailsReply(t, nil, nil)}
 	reads := []mockResponse{{err: refused}}
 	// At least 40 ms of reads that reach the API, past the 30 ms wait below.
@@ -1044,9 +1048,53 @@ func TestClientRun_LostReplyReadBackRestartsTheUnreachableWait(t *testing.T) {
 		mockResponse{err: refused},
 		mockResponse{data: detailsReply(t, []json.RawMessage{successItem(t, nil)}, nil)},
 	)
-	shortWait := func(c *Client, _ *RunOptions) { c.lostReplyNotFoundWait = 30 * time.Millisecond }
+	shortWait := func(c *Client, _ *RunOptions) { c.lostReplyUnreachableWait = 30 * time.Millisecond }
 
 	_, results, err, _ := runLostSync(t, "imageInference", nil, shortWait, reads...)
+
+	if err != nil || len(results) != 1 {
+		t.Fatalf("expected the recorded result, got %v, %v", results, err)
+	}
+}
+
+// TestClientRun_LostReplyReadBackStopsRetryingAnUnreachableAPI: reads that keep
+// failing with a connection error give up once they have for the whole wait.
+func TestClientRun_LostReplyReadBackStopsRetryingAnUnreachableAPI(t *testing.T) {
+	refused := refusedDial()
+	reads := make([]mockResponse, 0, 500)
+	for range 500 {
+		reads = append(reads, mockResponse{err: refused})
+	}
+	shortWait := func(c *Client, _ *RunOptions) { c.lostReplyUnreachableWait = 30 * time.Millisecond }
+
+	mock, _, err, lost := runLostSync(t, "imageInference", nil, shortWait, reads...)
+
+	requireLost(t, err, lost)
+	if len(mock.captured) >= 500 {
+		t.Errorf("the read-back ran through all %d failing reads instead of giving up after the wait", len(mock.captured))
+	}
+}
+
+// TestClientRun_LostReplyTaskNotFoundRestartsTheUnreachableWait: a taskNotFound
+// answer shows the API is reachable again, so the next connection error starts
+// a fresh wait.
+func TestClientRun_LostReplyTaskNotFoundRestartsTheUnreachableWait(t *testing.T) {
+	refused := refusedDial()
+	reads := []mockResponse{{err: refused}}
+	// At least 40 ms of taskNotFound, past the 30 ms unreachable wait below.
+	for range 40 {
+		reads = append(reads, mockResponse{err: taskNotFound()})
+	}
+	reads = append(reads,
+		mockResponse{err: refused},
+		mockResponse{data: detailsReply(t, []json.RawMessage{successItem(t, nil)}, nil)},
+	)
+	waits := func(c *Client, _ *RunOptions) {
+		c.lostReplyNotFoundWait = time.Hour
+		c.lostReplyUnreachableWait = 30 * time.Millisecond
+	}
+
+	_, results, err, _ := runLostSync(t, "imageInference", nil, waits, reads...)
 
 	if err != nil || len(results) != 1 {
 		t.Fatalf("expected the recorded result, got %v, %v", results, err)
