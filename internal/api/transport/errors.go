@@ -524,10 +524,11 @@ func (e *UnreadableReplyError) Error() string {
 
 func (e *UnreadableReplyError) Unwrap() error { return e.Err }
 
-// ReplyCutError is an HTTP reply the connection cut before its end, to a
-// request whose reply is not lost because it cannot hold a billed result, such
-// as an upload or a refusal. Err can be an HTTP/2 stream reset, which is no
-// net.Error, so this type is what makes it a connection error.
+// ReplyCutError is an HTTP reply whose body could not be read whole, to a
+// request whose reply does not count as lost: one that cannot hold a billed
+// result, such as an upload or a refusal, or one the caller canceled. Err can
+// be an HTTP/2 stream reset, which is no net.Error, so this type is what makes
+// it a connection error.
 type ReplyCutError struct {
 	StatusCode int
 	Err        error

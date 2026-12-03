@@ -216,7 +216,7 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 // came. A cut refusal, such as a 401 or a 429, keeps its own error, and so do
 // the utilities, such as an upload, which name no model.
 func (t *HTTPTransport) replyLost(ctx context.Context, sent bool, status int, metas []taskMeta, cause error) *ConnectionLostError {
-	if !sent || len(metas) == 0 || metas[0].Model == "" {
+	if !sent || len(metas) == 0 || metas[0].Model == nil {
 		return nil
 	}
 	if status != 0 && (status < http.StatusOK || status >= http.StatusMultipleChoices) {
