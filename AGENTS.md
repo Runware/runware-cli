@@ -54,10 +54,6 @@ make check-public    # Check this branch for text that must not be public
 - Names that must not be published but cannot be written here either live in the `CHECKPUBLIC_DENY` repository variable (one regular expression per line, `#` comments), which only collaborators can read. The pre-push hook and `make check-public` read it with your `gh` login and cache it for a day; without access they warn and apply the other rules. CI does not check these names, because its log is public. A private repository's pull request written in prose, such as its name followed by a number, is caught there too.
 - If something private was pushed or posted: do not add a cleanup commit (it republishes the text and advertises it). Rewrite the branch with neutral messages and force-push, edit the text, delete every old revision in the GitHub UI ("edited" menu, open a revision, "Delete revision from history"), and ask a maintainer about a GitHub Support purge of the unreachable commits.
 
-## Spec
-
-`runware-cli-v1-spec.md` is the v1 feature specification. It defines the full command roadmap, API task type mappings, and architecture principles. Reference it when adding new commands or planning features. The tracking epic is Jira RUN-6978.
-
 ## Conventions
 
 - Commands use camelCase (e.g. `imageInference`, `modelSearch`, `audioInference`)
