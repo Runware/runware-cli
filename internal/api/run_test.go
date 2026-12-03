@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -940,36 +939,6 @@ func refusedPrompt() map[string]any {
 	}
 }
 
-// TestClientRun_LostSyncReplyTaskErrorNamesTheTask: a task error that names no
-// task names the task read back, in what the CLI prints, and one that names a
-// task keeps it.
-func TestClientRun_LostSyncReplyTaskErrorNamesTheTask(t *testing.T) {
-	for name, named := range map[string]string{
-		"naming none":   "",
-		"naming a task": lostTaskUUID,
-	} {
-		t.Run(name, func(t *testing.T) {
-			failure := refusedPrompt()
-			if named != "" {
-				failure[fieldTaskUUID] = named
-			}
-
-			mock, _, err, _ := runLostSync(t, "imageInference", nil, nil,
-				mockResponse{data: detailsReply(t, nil, []map[string]any{failure})},
-			)
-
-			want := named
-			if want == "" {
-				want = submittedTaskUUID(t, mock)
-			}
-			taskErr, ok := errors.AsType[*transport.RunwareError](err)
-			if !ok || taskErr.RawCode != refusedPromptCode || taskErr.TaskUUID != want || taskErr.APIFields()[fieldTaskUUID] != want {
-				t.Fatalf("expected the task's error naming %s, got %v, %v", want, err, taskErr.APIFields())
-			}
-		})
-	}
-}
-
 // TestClientRun_LostSyncReplyGivesUpOnAFailedRead: any read failure other than
 // taskNotFound gives up with the original error.
 func TestClientRun_LostSyncReplyGivesUpOnAFailedRead(t *testing.T) {
@@ -1171,116 +1140,6 @@ func TestClientRun_LostReplyRunningRecordRestartsTheOutcomeWait(t *testing.T) {
 
 	if err != nil || len(results) != 1 {
 		t.Fatalf("expected the recorded result, got %v, %v", results, err)
-	}
-}
-
-// TestClientRun_LostSyncReplyNullTaskErrorNamesTheTask: an errors entry that
-// is null still names the task read back in what the CLI prints.
-func TestClientRun_LostSyncReplyNullTaskErrorNamesTheTask(t *testing.T) {
-	mock, _, err, _ := runLostSync(t, "imageInference", nil, nil,
-		mockResponse{data: detailsReply(t, nil, []map[string]any{nil})},
-	)
-
-	taskErr, ok := errors.AsType[*transport.RunwareError](err)
-	if !ok || taskErr.APIFields()[fieldTaskUUID] != submittedTaskUUID(t, mock) {
-		t.Fatalf("expected the task's error naming the submitted task in what the CLI prints, got %v", err)
-	}
-}
-
-// nestedFailureCase is a failure getTaskDetails records nested one level down,
-// with details as its additionalDetails, and the message its error must carry.
-type nestedFailureCase struct {
-	name    string
-	details any
-	message string
-}
-
-// TestClientRun_LostReplyReadBackReturnsANestedFailure: getTaskDetails has
-// recorded a failure that came after the server's sync wait one level down,
-// with its error as one object, and the read-back returns that error rather
-// than give up on it.
-func TestClientRun_LostReplyReadBackReturnsANestedFailure(t *testing.T) {
-	const code = "invalidProviderContent"
-	for _, tc := range []nestedFailureCase{
-		{
-			name:    "with what the provider said",
-			details: map[string]any{"responseContent": "Content blocked by the provider"},
-			message: "Content blocked by the provider",
-		},
-		{
-			name:    "with nothing more",
-			message: code,
-		},
-		{
-			name:    "with what the provider said as an object",
-			details: map[string]any{"responseContent": map[string]any{"error": "blocked"}},
-			message: code,
-		},
-		{
-			name:    "with details that are not an object",
-			details: "blocked",
-			message: code,
-		},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			nested := rawJSON(t, map[string]any{
-				fieldTaskType: taskTypeGetTaskDetails,
-				fieldResponse: map[string]any{
-					fieldResponse: map[string]any{
-						fieldErrors: map[string]any{
-							"errorCode":         code,
-							"additionalDetails": tc.details,
-						},
-						fieldTaskType: taskTypeImageInference,
-						fieldTaskUUID: lostTaskUUID,
-					},
-					"connectionSessionUUID": "0b3a1f3e-6d1c-4f7a-9a51-6c0f1f5e8d21",
-				},
-			})
-
-			_, _, err, _ := runLostSync(t, "imageInference", nil, nil,
-				mockResponse{data: []json.RawMessage{nested}},
-			)
-
-			failure, ok := errors.AsType[*transport.RunwareError](err)
-			if !ok || failure.RawCode != code || failure.Message != tc.message || failure.TaskUUID != lostTaskUUID || failure.TaskType != string(taskTypeImageInference) {
-				t.Fatalf("expected the task's %s error saying %q, got %v", code, tc.message, err)
-			}
-		})
-	}
-}
-
-// TestClientRun_LostReplyNestedFailureNamesTheTaskReadBack: a failure recorded
-// one level down that names no task, or names it in a form this client cannot
-// read, still comes back with its code and names the task the read-back was
-// reading.
-func TestClientRun_LostReplyNestedFailureNamesTheTaskReadBack(t *testing.T) {
-	for name, task := range map[string]map[string]any{
-		"naming none": {},
-		"naming it in other types": {
-			fieldTaskType: 5,
-			fieldTaskUUID: map[string]any{"uuid": lostTaskUUID},
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			failure := map[string]any{
-				fieldErrors: map[string]any{"errorCode": "invalidProviderContent"},
-			}
-			maps.Copy(failure, task)
-			nested := rawJSON(t, map[string]any{
-				fieldTaskType: taskTypeGetTaskDetails,
-				fieldResponse: map[string]any{fieldResponse: failure},
-			})
-
-			mock, _, err, _ := runLostSync(t, "imageInference", nil, nil,
-				mockResponse{data: []json.RawMessage{nested}},
-			)
-
-			got, ok := errors.AsType[*transport.RunwareError](err)
-			if !ok || got.RawCode != "invalidProviderContent" || got.TaskUUID != submittedTaskUUID(t, mock) || got.TaskType != "" {
-				t.Fatalf("expected the task's error naming the submitted task, got %v", err)
-			}
-		})
 	}
 }
 
