@@ -1680,7 +1680,7 @@ func TestVolumesRmReportsMissingPathsOnStderrAndSucceeds(t *testing.T) {
 		"POST " + testRemovePath: ok(testRemovedBody),
 	})
 
-	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin", "gone.bin", "--env", "staging")
+	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin", "gone.bin", "--env", testEnvironment)
 
 	if run.err != nil {
 		t.Fatalf("err = %v, want success although a path was missing", run.err)
@@ -1693,7 +1693,7 @@ func TestVolumesRmReportsMissingPathsOnStderrAndSucceeds(t *testing.T) {
 	if len(sent) != 1 {
 		t.Fatalf("removals sent = %d, want 1", len(sent))
 	}
-	if got := sent[0].query.Get(testEnvironmentParam); got != "staging" {
+	if got := sent[0].query.Get(testEnvironmentParam); got != testEnvironment {
 		t.Errorf("environment = %q, want staging", got)
 	}
 	id, paths, recursive := removalBody(t, sent[0])
