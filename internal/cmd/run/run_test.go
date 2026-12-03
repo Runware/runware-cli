@@ -475,6 +475,7 @@ func TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand(t *testing.T)
 	ack, err := json.Marshal(map[string]any{
 		"taskType": "videoInference",
 		"taskUUID": taskUUID,
+		"cost":     0.01,
 	})
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
@@ -502,6 +503,9 @@ func TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand(t *testing.T)
 				var printed map[string]any
 				if err := json.Unmarshal([]byte(out), &printed); err != nil {
 					t.Errorf("stdout is not the JSON acknowledgment: %v\n%s", err, out)
+				}
+				if printed["cost"] != 0.01 {
+					t.Errorf("cost = %#v, want the number the API sent", printed["cost"])
 				}
 			}
 			if !strings.Contains(logged.String(), "runware result "+taskUUID) {

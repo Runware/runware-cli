@@ -635,16 +635,19 @@ func TestClientRun_NoWaitReturnsTheAcknowledgment(t *testing.T) {
 	}
 }
 
+// noWaitRefusalCase sets the delivery of a no-wait run one way.
+type noWaitRefusalCase struct {
+	name           string
+	schemaDefault  string
+	deliveryMethod string
+	args           []string
+}
+
 // TestClientRun_NoWaitRefusesAnythingButAsync: only an async task can be
 // collected later, so NoWait refuses every other delivery, however it was set,
 // before anything is sent.
 func TestClientRun_NoWaitRefusesAnythingButAsync(t *testing.T) {
-	for _, tc := range []struct {
-		name           string
-		schemaDefault  string
-		deliveryMethod string
-		args           []string
-	}{
+	for _, tc := range []noWaitRefusalCase{
 		{
 			name:          "sync by the schema's default",
 			schemaDefault: "sync",
