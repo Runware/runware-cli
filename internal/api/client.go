@@ -437,11 +437,10 @@ func retryableRead(err error) bool {
 // retryableRead accepts for lostReplyUnreachableWait in a row, which also
 // bounds each read, and through replies that show neither a running task nor
 // an outcome for lostReplyOutcomeWait from the first of them, until one shows
-// the task running. A task that failed comes back with its own error, also
-// when it is recorded in the nested form getTaskDetails has used. An item or a
-// response it cannot decode, any other failed read, or a wait that runs out
-// gives up with lost, which names the task, and says whether runware result
-// can still collect it. Stopped by the caller, it says the same.
+// the task running. A task that failed comes back with its own error. An item
+// or a response it cannot decode, any other failed read, or a wait that runs
+// out gives up with lost, which names the task, and says whether runware
+// result can still collect it. Stopped by the caller, it says the same.
 func (c *Client) readLostReply(ctx context.Context, taskID uuid.UUID, interval time.Duration, lost error) ([]json.RawMessage, error) {
 	if interval <= 0 {
 		interval = 2 * time.Second
