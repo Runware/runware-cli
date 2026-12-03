@@ -146,8 +146,9 @@ type wsAuthData struct {
 type inflightEntry struct {
 	taskType string
 	ch       chan wsResult
-	expected int // total results expected
-	received int // results dispatched so far
+	expected int           // total results expected
+	received int           // results dispatched so far
+	done     chan struct{} // closed when the caller stops reading ch
 }
 
 // WSTransport implements [Transport] over a persistent WebSocket connection.
@@ -512,6 +513,8 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 	// polls are collected as a burst (see Send's collection loop and
 	// drainTaskChan), so their entry is left open-ended and uses a fixed buffer.
 	localChans := make(map[string]chan wsResult, len(metas))
+	done := make(chan struct{})
+	defer close(done)
 	t.inflightMu.Lock()
 	for _, m := range metas {
 		if m.UUID == "" {
@@ -529,6 +532,7 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 			taskType: m.TaskType,
 			ch:       ch,
 			expected: expected,
+			done:     done,
 		}
 		t.inflightByType[m.TaskType] = append(t.inflightByType[m.TaskType], m.UUID)
 	}
@@ -626,11 +630,14 @@ func (t *WSTransport) SendStream(ctx context.Context, task any, onFrame func(fra
 	// deregister on return.
 	ch := make(chan wsResult, streamChanBuffer)
 	localChans := map[string]chan wsResult{meta.UUID: ch}
+	done := make(chan struct{})
+	defer close(done)
 	t.inflightMu.Lock()
 	t.inflight[meta.UUID] = inflightEntry{
 		taskType: meta.TaskType,
 		ch:       ch,
 		expected: math.MaxInt,
+		done:     done,
 	}
 	t.inflightByType[meta.TaskType] = append(t.inflightByType[meta.TaskType], meta.UUID)
 	t.inflightMu.Unlock()
@@ -1080,8 +1087,9 @@ func (t *WSTransport) detachInflight() map[string]inflightEntry {
 
 // failLost fails each detached request with its own taskUUID. A request whose
 // buffer is full of frames it has not read gets the error from a goroutine of
-// its own, so a caller that stopped reading, such as a stream callback that
-// returned early, holds up neither the other requests nor the retiring reader.
+// its own, which gives up once the caller stops reading, such as a stream
+// callback that returned early, so no caller holds up the other requests or the
+// retiring reader, and none leaves a goroutine behind.
 func failLost(entries map[string]inflightEntry) {
 	for taskUUID, entry := range entries {
 		r := wsResult{
@@ -1093,7 +1101,12 @@ func failLost(entries map[string]inflightEntry) {
 		select {
 		case entry.ch <- r:
 		default:
-			go func() { entry.ch <- r }()
+			go func() {
+				select {
+				case entry.ch <- r:
+				case <-entry.done:
+				}
+			}()
 		}
 	}
 }

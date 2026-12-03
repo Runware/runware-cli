@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -1275,18 +1276,38 @@ func streamHeldAtDrop(t *testing.T, tr *WSTransport, streamUUID string, release 
 	return streamDone
 }
 
-func waitRetired(t *testing.T, tr *WSTransport) {
+func liveConn(tr *WSTransport) *websocket.Conn {
+	tr.mu.Lock()
+	defer tr.mu.Unlock()
+	return tr.conn
+}
+
+// waitRetired waits until original is no longer the live connection, which a
+// reconnect that has already finished cannot undo.
+func waitRetired(t *testing.T, tr *WSTransport, original *websocket.Conn) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
+	for liveConn(tr) == original {
+		if time.Now().After(deadline) {
+			t.Fatal("the drop never retired the connection")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// waitNoGoroutine waits until no goroutine is running fn, a function name as
+// it appears in a stack trace.
+func waitNoGoroutine(t *testing.T, fn string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	buf := make([]byte, 1<<20)
 	for {
-		tr.mu.Lock()
-		connected := tr.connected
-		tr.mu.Unlock()
-		if !connected {
+		n := runtime.Stack(buf, true)
+		if !strings.Contains(string(buf[:n]), fn) {
 			return
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("the drop never retired the connection")
+			t.Fatalf("a goroutine is still running %s 5s later", fn)
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
@@ -1310,6 +1331,7 @@ func TestWSTransport_DropWithFullStreamBufferStillReconnects(t *testing.T) {
 	}
 	defer tr.Close() //nolint:errcheck,gosec
 
+	original := liveConn(tr)
 	release := make(chan struct{})
 	streamDone := streamHeldAtDrop(t, tr, streamUUID, release, false)
 	// Several requests share the drop with the full stream, so whatever order the
@@ -1326,7 +1348,7 @@ func TestWSTransport_DropWithFullStreamBufferStillReconnects(t *testing.T) {
 		}()
 	}
 
-	waitRetired(t, tr)
+	waitRetired(t, tr, original)
 	for range unanswered {
 		select {
 		case err := <-pendingDone:
@@ -1341,6 +1363,9 @@ func TestWSTransport_DropWithFullStreamBufferStillReconnects(t *testing.T) {
 	if err := <-streamDone; err != nil {
 		t.Fatalf("SendStream: %v", err)
 	}
+	// The stream's error had no room in its full buffer, and the stream stopped
+	// reading, so the goroutine holding that error must give up.
+	waitNoGoroutine(t, "transport.failLost.func")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -1372,9 +1397,10 @@ func TestWSTransport_DropWithFullStreamBufferReachesTheStream(t *testing.T) {
 	}
 	defer tr.Close() //nolint:errcheck,gosec
 
+	original := liveConn(tr)
 	release := make(chan struct{})
 	streamDone := streamHeldAtDrop(t, tr, streamUUID, release, true)
-	waitRetired(t, tr)
+	waitRetired(t, tr, original)
 	close(release)
 
 	select {
@@ -1389,6 +1415,59 @@ func TestWSTransport_DropWithFullStreamBufferReachesTheStream(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("the stream was still waiting 5s after reading its buffered frames")
 	}
+}
+
+// TestWSTransport_DropWithFullPollBufferLeavesNoGoroutine verifies that a Send
+// that stops reading with a poll's buffer full, here because it was still
+// waiting for its first task when the drop failed that one, leaves no goroutine
+// holding the poll's error.
+func TestWSTransport_DropWithFullPollBufferLeavesNoGoroutine(t *testing.T) {
+	const firstUUID = "aaaaaaaa-0000-0000-0000-000000000030"
+	const pollUUID = "aaaaaaaa-0000-0000-0000-000000000031"
+
+	srv := newWSTestServer(nil)
+	srv.handler = func(conn *websocket.Conn) {
+		conn.ReadMessage()                                                   //nolint:errcheck,gosec
+		conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
+		if _, _, err := conn.ReadMessage(); err != nil {
+			return
+		}
+		// Fill the poll's buffer while the first task goes unanswered, then drop.
+		for range streamChanBuffer {
+			row := testResultItem{
+				TaskType: wsGetResponseTaskType,
+				TaskUUID: pollUUID,
+			}
+			conn.WriteMessage(websocket.TextMessage, makeDataFrame(t, row)) //nolint:errcheck,gosec
+		}
+		conn.Close() //nolint:errcheck,gosec
+	}
+	defer srv.server.Close()
+
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithReconnectBaseDelay(time.Hour))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+
+	first := testTask{
+		TaskType: testTaskTypeInference,
+		TaskUUID: firstUUID,
+	}
+	poll := testTask{
+		TaskType: wsGetResponseTaskType,
+		TaskUUID: pollUUID,
+	}
+	_, err = tr.Send(context.Background(), []any{first, poll})
+	lost, ok := errors.AsType[*ConnectionLostError](err)
+	if !ok {
+		t.Fatalf("expected a ConnectionLostError, got %v", err)
+	}
+	if lost.TaskUUID != firstUUID {
+		t.Errorf("ConnectionLostError names task %s, want %s", lost.TaskUUID, firstUUID)
+	}
+	waitNoGoroutine(t, "transport.failLost.func")
 }
 
 // TestWSTransport_ReconnectGivesUpAfterMaxAttempts verifies that once every
