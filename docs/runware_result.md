@@ -13,8 +13,9 @@ For async delivery, use this to resume waiting when "runware run" was
 interrupted before the task completed. The taskUUID is printed when the
 task is first submitted.
 
-For sync delivery, if the task already completed during "runware run", the
-result is returned on the first poll.
+Only an async task can be read back. The API keeps no record of a sync task
+for this, so for one, as for a taskUUID it never received, the command fails
+after 30 seconds.
 
 ```
 runware result <taskUUID> [flags]

@@ -20,13 +20,23 @@ type Client struct {
 	transport             transport.Transport
 	logger                *slog.Logger
 	schemaBaseURLOverride string // non-empty overrides the package-level schemaBaseURL constant
+	unknownTaskWait       time.Duration
+	now                   func() time.Time
 }
+
+// unknownTaskWait is how long Poll accepts getResponse rows with no record of
+// the task. A task the API received shows its own taskType within a second of
+// its acknowledgment, while a taskUUID it never received, or a sync task, gets
+// a "getResponse" row in "processing" for as long as it is asked.
+const unknownTaskWait = 30 * time.Second
 
 // NewClient creates a Client backed by the given transport.
 func NewClient(t transport.Transport, logger *slog.Logger) *Client {
 	return &Client{
-		transport: t,
-		logger:    logger,
+		transport:       t,
+		logger:          logger,
+		unknownTaskWait: unknownTaskWait,
+		now:             time.Now,
 	}
 }
 
@@ -431,7 +441,8 @@ func uploadFailureMessage(status, message string) (string, bool) {
 // It blocks until at least minResults items with status "success" have been
 // returned in a single poll cycle, a data item reports status "error", the
 // context is canceled, or a fatal API/auth error occurs. minResults < 1 is
-// treated as 1.
+// treated as 1. When every row getResponse returns has no record of the task
+// for unknownTaskWait, it fails with a TaskNotFoundError.
 //
 // onProgress is called with the reported progress percentage (0–100) each time
 // a "processing" status item is received. It may be nil.
@@ -445,6 +456,8 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+
+	var unknownSince time.Time
 
 	for {
 		tasks := []any{
@@ -470,10 +483,14 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 			// at least minResults success items (they all arrive together once
 			// the task is done), or keep retrying while the task is processing.
 			var cycleResults []json.RawMessage
+			known := false
 			for _, raw := range data {
 				var item pollResponseItem
 				if err := json.Unmarshal(raw, &item); err != nil {
 					continue
+				}
+				if item.TaskType != string(taskTypeGetResponse) {
+					known = true
 				}
 				switch item.Status {
 				case "success":
@@ -488,6 +505,19 @@ func (c *Client) Poll(ctx context.Context, taskID uuid.UUID, interval time.Durat
 			}
 			if len(cycleResults) >= minResults {
 				return cycleResults, nil
+			}
+			if len(data) > 0 {
+				switch {
+				case known:
+					unknownSince = time.Time{}
+				case unknownSince.IsZero():
+					unknownSince = c.now()
+				case c.now().Sub(unknownSince) >= c.unknownTaskWait:
+					return nil, &TaskNotFoundError{
+						TaskUUID: taskID,
+						Waited:   c.unknownTaskWait,
+					}
+				}
 			}
 		}
 

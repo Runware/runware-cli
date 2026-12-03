@@ -214,6 +214,7 @@ type GetResponseRequest struct {
 // poll call. Status is "success", "processing", or "error"; Progress is the
 // completion percentage reported for "processing" items.
 type pollResponseItem struct {
+	TaskType string `json:"taskType"`
 	Status   string `json:"status"`
 	Progress int    `json:"progress"`
 	Code     string `json:"code"`
