@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -1190,6 +1191,203 @@ func TestWSTransport_InactivityDropFailsInFlightSend(t *testing.T) {
 	}
 	if len(results) != 1 {
 		t.Fatalf("expected 1 result after the reconnect, got %d", len(results))
+	}
+}
+
+// fullStreamServer serves a first connection that reads a stream task and
+// unanswered more tasks, sends the stream one frame for its callback to hold and
+// enough behind it to fill its buffer, then drops. Later connections answer
+// every task they read.
+func fullStreamServer(t *testing.T, streamUUID string, unanswered int) *wsTestServer {
+	t.Helper()
+	var (
+		connMu    sync.Mutex
+		connCount int
+	)
+	srv := newWSTestServer(nil)
+	srv.handler = func(conn *websocket.Conn) {
+		connMu.Lock()
+		connCount++
+		n := connCount
+		connMu.Unlock()
+
+		conn.ReadMessage()                                                   //nolint:errcheck,gosec
+		conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
+
+		if n == 1 {
+			for range unanswered + 1 {
+				conn.ReadMessage() //nolint:errcheck,gosec
+			}
+			for range streamChanBuffer + 1 {
+				frame := testResultItem{
+					TaskType: testTaskTypeInference,
+					TaskUUID: streamUUID,
+				}
+				conn.WriteMessage(websocket.TextMessage, makeDataFrame(t, frame)) //nolint:errcheck,gosec
+			}
+			conn.Close() //nolint:errcheck,gosec
+			return
+		}
+		for {
+			_, msg, err := conn.ReadMessage()
+			if err != nil {
+				return
+			}
+			var tasks []testTask
+			if json.Unmarshal(msg, &tasks) != nil {
+				continue
+			}
+			for _, task := range tasks {
+				result := testResultItem{
+					TaskType: task.TaskType,
+					TaskUUID: task.TaskUUID,
+					Done:     true,
+				}
+				conn.WriteMessage(websocket.TextMessage, makeDataFrame(t, result)) //nolint:errcheck,gosec
+			}
+		}
+	}
+	return srv
+}
+
+// streamHeldAtDrop starts a stream whose callback holds its first frame until
+// release is closed, then answers every frame with keepReading. It returns once
+// the drop has retired the connection, with the stream's buffer full.
+func streamHeldAtDrop(t *testing.T, tr *WSTransport, streamUUID string, release <-chan struct{}, keepReading bool) <-chan error {
+	t.Helper()
+	holding := make(chan struct{})
+	stream := testTask{
+		TaskType: testTaskTypeInference,
+		TaskUUID: streamUUID,
+	}
+	streamDone := make(chan error, 1)
+	go func() {
+		first := true
+		streamDone <- tr.SendStream(context.Background(), stream, func(json.RawMessage) (bool, error) {
+			if first {
+				first = false
+				close(holding)
+				<-release
+			}
+			return !keepReading, nil
+		})
+	}()
+	return streamDone
+}
+
+func waitRetired(t *testing.T, tr *WSTransport) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		tr.mu.Lock()
+		connected := tr.connected
+		tr.mu.Unlock()
+		if !connected {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the drop never retired the connection")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+// TestWSTransport_DropWithFullStreamBufferStillReconnects verifies that a
+// stream whose buffer is full when the connection drops, and whose callback then
+// returns without reading it, holds up neither the other requests' errors, nor
+// the reconnect, nor the next Send.
+func TestWSTransport_DropWithFullStreamBufferStillReconnects(t *testing.T) {
+	const streamUUID = "aaaaaaaa-0000-0000-0000-000000000010"
+	const nextUUID = "aaaaaaaa-0000-0000-0000-000000000011"
+	const unanswered = 8
+
+	srv := fullStreamServer(t, streamUUID, unanswered)
+	defer srv.server.Close()
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+
+	release := make(chan struct{})
+	streamDone := streamHeldAtDrop(t, tr, streamUUID, release, false)
+	// Several requests share the drop with the full stream, so whatever order the
+	// errors go out in, some come after the stream's.
+	pendingDone := make(chan error, unanswered)
+	for i := range unanswered {
+		pending := testTask{
+			TaskType: testTaskTypeInference,
+			TaskUUID: fmt.Sprintf("aaaaaaaa-0000-0000-0000-0000000001%02d", i),
+		}
+		go func() {
+			_, err := tr.Send(context.Background(), []any{pending})
+			pendingDone <- err
+		}()
+	}
+
+	waitRetired(t, tr)
+	for range unanswered {
+		select {
+		case err := <-pendingDone:
+			if _, ok := errors.AsType[*ConnectionLostError](err); !ok {
+				t.Fatalf("expected an unanswered Send to fail with a ConnectionLostError, got %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("an unanswered Send got no error 5s after the drop")
+		}
+	}
+	close(release)
+	if err := <-streamDone; err != nil {
+		t.Fatalf("SendStream: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	next := testTask{
+		TaskType: testTaskTypeInference,
+		TaskUUID: nextUUID,
+	}
+	results, err := tr.Send(ctx, []any{next})
+	if err != nil {
+		t.Fatalf("Send after a drop with a full stream buffer: %v", err)
+	}
+	if len(results) != 1 {
+		t.Fatalf("expected 1 result, got %d", len(results))
+	}
+}
+
+// TestWSTransport_DropWithFullStreamBufferReachesTheStream verifies that a stream
+// whose buffer is full at the drop, and which goes on reading, gets the
+// ConnectionLostError after the frames it had not read yet.
+func TestWSTransport_DropWithFullStreamBufferReachesTheStream(t *testing.T) {
+	const streamUUID = "aaaaaaaa-0000-0000-0000-000000000020"
+
+	srv := fullStreamServer(t, streamUUID, 0)
+	defer srv.server.Close()
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default(),
+		WithReconnectBaseDelay(10*time.Millisecond))
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+
+	release := make(chan struct{})
+	streamDone := streamHeldAtDrop(t, tr, streamUUID, release, true)
+	waitRetired(t, tr)
+	close(release)
+
+	select {
+	case err := <-streamDone:
+		lost, ok := errors.AsType[*ConnectionLostError](err)
+		if !ok {
+			t.Fatalf("expected the stream to end with a ConnectionLostError, got %v", err)
+		}
+		if lost.TaskUUID != streamUUID {
+			t.Errorf("ConnectionLostError names task %s, want %s", lost.TaskUUID, streamUUID)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the stream was still waiting 5s after reading its buffered frames")
 	}
 }
 

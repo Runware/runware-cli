@@ -1040,10 +1040,10 @@ func (t *WSTransport) broadcastErr(err error) {
 
 // retireConn ends conn's time as the live connection, if it still is. It marks
 // the transport disconnected and publishes the reconnect gate in one step, so no
-// Send connects around the backoff, then fails every request waiting for a
+// Send connects around the backoff, and detaches every request waiting for a
 // reply before the reconnect can admit new ones: the API does not deliver those
-// replies on the resumed session. A conn Close has already taken is no longer
-// the live one, so Close's waiters are left to Close.
+// replies on the resumed session, so each fails. A conn Close has already taken
+// is no longer the live one, so Close's waiters are left to Close.
 func (t *WSTransport) retireConn(conn *websocket.Conn) {
 	t.mu.Lock()
 	if t.conn != conn {
@@ -1061,26 +1061,39 @@ func (t *WSTransport) retireConn(conn *websocket.Conn) {
 	t.mu.Unlock()
 
 	conn.Close() //nolint:errcheck,gosec
-	t.failInflight()
+	lost := t.detachInflight()
 	if reconnect != nil {
 		go t.reconnectLoop(reconnect) //nolint:contextcheck
 	}
+	failLost(lost)
 }
 
-// failInflight fails every request waiting for a reply, each with its own
-// taskUUID, and empties both lookup maps.
-func (t *WSTransport) failInflight() {
+// detachInflight empties both lookup maps and returns the entries they held.
+func (t *WSTransport) detachInflight() map[string]inflightEntry {
 	t.inflightMu.Lock()
+	defer t.inflightMu.Unlock()
 	entries := t.inflight
 	t.inflight = make(map[string]inflightEntry)
 	t.inflightByType = make(map[string][]string)
-	t.inflightMu.Unlock()
+	return entries
+}
+
+// failLost fails each detached request with its own taskUUID. A request whose
+// buffer is full of frames it has not read gets the error from a goroutine of
+// its own, so a caller that stopped reading, such as a stream callback that
+// returned early, holds up neither the other requests nor the retiring reader.
+func failLost(entries map[string]inflightEntry) {
 	for taskUUID, entry := range entries {
-		entry.ch <- wsResult{
+		r := wsResult{
 			err: &ConnectionLostError{
 				TaskUUID: taskUUID,
 				TaskType: entry.taskType,
 			},
+		}
+		select {
+		case entry.ch <- r:
+		default:
+			go func() { entry.ch <- r }()
 		}
 	}
 }
