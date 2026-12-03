@@ -254,8 +254,9 @@ func newVolumesDeleteCmd(logger *log.Logger) *cobra.Command {
 worker uses is not deleted; when only older app versions use it, the command
 asks first, since they lose their rollback.
 
-For now the API deletes only a Volume that has never had files published and
-that no app version uses; for any other it answers 501 Not Implemented.
+An older API release deletes only a Volume that has never had files published
+and that no app version uses; for any other it answers 501 Not Implemented and
+the Volume is kept.
 
 Confirmation is required unless --yes or --force is passed.`,
 		Example: `  # delete a Volume (prompts for confirmation)
@@ -388,13 +389,14 @@ func sameVolumeReferences(a, b []serverlessapi.VolumeReference) bool {
 }
 
 // volumeDeleteError explains a refused delete. The references were read
-// before the delete, so a conflict means a use appeared in between. A 501 is
-// the API's answer to a delete it does not perform, so it says which Volumes
-// the API deletes rather than suggesting a retry.
+// before the delete, so a conflict means a use appeared in between. A 501
+// comes from an older API release that does not delete this Volume, so it
+// says which Volumes that release deletes and to retry only once the API
+// supports this delete, not at once.
 func volumeDeleteError(cmd *cobra.Command, client *serverlessapi.Client, err error, name string) error {
 	re, ok := errors.AsType[*transport.RunwareError](err)
 	if ok && re.StatusCode == http.StatusNotImplemented {
-		return withMessage(re, fmt.Sprintf("the API answered 501 Not Implemented, so Volume %s was not deleted: it currently deletes only a Volume that has never had files published and that no app version uses", name))
+		return withMessage(re, fmt.Sprintf("the API answered 501 Not Implemented, so Volume %s was not deleted: this API release deletes only a Volume that has never had files published and that no app version uses; retry once it supports deleting this one", name))
 	}
 	if ok && re.StatusCode == http.StatusConflict {
 		refsCommand := serverlessCommand(volumeEnvironment(cmd), defaultEnvironment(cmd), "volumes", "references", name)

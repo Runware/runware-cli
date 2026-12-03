@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/charmbracelet/log"
+	"github.com/google/uuid"
 	"github.com/runware/runware-cli/internal/cmdutil"
 	"github.com/runware/runware-cli/internal/config"
 	"github.com/runware/runware-cli/internal/output"
@@ -529,14 +530,89 @@ func TestVolumesPutStopsWhenAFileChangesDuringTheUpload(t *testing.T) {
 	}
 }
 
-func TestVolumesPutWithoutAnOrganizationSaysWhereToSetIt(t *testing.T) {
+// lookupCall is the account details call that looks up the API key's organization.
+const lookupCall = "POST " + fakeInferencePath
+
+func TestVolumesPutWithoutAnOrganizationUsesTheAPIKeysOrganization(t *testing.T) {
 	f := newPutFake(t)
 	f.newVolume("", testVolume)
 	t.Setenv("RUNWARE_ORGANIZATION", "")
+	mustPut(t, f.run(formatJSON, false, testVolume, newTree(t, testTree)))
+	if calls := f.callLog(); !slices.Contains(calls, lookupCall) {
+		t.Fatalf("put did not look up the API key's organization: %v", calls)
+	}
+}
+
+func TestVolumesPutWithAnOrganizationMakesNoLookup(t *testing.T) {
+	f := newPutFake(t)
+	f.newVolume("", testVolume)
+	f.accountFails = true
+	mustPut(t, f.run(formatJSON, false, testVolume, newTree(t, testTree)))
+	if calls := f.callLog(); slices.Contains(calls, lookupCall) {
+		t.Fatalf("put looked up the organization with one configured: %v", calls)
+	}
+}
+
+func TestVolumesPutWithoutAnOrganizationSaysWhereToSetIt(t *testing.T) {
+	f := newPutFake(t)
+	f.newVolume("", testVolume)
+	f.accountFails = true
+	t.Setenv("RUNWARE_ORGANIZATION", "")
 	r := f.run(formatJSON, false, testVolume, newTree(t, testTree))
-	requireOneLine(t, r.err, "RUNWARE_ORGANIZATION", "config.yaml", "console")
-	if calls := f.callLog(); len(calls) != 0 {
+	requireOneLine(t, r.err, "API key belongs to", "try again later", "RUNWARE_ORGANIZATION", "config.yaml", "console")
+	if strings.Contains(r.err.Error(), "test-key") || strings.Contains(printedError(t, r.err), "test-key") {
+		t.Fatalf("the error shows the API key: %v", r.err)
+	}
+	if calls := f.callLog(); len(calls) != 1 || !slices.Contains(calls, lookupCall) {
 		t.Fatalf("put sent %v without an organization", calls)
+	}
+}
+
+// TestVolumesPutWithoutAnOrganizationKeepsTheAPIKeyHint: a missing or refused
+// API key fails the lookup with the CLI's hint about the key, not the one
+// about the organization.
+func TestVolumesPutWithoutAnOrganizationKeepsTheAPIKeyHint(t *testing.T) {
+	cases := map[string]struct {
+		key  string
+		want []string
+	}{
+		"no API key":      {key: "", want: []string{"No API key configured", "runware auth login"}},
+		"API key refused": {key: "another-key", want: []string{"Authentication failed", "runware auth status"}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			f := newPutFake(t)
+			f.newVolume("", testVolume)
+			t.Setenv("RUNWARE_ORGANIZATION", "")
+			t.Setenv("RUNWARE_API_KEY", tc.key)
+			r := f.run(formatJSON, false, testVolume, newTree(t, testTree))
+			printed := printedError(t, r.err)
+			for _, want := range tc.want {
+				if !strings.Contains(printed, want) {
+					t.Errorf("printed %q, want it to hold %q", printed, want)
+				}
+			}
+			if strings.Contains(printed, "RUNWARE_ORGANIZATION") {
+				t.Errorf("printed %q, want no hint about the organization", printed)
+			}
+			if calls := f.callLog(); slices.ContainsFunc(calls, func(c string) bool { return c != lookupCall }) {
+				t.Fatalf("put sent %v after the lookup failed", calls)
+			}
+		})
+	}
+}
+
+// TestVolumesPutInterruptedDuringTheLookupIsAnInterrupt: the error keeps
+// context.Canceled, which the CLI exits on as an interrupt.
+func TestVolumesPutInterruptedDuringTheLookupIsAnInterrupt(t *testing.T) {
+	f := newPutFake(t)
+	f.newVolume("", testVolume)
+	t.Setenv("RUNWARE_ORGANIZATION", "")
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	r := f.runContext(ctx, formatJSON, false, testVolume, newTree(t, testTree))
+	if !errors.Is(r.err, context.Canceled) || errors.Is(r.err, put.ErrNoOrganization) {
+		t.Fatalf("error = %v, want the interrupt", r.err)
 	}
 }
 
@@ -544,6 +620,10 @@ func TestVolumesPutRefusesAStatementBeforeDeclaring(t *testing.T) {
 	cases := map[string]func(t *testing.T, f *putFake){
 		"another organization": func(t *testing.T, _ *putFake) {
 			t.Setenv("RUNWARE_ORGANIZATION", "8d1f6c1e-2c64-4c9e-9a51-6c0f3a1d7b2e")
+		},
+		"another organization than the API key's": func(t *testing.T, f *putFake) {
+			t.Setenv("RUNWARE_ORGANIZATION", "")
+			f.accountOrg = uuid.MustParse("8d1f6c1e-2c64-4c9e-9a51-6c0f3a1d7b2e")
 		},
 		"expired statement": func(_ *testing.T, f *putFake) { f.notAfter = time.Now().Add(-time.Minute) },
 		"invalid signature": func(_ *testing.T, f *putFake) { f.badSignature = true },

@@ -1,6 +1,7 @@
 package serverless
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,8 @@ import (
 	"path/filepath"
 
 	"github.com/charmbracelet/log"
+	"github.com/google/uuid"
+	"github.com/runware/runware-cli/internal/api"
 	serverlessapi "github.com/runware/runware-cli/internal/api/serverless"
 	"github.com/runware/runware-cli/internal/api/transport"
 	"github.com/runware/runware-cli/internal/cmdutil"
@@ -55,11 +58,26 @@ func newHTTPPartTransport(client *http.Client, serverlessBaseURL string, logger 
 		})
 }
 
+// keyOrganization returns the organization the API key belongs to, from the
+// account details call on the inference API. It logs nothing, so --debug does
+// not print the account's details.
+func keyOrganization(ctx context.Context) (uuid.UUID, error) {
+	t, err := transport.DialHTTP(ctx, config.GetAPIKey(), config.GetBaseURL(), nil)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	details, err := api.NewClient(t, nil).AccountDetails(ctx)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	return details.OrganizationUUID, nil
+}
+
 // newVerifiedVolumeKeys verifies statements with the release keys for the
 // platform at serverlessBaseURL, recording accepted sequences in stateDir.
-// A release ships no keys for the production host yet, so every statement
-// from it is refused: the volumes group must stay hidden until the production
-// verification keys ship.
+// A release without keys for the production host refuses every statement
+// from it, so the volumes group may be shown only in a release that ships
+// them.
 func newVerifiedVolumeKeys(serverlessBaseURL, stateDir string) (put.Keys, error) {
 	verifier, err := keypair.NewVerifier(serverlessBaseURL, stateDir)
 	if err != nil {
@@ -69,10 +87,10 @@ func newVerifiedVolumeKeys(serverlessBaseURL, stateDir string) (put.Keys, error)
 }
 
 // newVolumesCmd returns the "serverless volumes" command group for Shared
-// Volumes. It is hidden, and every command in it inherits that. Keep it
-// hidden until the production verification keys ship (see
-// newVerifiedVolumeKeys); TestVisibleVolumesNeedProductionKeys in
-// internal/volumes/keypair fails if it is shown before then.
+// Volumes. It is hidden, and every command in it inherits that.
+// TestVisibleVolumesNeedProductionKeys in internal/volumes/keypair fails if
+// it is shown in a release without production verification keys (see
+// newVerifiedVolumeKeys).
 func newVolumesCmd(logger *log.Logger) *cobra.Command {
 	cmd := stubGroup("volumes", "Manage Shared Volumes (beta)")
 	cmd.Hidden = true
@@ -142,6 +160,8 @@ func newVolumesPutCmd(logger *log.Logger) *cobra.Command {
 				Progress:     stderr,
 				ProgressTTY:  isTerminal(stderr),
 				Logger:       debug,
+
+				LookupOrganization: keyOrganization,
 			})
 			if err != nil {
 				return putError(volume, err)
