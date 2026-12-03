@@ -554,8 +554,12 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 			break
 		}
 
+		// A failed write means the connection is gone, whether or not the
+		// reader has noticed yet: retire it, so the next attempt waits for a
+		// new one. The request never left, so it is not among those retired.
 		t.cleanupLocalChans(localChans)
-		if attempt < maxUnsentAttempts && !t.isLive(conn) {
+		t.retireConn(conn)
+		if attempt < maxUnsentAttempts {
 			continue
 		}
 		return nil, CreateRunwareError(
@@ -596,13 +600,6 @@ func (t *WSTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessage,
 // maxUnsentAttempts bounds how many connections Send tries a request on that a
 // drop stopped before it left.
 const maxUnsentAttempts = 3
-
-// isLive reports whether conn is still the transport's connection.
-func (t *WSTransport) isLive(conn *websocket.Conn) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	return t.conn == conn
-}
 
 // streamChanBuffer is the result-channel buffer for SendStream entries. The
 // reader blocks when it fills; stream consumers are expected to drain quickly.
