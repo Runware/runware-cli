@@ -245,7 +245,7 @@ func (c *Client) Run(ctx context.Context, model string, args []string, opts RunO
 
 	// Validate required fields and conditional constraints — opt-in via --validate.
 	// Off by default so the API remains the source of truth for requirements; the
-	// fetched schema can disagree with the live API (see RUN-10584).
+	// fetched schema can disagree with the live API.
 	if modelSchema != nil && opts.Validate {
 		if err := schema.ValidateRequired(reqSchema, payload); err != nil {
 			return nil, err

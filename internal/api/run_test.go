@@ -243,7 +243,7 @@ func TestClientRun_ValidationFailure(t *testing.T) {
 
 // TestClientRun_ValidationOptIn_OffByDefault: the same missing-required-field
 // input is submitted (not rejected client-side) when Validate is off, so the API
-// is the source of truth for requirements (RUN-10584).
+// is the source of truth for requirements.
 func TestClientRun_ValidationOptIn_OffByDefault(t *testing.T) {
 	schema := requestSchemaWithTaskType("imageInference", "sync")
 	schema["required"] = []string{"positivePrompt"}
