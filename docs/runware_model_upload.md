@@ -26,7 +26,7 @@ runware model upload [flags]
   runware model upload --air "<your-air-source>:42@1" \
     --unique-identifier "my-custom-model-v1" \
     --category checkpoint \
-    --architecture flux1d \
+    --architecture flux-1-dev \
     --name "My Custom Model"\
     --version 1.0 \
     --download-url https://example.com/model.safetensors\
@@ -50,7 +50,7 @@ runware model upload [flags]
 
 ```
       --air string                      Custom AIR identifier (<air-source>:<name>@<version>; see 'runware account details' for your air-source)
-  -a, --architecture string             Model architecture (e.g. flux1d, sdxl, sd1x)
+  -a, --architecture string             Model architecture (e.g. flux-1-dev, sdxl, sd-1-5)
   -c, --category string                 Model category: checkpoint, lora, lycoris, vae, embeddings
       --comment string                  Internal notes
       --default-cfg float               Default CFG scale used when running the model

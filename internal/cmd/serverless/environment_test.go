@@ -883,6 +883,12 @@ func TestCreateOnlyDeployHintAddressesTheSameCopy(t *testing.T) {
 			wantCommand: "runware serverless apps scale --env staging",
 		},
 		{
+			name:        "shm size on the staging copy",
+			flag:        shmSizeFlag,
+			environment: testEnvironment,
+			wantCommand: "runware serverless apps scale --env staging",
+		},
+		{
 			name:        "environment variable on the staging copy",
 			flag:        envVarFlag,
 			environment: testEnvironment,

@@ -22,6 +22,7 @@ type scaleFlags struct {
 	fallbackGPUType     string
 	minAvailableWorkers int32
 	availableWorkersPct int32
+	shmSizeMib          int32
 }
 
 func newAppsScaleCmd(logger *log.Logger) *cobra.Command {
@@ -47,7 +48,10 @@ increase without enough credit returns 402.`,
   runware serverless apps scale my-app --min-workers 0 --idle-ttl 120
 
   # change GPU type; the rollout replaces workers with the new type
-  runware serverless apps scale my-app --gpu-type h100`,
+  runware serverless apps scale my-app --gpu-type h100
+
+  # give each worker 8 GiB of /dev/shm
+  runware serverless apps scale my-app --shm-size 8192`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := args[0]
@@ -93,6 +97,7 @@ func bindScaleFlags(cmd *cobra.Command, flags *scaleFlags) {
 	f.StringVar(&flags.fallbackGPUType, "fallback-gpu-type", "", "Secondary GPU type if the preferred type is unavailable")
 	f.Int32Var(&flags.minAvailableWorkers, "min-available-workers", 0, "Minimum idle workers kept as a buffer")
 	f.Int32Var(&flags.availableWorkersPct, "available-workers-pct", 0, "Idle-worker buffer as a percentage of load (0-100)")
+	f.Int32Var(&flags.shmSizeMib, shmSizeFlag, 0, shmSizeHelp)
 }
 
 // workerConfigPatchFromFlags builds a partial configuration from flags that
@@ -112,6 +117,7 @@ func workerConfigPatchFromFlags(cmd *cobra.Command, flags scaleFlags) (*serverle
 		FallbackGpuType:     optionalFlagStringPtr(cmd, "fallback-gpu-type", flags.fallbackGPUType),
 		MinAvailableWorkers: optionalInt32Ptr(cmd, "min-available-workers", flags.minAvailableWorkers),
 		AvailableWorkersPct: optionalInt32Ptr(cmd, "available-workers-pct", flags.availableWorkersPct),
+		ShmSizeMib:          optionalInt32Ptr(cmd, shmSizeFlag, flags.shmSizeMib),
 	}
 	if *patch == (serverlessapi.WorkerConfigPatch{}) {
 		return nil, fmt.Errorf("at least one scaling flag is required")
