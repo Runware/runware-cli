@@ -1412,7 +1412,7 @@ type App struct {
 	Mounts *[]VolumeMount `json:"mounts,omitempty"`
 
 	// Regions Where the app runs: `["global"]` when the create named no region, else the region it named or the app was pinned to.
-	Regions *AppRegions `json:"regions,omitempty"`
+	Regions AppRegions `json:"regions"`
 
 	// Runtime Observed state for one app at `calculatedAt`. Desired worker scale remains in `configuration`. Worker and GPU counts are always present. Traffic, duration, and queue fields are omitted when their backing data is unavailable.
 	Runtime AppRuntime `json:"runtime"`
@@ -1643,7 +1643,7 @@ type AppRuntime struct {
 	Requests24h *int64 `json:"requests24h,omitempty"`
 
 	// ServingWorkers Workers among `activeWorkers` that are serving, those whose `status` is `ready` (idle) or `busy` (running a task): the statuses health counts as able to serve. It is not free capacity. Like `activeWorkers` it counts only the active version, where health counts every version's workers and is derived from a periodic observation, so during a rollout, or for the moment after a worker changes status, the two can disagree. A deploy, rollback or configuration change moves `activeVersionId` before a worker of the new version exists, so on a live app this reads zero until a worker of the new version can take a request, while `answeringVersionId` names the previous version. It is only as fresh as the last observation of each worker: a worker whose pod went away unseen still counts until the stale sweep stops it, five minutes by default. A deleted app reports zero.
-	ServingWorkers *int64 `json:"servingWorkers,omitempty"`
+	ServingWorkers int64 `json:"servingWorkers"`
 }
 
 // AppSort Ordering for `listApps`. Favorited apps appear before non-favorited apps, and the selected ordering applies within each group. Every ordering is total (ties broken by `appId`), so a page is reproducible and its cursor stable.
@@ -3379,7 +3379,7 @@ type VolumeSettings struct {
 	// Available Effective access including the saved beta switch, tenancy and organization lifecycle.
 	Available bool         `json:"available"`
 	Limits    VolumeLimits `json:"limits"`
-	Usage     *VolumeUsage `json:"usage,omitempty"`
+	Usage     VolumeUsage  `json:"usage"`
 }
 
 // VolumeSha256 SHA-256 digest as 64 lowercase hexadecimal characters.

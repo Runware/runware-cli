@@ -11,9 +11,10 @@ file adds or replaces the file at its path, and other files stay. A directory's
 files keep their relative paths, under --to when given. If put is interrupted,
 run the same command again to resume.
 
-put needs your organization id from the Runware console: set
-` + config.OrganizationFromEnvVar + ` or add the top-level line "organization: <id>" to
-~/.runware/config.yaml.`
+put checks the key pair it encrypts for against your organization. It looks up
+the organization the API key belongs to, unless your organization id from the
+Runware console is set in ` + config.OrganizationFromEnvVar + ` or in the top-level line
+"organization: <id>" of ~/.runware/config.yaml.`
 
 	HelpExample = `  runware serverless volumes put model-weights ./weights`
 )

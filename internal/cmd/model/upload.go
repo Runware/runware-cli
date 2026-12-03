@@ -75,7 +75,7 @@ NOTE: "model upload" is only supported by the WebSocket (ws) transport. If you h
   runware model upload --air "<your-air-source>:42@1" \
     --unique-identifier "my-custom-model-v1" \
     --category checkpoint \
-    --architecture flux1d \
+    --architecture flux-1-dev \
     --name "My Custom Model"\
     --version 1.0 \
     --download-url https://example.com/model.safetensors\
@@ -161,7 +161,7 @@ NOTE: "model upload" is only supported by the WebSocket (ws) transport. If you h
 	f.StringVar(&flags.name, "name", "", "Display name of the model")
 	f.StringVar(&flags.version, "version", "", "Version identifier (e.g. 1.0)")
 	f.StringVar(&flags.downloadURL, "download-url", "", "Publicly reachable URL hosting the model file")
-	f.StringVarP(&flags.architecture, "architecture", "a", "", "Model architecture (e.g. flux1d, sdxl, sd1x)")
+	f.StringVarP(&flags.architecture, "architecture", "a", "", "Model architecture (e.g. flux-1-dev, sdxl, sd-1-5)")
 	f.StringVar(&flags.format, "format", "safetensors", "Model file format")
 	f.StringVarP(&flags.modelType, "type", "t", "", "Model type (checkpoint: base, inpainting; lora/embeddings: positive, negative)")
 	f.StringVar(&flags.air, "air", "", "Custom AIR identifier (<air-source>:<name>@<version>; see 'runware account details' for your air-source)")

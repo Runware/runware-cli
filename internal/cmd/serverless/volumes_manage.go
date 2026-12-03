@@ -27,11 +27,6 @@ const (
 
 var errNothingToUpdateOnVolume = errors.New("nothing to update; pass --description <text> or --clear description")
 
-// errVolumeUsageMissing is returned when the settings the API answered with
-// carry no usage for an organization with Shared Volumes, so 'volumes usage'
-// never prints zero stored bytes for it.
-var errVolumeUsageMissing = errors.New("the API did not report the organization's stored bytes")
-
 // volumeUsageNote says why the Volume sizes 'volumes list' shows do not add up
 // to Stored, and why an upload that fits in Free can still be refused. The
 // usage table prints it on stderr, and the usage help holds it, so each rule is
@@ -259,8 +254,9 @@ func newVolumesDeleteCmd(logger *log.Logger) *cobra.Command {
 worker uses is not deleted; when only older app versions use it, the command
 asks first, since they lose their rollback.
 
-For now the API deletes only a Volume that has never had files published and
-that no app version uses; for any other it answers 501 Not Implemented.
+An older API release deletes only a Volume that has never had files published
+and that no app version uses; for any other it answers 501 Not Implemented and
+the Volume is kept.
 
 Confirmation is required unless --yes or --force is passed.`,
 		Example: `  # delete a Volume (prompts for confirmation)
@@ -393,13 +389,14 @@ func sameVolumeReferences(a, b []serverlessapi.VolumeReference) bool {
 }
 
 // volumeDeleteError explains a refused delete. The references were read
-// before the delete, so a conflict means a use appeared in between. A 501 is
-// the API's answer to a delete it does not perform, so it says which Volumes
-// the API deletes rather than suggesting a retry.
+// before the delete, so a conflict means a use appeared in between. A 501
+// comes from an older API release that does not delete this Volume, so it
+// says which Volumes that release deletes and to retry only once the API
+// supports this delete, not at once.
 func volumeDeleteError(cmd *cobra.Command, client *serverlessapi.Client, err error, name string) error {
 	re, ok := errors.AsType[*transport.RunwareError](err)
 	if ok && re.StatusCode == http.StatusNotImplemented {
-		return withMessage(re, fmt.Sprintf("the API answered 501 Not Implemented, so Volume %s was not deleted: it currently deletes only a Volume that has never had files published and that no app version uses", name))
+		return withMessage(re, fmt.Sprintf("the API answered 501 Not Implemented, so Volume %s was not deleted: this API release deletes only a Volume that has never had files published and that no app version uses; retry once it supports deleting this one", name))
 	}
 	if ok && re.StatusCode == http.StatusConflict {
 		refsCommand := serverlessCommand(volumeEnvironment(cmd), defaultEnvironment(cmd), "volumes", "references", name)
@@ -523,7 +520,7 @@ YAML carry the exact bytes instead.
 ` + volumeUsageNote + `
 
 Like 'volumes settings', it exits non-zero when Shared Volumes are not enabled
-for the organization, after printing the usage when the API reports it.`,
+for the organization, after printing the usage.`,
 		Example: `  runware serverless volumes usage
   runware serverless volumes usage --format json`,
 		Args: cobra.NoArgs,
@@ -536,13 +533,6 @@ for the organization, after printing the usage when the API reports it.`,
 			if err != nil {
 				return err
 			}
-			if settings.Usage == nil {
-				if !settings.Available {
-					return errVolumesNotEnabled
-				}
-				return errVolumeUsageMissing
-			}
-
 			format := cmdutil.FormatFor(cmd)
 			if err := output.Print(format, volumeUsageResult{
 				StoredBytes:    settings.Usage.StoredBytes,
