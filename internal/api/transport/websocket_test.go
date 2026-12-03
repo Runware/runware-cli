@@ -1645,7 +1645,9 @@ func TestWSTransport_WriteCutByADropGoesOutOnTheNextConnection(t *testing.T) {
 // late retirement of a connection already replaced, such as its reader seeing
 // its own close, changes nothing on the live connection.
 func TestWSTransport_RetiringAnOldConnectionLeavesTheLiveOneAlone(t *testing.T) {
+	drop := make(chan struct{})
 	srv := answeringServer(t, func(conn *websocket.Conn) {
+		<-drop
 		conn.Close() //nolint:errcheck,gosec
 	})
 	defer srv.server.Close()
@@ -1656,6 +1658,7 @@ func TestWSTransport_RetiringAnOldConnectionLeavesTheLiveOneAlone(t *testing.T) 
 	}
 	defer tr.Close() //nolint:errcheck,gosec
 	original := liveConn(tr)
+	close(drop)
 	waitRetired(t, tr, original)
 	deadline := time.Now().Add(5 * time.Second)
 	for liveConn(tr) == nil {
