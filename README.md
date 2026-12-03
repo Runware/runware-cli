@@ -186,6 +186,15 @@ Deploy, invoke, and manage Runware serverless applications. Full command referen
 # List GPU types and per-second pricing
 runware serverless gpus
 
+# List allowed regions; omitted --region lets the platform choose (global)
+runware serverless regions list
+
+# Choose one region when creating an app
+runware serverless deploy ./app.py --id my-regional-app --gpu-type h100 --region na
+
+# Permanently pin a global app to the region it already runs in
+runware serverless apps pin-region my-app eu
+
 # Create from a Python entry file (the working directory, or --src-dir, is zipped and uploaded)
 runware serverless deploy ./app.py --id my-app --gpu-type h100 --wait
 

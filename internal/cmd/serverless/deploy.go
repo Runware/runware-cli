@@ -41,6 +41,7 @@ const appNameFlag = "name"
 // is not here: it replaces the mounts of the version an update records.
 var createOnlyDeployFlags = []string{
 	"gpu-type",
+	"region",
 	appNameFlag,
 	"max-workers",
 	"idle-ttl",
@@ -171,6 +172,7 @@ func newDeployCmd(logger *log.Logger) *cobra.Command {
 		scalingDelay        int32
 		baseImage           string
 		gpuType             string
+		region              string
 		requirements        []string
 		extraIndexURLs      []string
 		minWorkers          int32
@@ -207,7 +209,7 @@ with the same --id and environment uploads a new source, records version N+1,
 and rolls it when the build is ready. A source update on a stopped application
 is 409.
 
-Create-only flags are --gpu-type, --name, --max-workers, --idle-ttl,
+Create-only flags are --region, --gpu-type, --name, --max-workers, --idle-ttl,
 --scaling-delay, --min-workers, --gpus-per-worker, --fallback-gpu-type,
 --min-available-workers, --available-workers-pct, --volume, --secret,
 --env-var and --env-file.
@@ -219,6 +221,12 @@ change environment variables with 'apps env-vars', and the display name with
 'apps rename'. --volume is still always rejected on an existing app, because
 the app read does not return volumes, so a repeated path cannot be told from a
 changed one.
+
+--region selects one region on create; omitted means global, where the
+platform picks where the app runs. See 'regions list' for allowed regions.
+Later deploys keep that region. To pin a global app to where it already runs,
+use 'apps pin-region'. To move an app, create another one. The API hostname
+stays the same for every region.
 
 A code deploy takes a Python entry file. The whole source directory is zipped
 and submitted as the application source, so the entry file can import its own
@@ -348,6 +356,11 @@ paths and an invoke example once the application is active.`,
     --id my-echo --gpu-type l40s`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("region") {
+				if err := validateRegion(region); err != nil {
+					return err
+				}
+			}
 			if err := validateWaitFlags(cmd, wait, timeout); err != nil {
 				return err
 			}
@@ -541,6 +554,7 @@ paths and an invoke example once the application is active.`,
 				app, err = client.CreateApp(cmd.Context(), serverlessapi.AppCreate{
 					AppId:                id,
 					AppName:              name,
+					Regions:              createRegions(region),
 					AppSource:            *appSource,
 					Volumes:              appVolumes,
 					Mounts:               appMounts,
@@ -637,6 +651,7 @@ paths and an invoke example once the application is active.`,
 	}
 
 	cmd.Flags().StringVar(&srcDir, "src-dir", "", "Directory to package as the application source (default: the working directory; code deploys only)")
+	cmd.Flags().StringVar(&region, "region", "", "Region for a new app (default: global; see 'serverless regions list'); create only")
 	cmd.Flags().StringVar(&containerDir, "container", "", "Directory whose root contains Dockerfile and container.yaml")
 	cmd.Flags().StringVar(&from, "from", "", "URL of a packaged source to fetch and deploy as a new application, reading its "+manifestFile)
 	cmd.Flags().StringArrayVar(&volumes, volumeFlag, nil, "Absolute path inside the app backed by persistent node-local storage; immutable after create (repeatable)")
@@ -700,6 +715,13 @@ func resolveDeployTarget(cmd *cobra.Command, client *serverlessapi.Client, id, g
 		)
 	}
 	if err := requireEnvironment(cmd.Context(), client, commandEnvironment(cmd)); err != nil {
+		return false, err
+	}
+	region, err := cmd.Flags().GetString("region")
+	if err != nil {
+		return false, err
+	}
+	if err := checkRegionAllowed(cmd, client, region); err != nil {
 		return false, err
 	}
 	return false, validateCreateDeployGPU(gpuType)
@@ -865,6 +887,14 @@ func validateUpdateDeployFlags(cmd *cobra.Command, app *serverlessapi.App) error
 func createOnlyFlagMatches(cmd *cobra.Command, app *serverlessapi.App, name string) (bool, error) {
 	cfg := app.Configuration
 	switch name {
+	case "region":
+		got, err := cmd.Flags().GetString(name)
+		// A read without regions is an app created before regions: global.
+		current := []string{globalRegion}
+		if app.Regions != nil {
+			current = *app.Regions
+		}
+		return err == nil && slices.Equal(current, []string{got}), err
 	case "gpu-type":
 		got, err := cmd.Flags().GetString(name)
 		return err == nil && sameOptionalString(got, cfg.GpuType), err
@@ -996,6 +1026,8 @@ func envFlagsMatchApp(cmd *cobra.Command, app *serverlessapi.App) (bool, error) 
 // in environment, under defaultEnvironment.
 func createOnlyDeployHint(name, environment, defaultEnvironment string) string {
 	switch name {
+	case "region":
+		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", "pin-region") + "' to pin a global app to where it runs; create another app to move it"
 	case "gpu-type", "max-workers", "idle-ttl", "scaling-delay", "min-workers", "gpus-per-worker", "fallback-gpu-type", "min-available-workers", "available-workers-pct":
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", "scale") + "' to change worker configuration"
 	case envVarFlag, "env-file":
