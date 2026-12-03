@@ -613,8 +613,11 @@ func TestClientRun_NoWaitReturnsTheAcknowledgment(t *testing.T) {
 	}
 	c := NewClient(mock, slog.Default())
 	c.schemaBaseURLOverride = srv.URL + "/"
+	// A Run that goes on to poll runs into this, so it fails, not hangs.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 
-	results, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{
+	results, err := c.Run(ctx, testModelAIR, nil, RunOptions{
 		NoWait: true,
 		OnSubmit: func(uuid.UUID) {
 			t.Error("OnSubmit called: Run went on to poll")
@@ -627,27 +630,57 @@ func TestClientRun_NoWaitReturnsTheAcknowledgment(t *testing.T) {
 	if len(results) != 1 || string(results[0]) != string(ack) {
 		t.Errorf("expected the acknowledgment, got %s", results)
 	}
-	if mock.callCount != 1 {
-		t.Errorf("expected 1 transport call (submit only), got %d", mock.callCount)
+	if len(mock.captured) != 1 {
+		t.Errorf("expected 1 transport call (submit only), got %d", len(mock.captured))
 	}
 }
 
-// TestClientRun_NoWaitRefusesSync: a sync task cannot be collected later, so
-// NoWait refuses it before anything is sent.
-func TestClientRun_NoWaitRefusesSync(t *testing.T) {
-	srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", "sync"))
-	mock := &mockTransport{}
-	c := NewClient(mock, slog.Default())
-	c.schemaBaseURLOverride = srv.URL + "/"
+// TestClientRun_NoWaitRefusesAnythingButAsync: only an async task can be
+// collected later, so NoWait refuses every other delivery, however it was set,
+// before anything is sent.
+func TestClientRun_NoWaitRefusesAnythingButAsync(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		schemaDefault  string
+		deliveryMethod string
+		args           []string
+	}{
+		{
+			name:          "sync by the schema's default",
+			schemaDefault: "sync",
+		},
+		{
+			name:           "sync by the option",
+			schemaDefault:  "async",
+			deliveryMethod: "sync",
+		},
+		{
+			name:           "sync as a key=value argument over an async option",
+			schemaDefault:  "async",
+			deliveryMethod: "async",
+			args:           []string{"deliveryMethod=sync"},
+		},
+		{
+			name: "not set anywhere",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := inferenceSchemaServer(t, requestSchemaWithTaskType("imageInference", tc.schemaDefault))
+			mock := &mockTransport{}
+			c := NewClient(mock, slog.Default())
+			c.schemaBaseURLOverride = srv.URL + "/"
 
-	_, err := c.Run(context.Background(), testModelAIR, nil, RunOptions{
-		NoWait: true,
-	})
+			_, err := c.Run(context.Background(), testModelAIR, tc.args, RunOptions{
+				DeliveryMethod: tc.deliveryMethod,
+				NoWait:         true,
+			})
 
-	if !errors.Is(err, ErrNoWaitSync) {
-		t.Fatalf("expected ErrNoWaitSync, got %v", err)
-	}
-	if mock.callCount != 0 {
-		t.Errorf("expected nothing sent, got %d transport calls", mock.callCount)
+			if !errors.Is(err, ErrNoWaitSync) {
+				t.Fatalf("expected ErrNoWaitSync, got %v", err)
+			}
+			if len(mock.captured) != 0 {
+				t.Errorf("expected nothing sent, got %d transport calls", len(mock.captured))
+			}
+		})
 	}
 }

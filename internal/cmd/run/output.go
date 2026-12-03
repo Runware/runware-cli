@@ -123,11 +123,7 @@ func printSubmitted(cmd *cobra.Command, logger *log.Logger, acks []json.RawMessa
 		if err := json.Unmarshal(raw, &parsed); err != nil {
 			return fmt.Errorf("failed to parse acknowledgment %d: %w", i, err)
 		}
-		if format == output.FormatJSON || format == output.FormatYAML {
-			if err := emitRaw(format, parsed); err != nil {
-				return err
-			}
-		} else if err := output.Print(format, buildRunResult(parsed)); err != nil {
+		if err := output.Print(format, ackResult(parsed)); err != nil {
 			return err
 		}
 		if taskUUID, ok := parsed[fieldTaskUUID].(string); ok {
@@ -135,6 +131,30 @@ func printSubmitted(cmd *cobra.Command, logger *log.Logger, acks []json.RawMessa
 		}
 	}
 	return nil
+}
+
+// ackResult lays out an acknowledgment, every field of which is text: taskUUID
+// and taskType first, which buildRunResult would leave out of a result, then
+// any other field.
+func ackResult(parsed map[string]any) runResult {
+	var res runResult
+	for _, key := range []string{fieldTaskUUID, fieldTaskType} {
+		if v, ok := parsed[key]; ok {
+			res.fields = append(res.fields, runResultField{
+				key:   key,
+				value: formatValue(v),
+			})
+		}
+	}
+	for _, key := range slices.Sorted(maps.Keys(parsed)) {
+		if key != fieldTaskUUID && key != fieldTaskType {
+			res.fields = append(res.fields, runResultField{
+				key:   key,
+				value: formatValue(parsed[key]),
+			})
+		}
+	}
+	return res
 }
 
 // emitRaw prints a single parsed result as JSON or YAML.

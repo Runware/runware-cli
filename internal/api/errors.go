@@ -16,4 +16,4 @@ var ErrModelUploadTransport = errors.New("model upload requires the WebSocket tr
 
 // ErrNoWaitSync is returned by Run when NoWait is set for a task whose delivery
 // is not async: the API keeps no result of a sync task to collect later.
-var ErrNoWaitSync = errors.New("--no-wait needs async delivery: a sync task's result cannot be collected later")
+var ErrNoWaitSync = errors.New("--no-wait needs async delivery: only an async task's result can be collected later")

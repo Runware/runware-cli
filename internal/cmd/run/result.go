@@ -31,8 +31,9 @@ Polls the API until the task completes, then displays the result. This does
 not re-submit the task — it only retrieves an existing one.
 
 For async delivery, use this to resume waiting when "runware run" was
-interrupted before the task completed. The taskUUID is printed when the
-task is first submitted.
+interrupted before the task completed, or to collect a task sent with
+"runware run --no-wait". The taskUUID is printed when the task is first
+submitted.
 
 For sync delivery, if the task already completed during "runware run", the
 result is returned on the first poll.`,

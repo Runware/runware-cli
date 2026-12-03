@@ -468,15 +468,10 @@ func captureStdout(t *testing.T, fn func()) string {
 }
 
 // TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand: --no-wait
-// prints the acknowledgment on stdout, in the chosen format, and on the log the
-// command that collects the result.
+// prints the acknowledgment on stdout, its taskUUID and taskType in every
+// format, and on the log the command that collects the result.
 func TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand(t *testing.T) {
 	const taskUUID = "7fbf4fc9-5b61-461c-84a4-1e496da4debb"
-	root := &cobra.Command{Use: "runware"}
-	root.PersistentFlags().String("format", "json", "")
-	cmd := &cobra.Command{Use: "run"}
-	root.AddCommand(cmd)
-	var logged bytes.Buffer
 	ack, err := json.Marshal(map[string]any{
 		"taskType": "videoInference",
 		"taskUUID": taskUUID,
@@ -484,24 +479,50 @@ func TestPrintSubmitted_PrintsTheAcknowledgmentAndTheResultCommand(t *testing.T)
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
+	for _, format := range []string{"table", "json", "yaml"} {
+		t.Run(format, func(t *testing.T) {
+			root := &cobra.Command{Use: "runware"}
+			root.PersistentFlags().String("format", format, "")
+			cmd := &cobra.Command{Use: "run"}
+			root.AddCommand(cmd)
+			var logged bytes.Buffer
 
-	var printErr error
-	out := captureStdout(t, func() {
-		printErr = printSubmitted(cmd, log.New(&logged), []json.RawMessage{ack})
-	})
+			var printErr error
+			out := captureStdout(t, func() {
+				printErr = printSubmitted(cmd, log.New(&logged), []json.RawMessage{ack})
+			})
 
-	if printErr != nil {
-		t.Fatalf("printSubmitted: %v", printErr)
+			if printErr != nil {
+				t.Fatalf("printSubmitted: %v", printErr)
+			}
+			if !strings.Contains(out, taskUUID) || !strings.Contains(out, "videoInference") {
+				t.Errorf("stdout does not carry the taskUUID and taskType:\n%s", out)
+			}
+			if format == "json" {
+				var printed map[string]any
+				if err := json.Unmarshal([]byte(out), &printed); err != nil {
+					t.Errorf("stdout is not the JSON acknowledgment: %v\n%s", err, out)
+				}
+			}
+			if !strings.Contains(logged.String(), "runware result "+taskUUID) {
+				t.Errorf("log does not say how to collect the result: %q", logged.String())
+			}
+		})
 	}
-	var printed map[string]any
-	if err := json.Unmarshal([]byte(out), &printed); err != nil {
-		t.Fatalf("stdout is not the JSON acknowledgment: %v\n%s", err, out)
-	}
-	if printed["taskUUID"] != taskUUID || printed["taskType"] != "videoInference" {
-		t.Errorf("stdout = %v, want the acknowledgment as the API sent it", printed)
-	}
-	if !strings.Contains(logged.String(), "runware result "+taskUUID) {
-		t.Errorf("log does not say how to collect the result: %q", logged.String())
+}
+
+// TestPrintSubmitted_UnreadableAcknowledgment: an acknowledgment that is not
+// JSON is an error, not a skipped line.
+func TestPrintSubmitted_UnreadableAcknowledgment(t *testing.T) {
+	root := &cobra.Command{Use: "runware"}
+	root.PersistentFlags().String("format", "json", "")
+	cmd := &cobra.Command{Use: "run"}
+	root.AddCommand(cmd)
+
+	err := printSubmitted(cmd, log.New(io.Discard), []json.RawMessage{json.RawMessage("not json")})
+
+	if err == nil {
+		t.Fatal("expected an error for an unreadable acknowledgment")
 	}
 }
 
