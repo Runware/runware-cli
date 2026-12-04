@@ -62,7 +62,7 @@ type CodebaseSource = gen.CodebaseSource
 // ContainerSource is a Dockerfile + container.yaml archive identified by sourceId.
 type ContainerSource = gen.ContainerSource
 
-// AppVolume is a persistent node-local directory mounted into the application.
+// AppVolume is a cache: a node-local directory mounted into the application.
 type AppVolume = gen.AppVolume
 
 // VolumeMount is a Shared Volume mounted read-only into the application's workers.

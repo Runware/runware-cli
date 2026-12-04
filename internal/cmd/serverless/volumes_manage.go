@@ -51,7 +51,7 @@ mount it into an app with 'deploy --mount'. Workers mount the Volume's latest
 files when they start. Rolling an app back does not bring back older files. To
 start clean, create a new Volume.
 
-A Volume belongs to one environment (--env) and is not the node-local folder
+A Volume belongs to one environment (--env) and is not the node-local cache
 'deploy --volume' declares.
 
 These commands are in beta and need Shared Volumes enabled for the

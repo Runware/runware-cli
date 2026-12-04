@@ -48,12 +48,11 @@ type sandboxPath struct {
 // buildSandboxPaths turns --volume and --mount flags into the wire types,
 // rejecting anything the server would reject. Both lists share one limit and
 // one overlap check, as on the server: a Shared Volume mounted inside a
-// node-local volume, or over it, would leave no answer to which one owns the
-// shared subtree.
+// cache, or over it, would leave no answer to which one owns the shared
+// subtree.
 //
 // On an update the request carries only the mounts, and the app read does not
-// return the node-local volumes it keeps, so an overlap with those is left to
-// the server.
+// return the caches it keeps, so an overlap with those is left to the server.
 //
 // No entries send nil rather than an empty array: the fields are optional and
 // an explicit [] is a different statement from saying nothing.
@@ -187,9 +186,8 @@ func validateMountPath(flag, raw, mountPath string, seen []sandboxPath) (string,
 	return clean, nil
 }
 
-// pathConflictError names both entries and the fix. Two node-local volumes
-// that nest are one volume declared twice; anything involving a mount needs
-// its own path.
+// pathConflictError names both entries and the fix. Two caches that nest are
+// one cache declared twice; anything involving a mount needs its own path.
 func pathConflictError(entry, previous sandboxPath, same bool) error {
 	if entry.flag == volumeFlag && previous.flag == volumeFlag {
 		if same {
