@@ -236,6 +236,7 @@ const (
 	AuditLogActionSourceDelete              AuditLogAction = "source.delete"
 	AuditLogActionVariableDelete            AuditLogAction = "variable.delete"
 	AuditLogActionVariablePut               AuditLogAction = "variable.put"
+	AuditLogActionVolumeFilesRemove         AuditLogAction = "volume.files.remove"
 	AuditLogActionVolumeUploadAbort         AuditLogAction = "volume.upload.abort"
 	AuditLogActionVolumeUploadComplete      AuditLogAction = "volume.upload.complete"
 	AuditLogActionVolumeUploadOpen          AuditLogAction = "volume.upload.open"
@@ -305,6 +306,8 @@ func (e AuditLogAction) Valid() bool {
 	case AuditLogActionVariableDelete:
 		return true
 	case AuditLogActionVariablePut:
+		return true
+	case AuditLogActionVolumeFilesRemove:
 		return true
 	case AuditLogActionVolumeUploadAbort:
 		return true
@@ -1719,7 +1722,7 @@ type AppUpdate struct {
 	// EnvironmentVariables Replaces the app's environment variables. Keys are the variable names, values are the values. A key absent from the map is deleted. A null value omits that key from the new set. Write values literally: do not use `$(NAME)` or `$$` in a value, as the platform does not guarantee how it treats either sequence. The resolved map is snapshotted onto the version this update records. When the copied image is deployable the update pins and rolls, the same as a configuration change.
 	EnvironmentVariables *map[string]*string `json:"environmentVariables,omitempty"`
 
-	// Mounts Replaces the app's Shared Volume mounts in the version this update records, which then rolls out as a configuration change does. An empty array removes them; omitted keeps the mounts of the version the update copies. Beta: Shared Volumes must be enabled for the organization, and this field may change before general availability. Without Shared Volume beta access, a non-empty array is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`. An empty array is accepted without access, so an app whose organization lost access can remove its mounts. Refusals are those of `AppCreate.mounts`, judged against the node-local `volumes` the new version keeps, except that the `409` for `maxMountedBytesPerAppVersion` answers only an update that makes its version current, or a source update when it records the version before its build; an update copied onto a build that is not ready is checked by the deploy that makes it current. An update that keeps mounts of a Volume deleted since is refused with `422` pointing at `/mounts`; send `mounts` to replace them. An update without `mounts` that moves `gpuType` or `gpusPerWorker` to one whose workers cannot mount Shared Volumes, while the app keeps mounts, is refused with `422` pointing at that field. An update that makes a version with mounts current while Shared Volumes are not available to the organization is refused with `409`.
+	// Mounts Replaces the app's Shared Volume mounts in the version this update records, which then rolls out as a configuration change does. An empty array removes them; omitted keeps the mounts of the version the update copies. Beta: Shared Volumes must be enabled for the organization, and this field may change before general availability. Without Shared Volume beta access, a non-empty array is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`. An empty array is accepted without access, so an app whose organization lost access can remove its mounts. Refusals are those of `AppCreate.mounts`, judged against the node-local `volumes` the new version keeps, except that the `409` for `maxMountedBytesPerAppVersion` answers only an update that makes its version current, or a source update when it records the version before its build; an update copied onto a build that is not ready is checked by the deploy that makes it current. An update that keeps mounts of a Volume deleted since is refused with `422` pointing at `/mounts`; send `mounts` to replace them. An update without `mounts` that moves `gpuType` or `gpusPerWorker` to one whose workers cannot mount Shared Volumes, while the app keeps mounts, is refused with `422` pointing at that field; one that changes neither but changes other configuration, the environment variables or `appSource`, while the app keeps mounts its GPU type's workers cannot mount, is refused with `409`. An update that makes a version with mounts current while Shared Volumes are not available to the organization is refused with `409`.
 	Mounts *[]VolumeMount `json:"mounts,omitempty"`
 
 	// Regions Pins a `global` app to the region it runs in, named as its one entry. A `global` app's `regions` does not show that region; a `422` for another region names it. The pin moves nothing: on its own it records no version and restarts no worker. A pin cannot be undone. Sending the app's current `regions` changes nothing. More than one entry returns `422` pointing at `/regions/1`. Any other change returns `422` pointing at `/regions/0`: back to `global`, another region than the one the app runs in (create a new app to move it), a region the organization may not use, an app that runs in no region, or a region the app cannot be pinned to yet. A pin together with `appSource` returns `422`; send it in its own update.
@@ -1803,11 +1806,17 @@ type AuditLogStatus string
 
 // AuditLogTarget defines model for AuditLogTarget.
 type AuditLogTarget struct {
-	Id   string             `json:"id"`
+	Id string `json:"id"`
+
+	// Type `volume` names a Volume by its name. `volumeUpload` names an upload session by its id; on a
+	// `volume.files.remove` row it is the request's `removalId`, which
+	// `GET /v1/volumes/{volumeName}/uploads/{uploadId}` does not find (`404`).
 	Type AuditLogTargetType `json:"type"`
 }
 
-// AuditLogTargetType defines model for AuditLogTargetType.
+// AuditLogTargetType `volume` names a Volume by its name. `volumeUpload` names an upload session by its id; on a
+// `volume.files.remove` row it is the request's `removalId`, which
+// `GET /v1/volumes/{volumeName}/uploads/{uploadId}` does not find (`404`).
 type AuditLogTargetType string
 
 // Build Details of a build. Both source types build, and `source.type` says which pipeline ran: a `code` submission or a customer's own wrapper Dockerfile. Phase lists differ by `source.type`, so never assume a fixed one. `listBuilds` and `getBuild` return this same shape.
@@ -1948,7 +1957,7 @@ type CatalogEntry struct {
 
 // CodeSourceUpsert defines model for CodeSourceUpsert.
 type CodeSourceUpsert struct {
-	// BaseImage Base image of the served image, as an image reference `[host[:port]/]name[:tag][@sha256:digest]`, e.g. `python:3.12-slim`. The repository name must be 2 to 255 characters, excluding the host, tag and digest. It must provide `python` 3.12 or newer on its PATH, and the build fails if it does not. The build imports the model file under Python 3.12. If the `.python-version` or the `requires-python` of `pyproject.toml` in the codebase excludes 3.12, the build uses a version that it permits. The Python of the base image must then also be one that they permit, and a `.python-version` sets the oldest one. A port other than 443, or an image with no linux/amd64 child, is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
+	// BaseImage Base image of the served image, as an image reference `[host[:port]/]name[:tag][@sha256:digest]`, e.g. `python:3.12-slim`. The repository name must be 2 to 255 characters, excluding the host, tag and digest. It must provide `python` 3.12 on its PATH and use glibc, and the build fails if it does not. The build imports the model file under Python 3.12. If the `.python-version` or the `requires-python` of `pyproject.toml` in the codebase excludes 3.12, the build fails. A port other than 443, or an image with no linux/amd64 child, is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 	BaseImage string         `json:"baseImage"`
 	Codebase  CodebaseSource `json:"codebase"`
 
@@ -3226,7 +3235,7 @@ type VolumeFileMode = int32
 type VolumeFilePage struct {
 	Data []VolumeFile `json:"data"`
 
-	// ManifestSha256 Digest of the file list this page was read from. Absent when the Volume has no files yet.
+	// ManifestSha256 Digest of the file list this page was read from. Absent when the Volume has never published files.
 	ManifestSha256 *VolumeSha256 `json:"manifestSha256,omitempty"`
 
 	// NextCursor Cursor for the next page. Null when there are no more items.
@@ -3237,6 +3246,34 @@ type VolumeFilePage struct {
 //
 // Example: unet/diffusion_pytorch_model.safetensors
 type VolumeFilePath = string
+
+// VolumeFileRemoval Draft: this part of the upload contract may still change before it is final.
+type VolumeFileRemoval struct {
+	// Paths Files to remove, or with `recursive` folders, at most 1000 per removal; a path listed twice counts once. The request body is also bounded at 1 MiB, which a list of long paths can reach first (`413`).
+	Paths []VolumeFilePath `json:"paths"`
+
+	// Recursive Lets a path name a folder, removing every file under it.
+	Recursive *bool `json:"recursive,omitempty"`
+
+	// RemovalId Chosen by the client, a fresh UUID for each removal and unique within the organization. A retry sends the same one.
+	RemovalId openapi_types.UUID `json:"removalId"`
+}
+
+// VolumeFileRemovalResult Draft: this part of the upload contract may still change before it is final.
+type VolumeFileRemovalResult struct {
+	// Changed True when the removal dropped files from the latest file set; false when no path matched a file.
+	Changed bool `json:"changed"`
+
+	// ManifestSha256 Digest of the latest file list this removal produced, or found when nothing changed. A retry returns the original removal's digest, which a later upload or removal may since have replaced. Absent only when nothing changed on a Volume that has never published files.
+	ManifestSha256 *VolumeSha256 `json:"manifestSha256,omitempty"`
+
+	// MissingPaths The requested paths that matched no file when the removal was applied, sorted; empty when every path matched. A retry returns the original list.
+	MissingPaths []VolumeFilePath   `json:"missingPaths"`
+	RemovalId    openapi_types.UUID `json:"removalId"`
+
+	// VolumeId Immutable identity of one Volume. A Volume created later under a reused name gets a new id.
+	VolumeId VolumeId `json:"volumeId"`
+}
 
 // VolumeId Immutable identity of one Volume. A Volume created later under a reused name gets a new id.
 type VolumeId = openapi_types.UUID
@@ -3271,7 +3308,7 @@ type VolumeLimits struct {
 	UploadSessionTtlSeconds int64 `json:"uploadSessionTtlSeconds"`
 }
 
-// VolumeMount A Shared Volume of the app's own environment, mounted read-only into every worker of the app version. The app version saves the Volume id, not its files: each worker mounts the Volume's latest files as of its creation, so workers created after an upload get the new files while running workers keep theirs until they stop. A rollback restores the app version's image and settings, not earlier Volume files. A missing or deleted Volume, or one that has never had files, refuses the create, update, deploy or rollback with `422`, and a worker never starts with an empty folder in its place. A Volume emptied by removing every file is still mounted: an empty folder is its latest state. Each app version's mounted Volumes must fit `maxMountedBytesPerAppVersion` at their sizes when an update, an environment variable write, a deploy or a rollback makes the version current, or when a create or a source update records it before its build; otherwise `409` with type `volume-limit-exceeded`. The build's rollout does not check again. A version recorded without being made current, such as a rename's, is checked when it is deployed. A Volume mounted at two paths is counted once. Mounts need a GPU type whose workers can mount Shared Volumes; otherwise `422` pointing at `/mounts`. A checkpoint is restored only over the same files: its identity covers each mounted Volume's `manifestSha256`, mount path and mode, so a worker whose mounts differ cold-starts, and a restore never pairs weights held in memory with different files. Mounts share the app's 30-entry limit and its path rules with node-local `volumes`: a mount path may not equal or overlap a node-local one or another mount.
+// VolumeMount A Shared Volume of the app's own environment, mounted read-only into every worker of the app version. The app version saves the Volume id, not its files: each worker mounts the Volume's latest files as of its creation, so workers created after an upload get the new files while running workers keep theirs until they stop. A rollback restores the app version's image and settings, not earlier Volume files. A missing or deleted Volume, or one that has never had files, refuses the create, update, deploy or rollback with `422`, and a worker never starts with an empty folder in its place. A Volume emptied by removing every file is still mounted: an empty folder is its latest state. Each app version's mounted Volumes must fit `maxMountedBytesPerAppVersion` at their sizes when an update, an environment variable write, a deploy or a rollback makes the version current, or when a create or a source update records it before its build; otherwise `409` with type `volume-limit-exceeded`. The build's rollout does not check again. A version recorded without being made current, such as a rename's, is checked when it is deployed. A Volume mounted at two paths is counted once. Mounts need a GPU type whose workers can mount Shared Volumes. A create, or an update that sends mounts or changes the GPU type or `gpusPerWorker`, is refused with `422` pointing at `/mounts` or at the GPU field it changes, and a deploy or rollback with `422` pointing at `/versionNumber`. Any other update that changes the configuration, the environment variables or `appSource`, a resume and an environment variable write are refused with `409`. Mounts are refused on a GPU type with no pool at the app's worker shape only when the request sends them or changes the GPU type or `gpusPerWorker`; any other request is judged as for an app without mounts. A checkpoint is restored only over the same files: its identity covers each mounted Volume's `manifestSha256`, mount path and mode, so a worker whose mounts differ cold-starts, and a restore never pairs weights held in memory with different files. Mounts share the app's 30-entry limit and its path rules with node-local `volumes`: a mount path may not equal or overlap a node-local one or another mount.
 type VolumeMount struct {
 	// Deleted Set on the app and version reads when the mounted Volume has been deleted since; absent while it is live. Its `name` is then the deleted Volume's, which a new Volume may have taken since: sending these mounts again mounts whichever Volume has that name now, while a deploy or rollback of the version is refused with `422`. Beta: this field may change before general availability.
 	Deleted *VolumeMountDeleted `json:"deleted,omitempty"`
@@ -3500,7 +3537,7 @@ type VolumeUploadResult struct {
 	// Changed True when the session added or replaced files in the latest file set; false when every declared file already matched the latest files and nothing changed.
 	Changed bool `json:"changed"`
 
-	// ManifestSha256 Digest of the latest file list this completion produced, or found when nothing changed. A retry returns the original completion's digest, which a later upload may since have replaced. Absent only when nothing changed on a Volume that has no files yet.
+	// ManifestSha256 Digest of the latest file list this completion produced, or found when nothing changed. A retry returns the original completion's digest, which a later upload may since have replaced. Absent only when nothing changed on a Volume that has never published files.
 	ManifestSha256 *VolumeSha256 `json:"manifestSha256,omitempty"`
 
 	// Upload An upload session.
@@ -3904,6 +3941,9 @@ type ValidationError = ProblemDetails
 
 // VolumeDeleteConflict RFC 9457 problem details. Every error response from this API uses this schema with media type `application/problem+json`. `type` is a URI that identifies the problem class and dereferences to its documentation. Clients should switch on `type` (not `status` or `detail`, which are not stable identifiers). Additional members beyond those below may appear.
 type VolumeDeleteConflict = ProblemDetails
+
+// VolumeFileRemovalConflict RFC 9457 problem details. Every error response from this API uses this schema with media type `application/problem+json`. `type` is a URI that identifies the problem class and dereferences to its documentation. Clients should switch on `type` (not `status` or `detail`, which are not stable identifiers). Additional members beyond those below may appear.
+type VolumeFileRemovalConflict = ProblemDetails
 
 // VolumeFileValidationError RFC 9457 problem details. Every error response from this API uses this schema with media type `application/problem+json`. `type` is a URI that identifies the problem class and dereferences to its documentation. Clients should switch on `type` (not `status` or `detail`, which are not stable identifiers). Additional members beyond those below may appear.
 type VolumeFileValidationError = ProblemDetails
@@ -4531,7 +4571,7 @@ type DeleteVolumeParams struct {
 	// VolumeId Immutable Volume identity returned by a read, including on deletion retries.
 	VolumeId VolumeDeleteId `form:"volumeId" json:"volumeId"`
 
-	// ConfirmRollbackLoss Accepts losing rollback for older app versions. Confirmed older-app-only deletion currently returns 501. This flag never overrides a current app version, a deploy in progress or a running worker.
+	// ConfirmRollbackLoss Confirms that older app versions can no longer roll back with this Volume after deletion. This flag never overrides a current app version, a deploy in progress or a running worker.
 	ConfirmRollbackLoss *VolumeConfirmRollbackLoss `form:"confirmRollbackLoss,omitempty" json:"confirmRollbackLoss,omitempty"`
 }
 
@@ -4557,6 +4597,12 @@ type ListVolumeFilesParams struct {
 
 	// Cursor Opaque pagination cursor returned by a previous call, as `nextCursor` or, on the operations that offer one, `prevCursor`.
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+}
+
+// RemoveVolumeFilesParams defines parameters for RemoveVolumeFiles.
+type RemoveVolumeFilesParams struct {
+	// Environment The environment the request addresses. A Volume name is unique within one environment, so `volumeName` together with `environment` selects the Volume. Omitted means `production`. Only apps in the Volume's own environment mount it.
+	Environment *VolumeEnvironment `form:"environment,omitempty" json:"environment,omitempty"`
 }
 
 // GetVolumeReferencesParams defines parameters for GetVolumeReferences.
@@ -4684,6 +4730,9 @@ type CreateVolumeJSONRequestBody = VolumeCreate
 
 // UpdateVolumeJSONRequestBody defines body for UpdateVolume for application/json ContentType.
 type UpdateVolumeJSONRequestBody = VolumeUpdate
+
+// RemoveVolumeFilesJSONRequestBody defines body for RemoveVolumeFiles for application/json ContentType.
+type RemoveVolumeFilesJSONRequestBody = VolumeFileRemoval
 
 // CreateVolumeUploadJSONRequestBody defines body for CreateVolumeUpload for application/json ContentType.
 type CreateVolumeUploadJSONRequestBody = VolumeUploadOpen
@@ -5848,11 +5897,11 @@ type ClientInterface interface {
 
 	// DeleteVolume Delete a Volume
 	//
-	// Logically deletes the whole Volume: its latest files and every upload session still open on it. Individual files cannot be deleted. Requires the immutable `volumeId` returned by a read, so a retry cannot delete a replacement Volume with the same name. Retrying an already-deleted matching identity returns 204. Currently a delete succeeds only for a Volume that has never had files published and that no app references; any other delete that passes the conflicts below answers `501` for now.
+	// Logically deletes the whole Volume: its latest files and every upload session still open on it. To remove individual files, use `POST /v1/volumes/{volumeName}/files/remove`. Requires the immutable `volumeId` returned by a read, so a retry cannot delete a replacement Volume with the same name. Retrying an already-deleted matching identity returns 204.
 	//
-	// A delete returns `409` typed `volume-in-use` while a current app version, a deploy in progress or a running worker uses it. When only older app versions use it, the delete returns `409` typed `volume-rollback-confirmation-required` unless `confirmRollbackLoss=true`. Confirmed deletion currently returns 501; when implemented, those app versions lose their rollback. Both conflicts carry a plain `detail`; `GET /v1/volumes/{volumeName}/references` lists the uses. Reading the references does not authorize the delete: the delete is checked again against concurrent mounts when it commits.
+	// A delete returns `409` typed `volume-in-use` while a current app version, a deploy in progress or a running worker uses it. When only older app versions use it, the delete returns `409` typed `volume-rollback-confirmation-required` unless `confirmRollbackLoss=true`. Confirmed deletion makes those app versions ineligible for rollback with this Volume. Both conflicts carry a plain `detail`; `GET /v1/volumes/{volumeName}/references` lists the uses. Reading the references does not authorize the delete: the delete is checked again against concurrent mounts, deployments, worker starts and checkpoint restores when it commits.
 	//
-	// A successful empty delete commits its deleted identity before it answers. It is then excluded from listings, and new mounts and uploads of it are refused. Deletion does not promise immediate erasure: encrypted objects may be retained and reclaimed later, and content another Volume's latest files or an open upload session still reference stays usable. The name is reserved until the logical deletion commits, not until physical reclamation. A new Volume with the same name gets a new id and never satisfies a mount of the old one. Organization purge is a separate operation. Deleting an app never deletes its Volumes.
+	// A successful delete commits its deleted identity before it answers. It is then excluded from listings and cannot be selected for new mounts, uploads or restores. Deletion does not promise immediate erasure: encrypted objects may be retained and reclaimed later, and content referenced by another Volume's latest files, an open upload session or an active preparation stays usable. The name is reserved until the logical deletion commits, not until physical reclamation. A new Volume with the same name gets a new id and never satisfies a mount of the old one. Organization purge is a separate operation. Deleting an app never deletes its Volumes.
 	//
 	// Corresponds with DELETE /v1/volumes/{volumeName} (the `DeleteVolume` operationId).
 	DeleteVolume(ctx context.Context, volumeName VolumeName, params *DeleteVolumeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5886,12 +5935,38 @@ type ClientInterface interface {
 	//
 	// Returns a page of the Volume's latest files, in byte-wise lexicographic order by path (UTF-8), read from its latest manifest. The API reads file metadata only and never decrypts file contents; there is no download route. File paths never appear in a query parameter, so this route has no path filter.
 	//
-	// Each page names the `manifestSha256` it was read from. An upload that completes between two pages changes the latest files, and a cursor issued before it answers `400`: the client starts again from the first page, whose different `manifestSha256` names the new file list. A Volume with no files yet answers an empty page without `manifestSha256`.
+	// Each page names the `manifestSha256` it was read from. An upload that completes between two pages changes the latest files, and a cursor issued before it answers `400`: the client starts again from the first page, whose different `manifestSha256` names the new file list. A Volume that has never published files answers an empty page without `manifestSha256`; one whose files were all removed answers an empty page with it.
 	//
 	// The file list is served only after its digest and the organization and Volume it names are verified. A latest file list that is missing or fails that check answers `500`, and storage that fails or cannot be read in time answers `503`; neither falls back to another list. Until manifest storage is deployed, a Volume with files answers `501`.
 	//
 	// Corresponds with GET /v1/volumes/{volumeName}/files (the `ListVolumeFiles` operationId).
 	ListVolumeFiles(ctx context.Context, volumeName VolumeName, params *ListVolumeFilesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveVolumeFilesWithBody Remove files from the latest files
+	//
+	// Removes paths from the Volume's latest files and makes the result the latest files, in one step. A path names a file; with `recursive` it may also name a folder, which removes every file under it. Paths and folders are matched against the latest files when the removal is applied, so a folder means what it holds at that moment. A path that matches nothing changes nothing and is listed in `missingPaths`; it is not an error. Without `recursive`, a path that names a folder and no file returns `409` typed `volume-removal-path-is-folder` and nothing is removed. Removing every file leaves the Volume with an empty file list: apps that mount it get an empty folder.
+	//
+	// The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
+	//
+	// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/volumes/{volumeName}/files/remove (the `RemoveVolumeFiles` operationId).
+	RemoveVolumeFilesWithBody(ctx context.Context, volumeName VolumeName, params *RemoveVolumeFilesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveVolumeFiles Remove files from the latest files
+	//
+	// Removes paths from the Volume's latest files and makes the result the latest files, in one step. A path names a file; with `recursive` it may also name a folder, which removes every file under it. Paths and folders are matched against the latest files when the removal is applied, so a folder means what it holds at that moment. A path that matches nothing changes nothing and is listed in `missingPaths`; it is not an error. Without `recursive`, a path that names a folder and no file returns `409` typed `volume-removal-path-is-folder` and nothing is removed. Removing every file leaves the Volume with an empty file list: apps that mount it get an empty folder.
+	//
+	// The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
+	//
+	// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/volumes/{volumeName}/files/remove (the `RemoveVolumeFiles` operationId).
+	RemoveVolumeFiles(ctx context.Context, volumeName VolumeName, params *RemoveVolumeFilesParams, body RemoveVolumeFilesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetVolumeReferences List what uses a Volume
 	//
@@ -5958,9 +6033,9 @@ type ClientInterface interface {
 
 	// CompleteVolumeUpload Apply the upload to the latest files
 	//
-	// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither replaces the other. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
+	// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
 	//
-	// Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. No upload removes a file: to start from an empty file set, create a new Volume. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
+	// Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. An upload removes no file: `POST /v1/volumes/{volumeName}/files/remove` does. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
 	//
 	// A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Turning beta access off, organization disablement and purge all stop completion, and a part token never authorizes it. With beta access off this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
 	//
@@ -5979,7 +6054,7 @@ type ClientInterface interface {
 	//
 	// Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 	//
-	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither can replace the other. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 	//
 	// Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 	//
@@ -6004,7 +6079,7 @@ type ClientInterface interface {
 	//
 	// Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 	//
-	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither can replace the other. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 	//
 	// Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 	//
@@ -8038,11 +8113,11 @@ func (c *Client) GetVolumeSettings(ctx context.Context, reqEditors ...RequestEdi
 
 // DeleteVolume Delete a Volume
 //
-// Logically deletes the whole Volume: its latest files and every upload session still open on it. Individual files cannot be deleted. Requires the immutable `volumeId` returned by a read, so a retry cannot delete a replacement Volume with the same name. Retrying an already-deleted matching identity returns 204. Currently a delete succeeds only for a Volume that has never had files published and that no app references; any other delete that passes the conflicts below answers `501` for now.
+// Logically deletes the whole Volume: its latest files and every upload session still open on it. To remove individual files, use `POST /v1/volumes/{volumeName}/files/remove`. Requires the immutable `volumeId` returned by a read, so a retry cannot delete a replacement Volume with the same name. Retrying an already-deleted matching identity returns 204.
 //
-// A delete returns `409` typed `volume-in-use` while a current app version, a deploy in progress or a running worker uses it. When only older app versions use it, the delete returns `409` typed `volume-rollback-confirmation-required` unless `confirmRollbackLoss=true`. Confirmed deletion currently returns 501; when implemented, those app versions lose their rollback. Both conflicts carry a plain `detail`; `GET /v1/volumes/{volumeName}/references` lists the uses. Reading the references does not authorize the delete: the delete is checked again against concurrent mounts when it commits.
+// A delete returns `409` typed `volume-in-use` while a current app version, a deploy in progress or a running worker uses it. When only older app versions use it, the delete returns `409` typed `volume-rollback-confirmation-required` unless `confirmRollbackLoss=true`. Confirmed deletion makes those app versions ineligible for rollback with this Volume. Both conflicts carry a plain `detail`; `GET /v1/volumes/{volumeName}/references` lists the uses. Reading the references does not authorize the delete: the delete is checked again against concurrent mounts, deployments, worker starts and checkpoint restores when it commits.
 //
-// A successful empty delete commits its deleted identity before it answers. It is then excluded from listings, and new mounts and uploads of it are refused. Deletion does not promise immediate erasure: encrypted objects may be retained and reclaimed later, and content another Volume's latest files or an open upload session still reference stays usable. The name is reserved until the logical deletion commits, not until physical reclamation. A new Volume with the same name gets a new id and never satisfies a mount of the old one. Organization purge is a separate operation. Deleting an app never deletes its Volumes.
+// A successful delete commits its deleted identity before it answers. It is then excluded from listings and cannot be selected for new mounts, uploads or restores. Deletion does not promise immediate erasure: encrypted objects may be retained and reclaimed later, and content referenced by another Volume's latest files, an open upload session or an active preparation stays usable. The name is reserved until the logical deletion commits, not until physical reclamation. A new Volume with the same name gets a new id and never satisfies a mount of the old one. Organization purge is a separate operation. Deleting an app never deletes its Volumes.
 //
 // Corresponds with DELETE /v1/volumes/{volumeName} (the `DeleteVolume` operationId).
 func (c *Client) DeleteVolume(ctx context.Context, volumeName VolumeName, params *DeleteVolumeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8116,13 +8191,59 @@ func (c *Client) UpdateVolume(ctx context.Context, volumeName VolumeName, params
 //
 // Returns a page of the Volume's latest files, in byte-wise lexicographic order by path (UTF-8), read from its latest manifest. The API reads file metadata only and never decrypts file contents; there is no download route. File paths never appear in a query parameter, so this route has no path filter.
 //
-// Each page names the `manifestSha256` it was read from. An upload that completes between two pages changes the latest files, and a cursor issued before it answers `400`: the client starts again from the first page, whose different `manifestSha256` names the new file list. A Volume with no files yet answers an empty page without `manifestSha256`.
+// Each page names the `manifestSha256` it was read from. An upload that completes between two pages changes the latest files, and a cursor issued before it answers `400`: the client starts again from the first page, whose different `manifestSha256` names the new file list. A Volume that has never published files answers an empty page without `manifestSha256`; one whose files were all removed answers an empty page with it.
 //
 // The file list is served only after its digest and the organization and Volume it names are verified. A latest file list that is missing or fails that check answers `500`, and storage that fails or cannot be read in time answers `503`; neither falls back to another list. Until manifest storage is deployed, a Volume with files answers `501`.
 //
 // Corresponds with GET /v1/volumes/{volumeName}/files (the `ListVolumeFiles` operationId).
 func (c *Client) ListVolumeFiles(ctx context.Context, volumeName VolumeName, params *ListVolumeFilesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListVolumeFilesRequest(c.Server, volumeName, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveVolumeFilesWithBody Remove files from the latest files
+//
+// Removes paths from the Volume's latest files and makes the result the latest files, in one step. A path names a file; with `recursive` it may also name a folder, which removes every file under it. Paths and folders are matched against the latest files when the removal is applied, so a folder means what it holds at that moment. A path that matches nothing changes nothing and is listed in `missingPaths`; it is not an error. Without `recursive`, a path that names a folder and no file returns `409` typed `volume-removal-path-is-folder` and nothing is removed. Removing every file leaves the Volume with an empty file list: apps that mount it get an empty folder.
+//
+// The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
+//
+// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/volumes/{volumeName}/files/remove (the `RemoveVolumeFiles` operationId).
+func (c *Client) RemoveVolumeFilesWithBody(ctx context.Context, volumeName VolumeName, params *RemoveVolumeFilesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveVolumeFilesRequestWithBody(c.Server, volumeName, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveVolumeFiles Remove files from the latest files
+//
+// Removes paths from the Volume's latest files and makes the result the latest files, in one step. A path names a file; with `recursive` it may also name a folder, which removes every file under it. Paths and folders are matched against the latest files when the removal is applied, so a folder means what it holds at that moment. A path that matches nothing changes nothing and is listed in `missingPaths`; it is not an error. Without `recursive`, a path that names a folder and no file returns `409` typed `volume-removal-path-is-folder` and nothing is removed. Removing every file leaves the Volume with an empty file list: apps that mount it get an empty folder.
+//
+// The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
+//
+// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/volumes/{volumeName}/files/remove (the `RemoveVolumeFiles` operationId).
+func (c *Client) RemoveVolumeFiles(ctx context.Context, volumeName VolumeName, params *RemoveVolumeFilesParams, body RemoveVolumeFilesJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveVolumeFilesRequest(c.Server, volumeName, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -8248,9 +8369,9 @@ func (c *Client) GetVolumeUpload(ctx context.Context, volumeName VolumeName, upl
 
 // CompleteVolumeUpload Apply the upload to the latest files
 //
-// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither replaces the other. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
+// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
 //
-// Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. No upload removes a file: to start from an empty file set, create a new Volume. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
+// Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. An upload removes no file: `POST /v1/volumes/{volumeName}/files/remove` does. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
 //
 // A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Turning beta access off, organization disablement and purge all stop completion, and a part token never authorizes it. With beta access off this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
 //
@@ -8279,7 +8400,7 @@ func (c *Client) CompleteVolumeUpload(ctx context.Context, volumeName VolumeName
 //
 // Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 //
-// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither can replace the other. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 //
 // Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 //
@@ -8314,7 +8435,7 @@ func (c *Client) DeclareVolumeUploadFilesWithBody(ctx context.Context, volumeNam
 //
 // Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 //
-// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither can replace the other. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 //
 // Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 //
@@ -14203,6 +14324,80 @@ func NewListVolumeFilesRequest(server string, volumeName VolumeName, params *Lis
 	return req, nil
 }
 
+// NewRemoveVolumeFilesRequest calls the generic RemoveVolumeFiles builder with application/json body
+func NewRemoveVolumeFilesRequest(server string, volumeName VolumeName, params *RemoveVolumeFilesParams, body RemoveVolumeFilesJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRemoveVolumeFilesRequestWithBody(server, volumeName, params, "application/json", bodyReader)
+}
+
+// NewRemoveVolumeFilesRequestWithBody constructs an http.Request for the RemoveVolumeFiles method, with any body, and a specified content type
+func NewRemoveVolumeFilesRequestWithBody(server string, volumeName VolumeName, params *RemoveVolumeFilesParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "volumeName", volumeName, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/volumes/%s/files/remove", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Environment != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "environment", *params.Environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewGetVolumeReferencesRequest constructs an http.Request for the GetVolumeReferences method
 func NewGetVolumeReferencesRequest(server string, volumeName VolumeName, params *GetVolumeReferencesParams) (*http.Request, error) {
 	var err error
@@ -15963,11 +16158,11 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteVolumeWithResponse Delete a Volume
 	//
-	// Logically deletes the whole Volume: its latest files and every upload session still open on it. Individual files cannot be deleted. Requires the immutable `volumeId` returned by a read, so a retry cannot delete a replacement Volume with the same name. Retrying an already-deleted matching identity returns 204. Currently a delete succeeds only for a Volume that has never had files published and that no app references; any other delete that passes the conflicts below answers `501` for now.
+	// Logically deletes the whole Volume: its latest files and every upload session still open on it. To remove individual files, use `POST /v1/volumes/{volumeName}/files/remove`. Requires the immutable `volumeId` returned by a read, so a retry cannot delete a replacement Volume with the same name. Retrying an already-deleted matching identity returns 204.
 	//
-	// A delete returns `409` typed `volume-in-use` while a current app version, a deploy in progress or a running worker uses it. When only older app versions use it, the delete returns `409` typed `volume-rollback-confirmation-required` unless `confirmRollbackLoss=true`. Confirmed deletion currently returns 501; when implemented, those app versions lose their rollback. Both conflicts carry a plain `detail`; `GET /v1/volumes/{volumeName}/references` lists the uses. Reading the references does not authorize the delete: the delete is checked again against concurrent mounts when it commits.
+	// A delete returns `409` typed `volume-in-use` while a current app version, a deploy in progress or a running worker uses it. When only older app versions use it, the delete returns `409` typed `volume-rollback-confirmation-required` unless `confirmRollbackLoss=true`. Confirmed deletion makes those app versions ineligible for rollback with this Volume. Both conflicts carry a plain `detail`; `GET /v1/volumes/{volumeName}/references` lists the uses. Reading the references does not authorize the delete: the delete is checked again against concurrent mounts, deployments, worker starts and checkpoint restores when it commits.
 	//
-	// A successful empty delete commits its deleted identity before it answers. It is then excluded from listings, and new mounts and uploads of it are refused. Deletion does not promise immediate erasure: encrypted objects may be retained and reclaimed later, and content another Volume's latest files or an open upload session still reference stays usable. The name is reserved until the logical deletion commits, not until physical reclamation. A new Volume with the same name gets a new id and never satisfies a mount of the old one. Organization purge is a separate operation. Deleting an app never deletes its Volumes.
+	// A successful delete commits its deleted identity before it answers. It is then excluded from listings and cannot be selected for new mounts, uploads or restores. Deletion does not promise immediate erasure: encrypted objects may be retained and reclaimed later, and content referenced by another Volume's latest files, an open upload session or an active preparation stays usable. The name is reserved until the logical deletion commits, not until physical reclamation. A new Volume with the same name gets a new id and never satisfies a mount of the old one. Organization purge is a separate operation. Deleting an app never deletes its Volumes.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -16005,7 +16200,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Returns a page of the Volume's latest files, in byte-wise lexicographic order by path (UTF-8), read from its latest manifest. The API reads file metadata only and never decrypts file contents; there is no download route. File paths never appear in a query parameter, so this route has no path filter.
 	//
-	// Each page names the `manifestSha256` it was read from. An upload that completes between two pages changes the latest files, and a cursor issued before it answers `400`: the client starts again from the first page, whose different `manifestSha256` names the new file list. A Volume with no files yet answers an empty page without `manifestSha256`.
+	// Each page names the `manifestSha256` it was read from. An upload that completes between two pages changes the latest files, and a cursor issued before it answers `400`: the client starts again from the first page, whose different `manifestSha256` names the new file list. A Volume that has never published files answers an empty page without `manifestSha256`; one whose files were all removed answers an empty page with it.
 	//
 	// The file list is served only after its digest and the organization and Volume it names are verified. A latest file list that is missing or fails that check answers `500`, and storage that fails or cannot be read in time answers `503`; neither falls back to another list. Until manifest storage is deployed, a Volume with files answers `501`.
 	//
@@ -16013,6 +16208,32 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /v1/volumes/{volumeName}/files (the `ListVolumeFiles` operationId).
 	ListVolumeFilesWithResponse(ctx context.Context, volumeName VolumeName, params *ListVolumeFilesParams, reqEditors ...RequestEditorFn) (*ListVolumeFilesResponse, error)
+
+	// RemoveVolumeFilesWithBodyWithResponse Remove files from the latest files
+	//
+	// Removes paths from the Volume's latest files and makes the result the latest files, in one step. A path names a file; with `recursive` it may also name a folder, which removes every file under it. Paths and folders are matched against the latest files when the removal is applied, so a folder means what it holds at that moment. A path that matches nothing changes nothing and is listed in `missingPaths`; it is not an error. Without `recursive`, a path that names a folder and no file returns `409` typed `volume-removal-path-is-folder` and nothing is removed. Removing every file leaves the Volume with an empty file list: apps that mount it get an empty folder.
+	//
+	// The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
+	//
+	// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/volumes/{volumeName}/files/remove (the `RemoveVolumeFiles` operationId).
+	RemoveVolumeFilesWithBodyWithResponse(ctx context.Context, volumeName VolumeName, params *RemoveVolumeFilesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RemoveVolumeFilesResponse, error)
+
+	// RemoveVolumeFilesWithResponse Remove files from the latest files
+	//
+	// Removes paths from the Volume's latest files and makes the result the latest files, in one step. A path names a file; with `recursive` it may also name a folder, which removes every file under it. Paths and folders are matched against the latest files when the removal is applied, so a folder means what it holds at that moment. A path that matches nothing changes nothing and is listed in `missingPaths`; it is not an error. Without `recursive`, a path that names a folder and no file returns `409` typed `volume-removal-path-is-folder` and nothing is removed. Removing every file leaves the Volume with an empty file list: apps that mount it get an empty folder.
+	//
+	// The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
+	//
+	// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/volumes/{volumeName}/files/remove (the `RemoveVolumeFiles` operationId).
+	RemoveVolumeFilesWithResponse(ctx context.Context, volumeName VolumeName, params *RemoveVolumeFilesParams, body RemoveVolumeFilesJSONRequestBody, reqEditors ...RequestEditorFn) (*RemoveVolumeFilesResponse, error)
 
 	// GetVolumeReferencesWithResponse List what uses a Volume
 	//
@@ -16085,9 +16306,9 @@ type ClientWithResponsesInterface interface {
 
 	// CompleteVolumeUploadWithResponse Apply the upload to the latest files
 	//
-	// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither replaces the other. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
+	// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
 	//
-	// Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. No upload removes a file: to start from an empty file set, create a new Volume. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
+	// Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. An upload removes no file: `POST /v1/volumes/{volumeName}/files/remove` does. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
 	//
 	// A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Turning beta access off, organization disablement and purge all stop completion, and a part token never authorizes it. With beta access off this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
 	//
@@ -16108,7 +16329,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 	//
-	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither can replace the other. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 	//
 	// Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 	//
@@ -16133,7 +16354,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 	//
-	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither can replace the other. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 	//
 	// Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 	//
@@ -23926,8 +24147,6 @@ type DeleteVolumeResponse struct {
 	ApplicationproblemJSON422 *ValidationError
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *InternalServerError
-	// ApplicationproblemJSON501 the response for an HTTP 501 `application/problem+json` response
-	ApplicationproblemJSON501 *VolumeNotImplemented
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
 	ApplicationproblemJSON503 *ServiceUnavailable
 }
@@ -23960,11 +24179,6 @@ func (r DeleteVolumeResponse) GetApplicationproblemJSON422() *ValidationError {
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
 func (r DeleteVolumeResponse) GetApplicationproblemJSON500() *InternalServerError {
 	return r.ApplicationproblemJSON500
-}
-
-// GetApplicationproblemJSON501 returns the response for an HTTP 501 `application/problem+json` response
-func (r DeleteVolumeResponse) GetApplicationproblemJSON501() *VolumeNotImplemented {
-	return r.ApplicationproblemJSON501
 }
 
 // GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
@@ -24272,6 +24486,117 @@ func (r ListVolumeFilesResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListVolumeFilesResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveVolumeFilesResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *VolumeFileRemovalResult
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *VolumeNotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *VolumeFileRemovalConflict
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *PayloadTooLarge
+	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationproblemJSON415 *UnsupportedMediaType
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ValidationError
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *InternalServerError
+	// ApplicationproblemJSON501 the response for an HTTP 501 `application/problem+json` response
+	ApplicationproblemJSON501 *VolumeNotImplemented
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ServiceUnavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveVolumeFilesResponse) GetJSON200() *VolumeFileRemovalResult {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON404() *VolumeNotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON409() *VolumeFileRemovalConflict {
+	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON413() *PayloadTooLarge {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON415() *UnsupportedMediaType {
+	return r.ApplicationproblemJSON415
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON422() *ValidationError {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON500() *InternalServerError {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON501 returns the response for an HTTP 501 `application/problem+json` response
+func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON501() *VolumeNotImplemented {
+	return r.ApplicationproblemJSON501
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON503() *ServiceUnavailable {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveVolumeFilesResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveVolumeFilesResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveVolumeFilesResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveVolumeFilesResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -26779,11 +27104,11 @@ func (c *ClientWithResponses) GetVolumeSettingsWithResponse(ctx context.Context,
 
 // DeleteVolumeWithResponse Delete a Volume
 //
-// Logically deletes the whole Volume: its latest files and every upload session still open on it. Individual files cannot be deleted. Requires the immutable `volumeId` returned by a read, so a retry cannot delete a replacement Volume with the same name. Retrying an already-deleted matching identity returns 204. Currently a delete succeeds only for a Volume that has never had files published and that no app references; any other delete that passes the conflicts below answers `501` for now.
+// Logically deletes the whole Volume: its latest files and every upload session still open on it. To remove individual files, use `POST /v1/volumes/{volumeName}/files/remove`. Requires the immutable `volumeId` returned by a read, so a retry cannot delete a replacement Volume with the same name. Retrying an already-deleted matching identity returns 204.
 //
-// A delete returns `409` typed `volume-in-use` while a current app version, a deploy in progress or a running worker uses it. When only older app versions use it, the delete returns `409` typed `volume-rollback-confirmation-required` unless `confirmRollbackLoss=true`. Confirmed deletion currently returns 501; when implemented, those app versions lose their rollback. Both conflicts carry a plain `detail`; `GET /v1/volumes/{volumeName}/references` lists the uses. Reading the references does not authorize the delete: the delete is checked again against concurrent mounts when it commits.
+// A delete returns `409` typed `volume-in-use` while a current app version, a deploy in progress or a running worker uses it. When only older app versions use it, the delete returns `409` typed `volume-rollback-confirmation-required` unless `confirmRollbackLoss=true`. Confirmed deletion makes those app versions ineligible for rollback with this Volume. Both conflicts carry a plain `detail`; `GET /v1/volumes/{volumeName}/references` lists the uses. Reading the references does not authorize the delete: the delete is checked again against concurrent mounts, deployments, worker starts and checkpoint restores when it commits.
 //
-// A successful empty delete commits its deleted identity before it answers. It is then excluded from listings, and new mounts and uploads of it are refused. Deletion does not promise immediate erasure: encrypted objects may be retained and reclaimed later, and content another Volume's latest files or an open upload session still reference stays usable. The name is reserved until the logical deletion commits, not until physical reclamation. A new Volume with the same name gets a new id and never satisfies a mount of the old one. Organization purge is a separate operation. Deleting an app never deletes its Volumes.
+// A successful delete commits its deleted identity before it answers. It is then excluded from listings and cannot be selected for new mounts, uploads or restores. Deletion does not promise immediate erasure: encrypted objects may be retained and reclaimed later, and content referenced by another Volume's latest files, an open upload session or an active preparation stays usable. The name is reserved until the logical deletion commits, not until physical reclamation. A new Volume with the same name gets a new id and never satisfies a mount of the old one. Organization purge is a separate operation. Deleting an app never deletes its Volumes.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -26845,7 +27170,7 @@ func (c *ClientWithResponses) UpdateVolumeWithResponse(ctx context.Context, volu
 //
 // Returns a page of the Volume's latest files, in byte-wise lexicographic order by path (UTF-8), read from its latest manifest. The API reads file metadata only and never decrypts file contents; there is no download route. File paths never appear in a query parameter, so this route has no path filter.
 //
-// Each page names the `manifestSha256` it was read from. An upload that completes between two pages changes the latest files, and a cursor issued before it answers `400`: the client starts again from the first page, whose different `manifestSha256` names the new file list. A Volume with no files yet answers an empty page without `manifestSha256`.
+// Each page names the `manifestSha256` it was read from. An upload that completes between two pages changes the latest files, and a cursor issued before it answers `400`: the client starts again from the first page, whose different `manifestSha256` names the new file list. A Volume that has never published files answers an empty page without `manifestSha256`; one whose files were all removed answers an empty page with it.
 //
 // The file list is served only after its digest and the organization and Volume it names are verified. A latest file list that is missing or fails that check answers `500`, and storage that fails or cannot be read in time answers `503`; neither falls back to another list. Until manifest storage is deployed, a Volume with files answers `501`.
 //
@@ -26858,6 +27183,44 @@ func (c *ClientWithResponses) ListVolumeFilesWithResponse(ctx context.Context, v
 		return nil, err
 	}
 	return ParseListVolumeFilesResponse(rsp)
+}
+
+// RemoveVolumeFilesWithBodyWithResponse Remove files from the latest files
+//
+// Removes paths from the Volume's latest files and makes the result the latest files, in one step. A path names a file; with `recursive` it may also name a folder, which removes every file under it. Paths and folders are matched against the latest files when the removal is applied, so a folder means what it holds at that moment. A path that matches nothing changes nothing and is listed in `missingPaths`; it is not an error. Without `recursive`, a path that names a folder and no file returns `409` typed `volume-removal-path-is-folder` and nothing is removed. Removing every file leaves the Volume with an empty file list: apps that mount it get an empty folder.
+//
+// The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
+//
+// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/volumes/{volumeName}/files/remove (the `RemoveVolumeFiles` operationId).
+func (c *ClientWithResponses) RemoveVolumeFilesWithBodyWithResponse(ctx context.Context, volumeName VolumeName, params *RemoveVolumeFilesParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RemoveVolumeFilesResponse, error) {
+	rsp, err := c.RemoveVolumeFilesWithBody(ctx, volumeName, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveVolumeFilesResponse(rsp)
+}
+
+// RemoveVolumeFilesWithResponse Remove files from the latest files
+//
+// Removes paths from the Volume's latest files and makes the result the latest files, in one step. A path names a file; with `recursive` it may also name a folder, which removes every file under it. Paths and folders are matched against the latest files when the removal is applied, so a folder means what it holds at that moment. A path that matches nothing changes nothing and is listed in `missingPaths`; it is not an error. Without `recursive`, a path that names a folder and no file returns `409` typed `volume-removal-path-is-folder` and nothing is removed. Removing every file leaves the Volume with an empty file list: apps that mount it get an empty folder.
+//
+// The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
+//
+// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/volumes/{volumeName}/files/remove (the `RemoveVolumeFiles` operationId).
+func (c *ClientWithResponses) RemoveVolumeFilesWithResponse(ctx context.Context, volumeName VolumeName, params *RemoveVolumeFilesParams, body RemoveVolumeFilesJSONRequestBody, reqEditors ...RequestEditorFn) (*RemoveVolumeFilesResponse, error) {
+	rsp, err := c.RemoveVolumeFiles(ctx, volumeName, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveVolumeFilesResponse(rsp)
 }
 
 // GetVolumeReferencesWithResponse List what uses a Volume
@@ -26961,9 +27324,9 @@ func (c *ClientWithResponses) GetVolumeUploadWithResponse(ctx context.Context, v
 
 // CompleteVolumeUploadWithResponse Apply the upload to the latest files
 //
-// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither replaces the other. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
+// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
 //
-// Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. No upload removes a file: to start from an empty file set, create a new Volume. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
+// Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. An upload removes no file: `POST /v1/volumes/{volumeName}/files/remove` does. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
 //
 // A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Turning beta access off, organization disablement and purge all stop completion, and a part token never authorizes it. With beta access off this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
 //
@@ -26990,7 +27353,7 @@ func (c *ClientWithResponses) CompleteVolumeUploadWithResponse(ctx context.Conte
 //
 // Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 //
-// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither can replace the other. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 //
 // Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 //
@@ -27021,7 +27384,7 @@ func (c *ClientWithResponses) DeclareVolumeUploadFilesWithBodyWithResponse(ctx c
 //
 // Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 //
-// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither can replace the other. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 //
 // Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 //
@@ -33698,13 +34061,6 @@ func ParseDeleteVolumeResponse(rsp *http.Response) (*DeleteVolumeResponse, error
 		}
 		response.ApplicationproblemJSON500 = &dest
 
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 501:
-		var dest VolumeNotImplemented
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSON501 = &dest
-
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
 		var dest ServiceUnavailable
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -33915,6 +34271,102 @@ func ParseListVolumeFilesResponse(rsp *http.Response) (*ListVolumeFilesResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 501:
+		var dest VolumeNotImplemented
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON501 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ServiceUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveVolumeFilesResponse parses an HTTP response from a RemoveVolumeFilesWithResponse call
+func ParseRemoveVolumeFilesResponse(rsp *http.Response) (*RemoveVolumeFilesResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveVolumeFilesResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest VolumeFileRemovalResult
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest VolumeNotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest VolumeFileRemovalConflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest UnsupportedMediaType
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON415 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationError

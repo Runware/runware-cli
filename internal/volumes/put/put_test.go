@@ -734,14 +734,17 @@ func TestPutHelpText(t *testing.T) {
 		"Uploads are additive",
 		"adds or replaces the file at its path, and other files stay",
 		"run the same command again to resume",
+		"'volumes rm'",
 	} {
 		if !strings.Contains(help, want) {
 			t.Errorf("help lacks %q", want)
 		}
 	}
-	for _, banned := range []string{"delet", "remov", "prune", "sync"} {
-		if strings.Contains(strings.ToLower(help), banned) {
-			t.Errorf("help mentions %q, which reads as a promise to take files out of a Volume", banned)
+	// The pointer to 'volumes rm' is the one place help may talk of removing.
+	rest := strings.ToLower(strings.Replace(help, "to remove files, use 'volumes rm'", "", 1))
+	for _, banned := range []string{"delet", "prune", "sync", "remov"} {
+		if strings.Contains(rest, banned) {
+			t.Errorf("help mentions %q, which reads as a promise that put takes files out of a Volume", banned)
 		}
 	}
 }

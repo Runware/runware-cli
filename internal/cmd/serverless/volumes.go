@@ -102,6 +102,7 @@ func newVolumesCmd(logger *log.Logger) *cobra.Command {
 		newVolumesReferencesCmd(logger),
 		newVolumesFilesCmd(logger),
 		newVolumesPutCmd(logger),
+		newVolumesRmCmd(logger),
 		newVolumesSettingsCmd(logger),
 		newVolumesUsageCmd(logger),
 	)
