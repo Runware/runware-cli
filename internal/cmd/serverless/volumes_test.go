@@ -828,7 +828,7 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 		{
 			name:  "Volume not found",
 			args:  []string{testMissingVolume},
-			wants: []string{testMissingVolume, testNotFound, testEnvFlag},
+			wants: []string{testMissingVolume, testNotFound, testEnvFlag, "volumes create " + testMissingVolume},
 			avoid: []string{testNotEnabled, "does not exist"},
 		},
 		{
@@ -855,7 +855,7 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 			name:  "Volume not found in a known environment",
 			args:  []string{testMissingVolume, testEnvFlag, testEnvironment},
 			setup: func(f *putFake, _ string) { f.environments = []string{testEnvironment} },
-			wants: []string{testMissingVolume, testNotFound, "environment " + testEnvironment, testEnvFlag},
+			wants: []string{testMissingVolume, testNotFound, "environment " + testEnvironment, testEnvFlag, "volumes create " + testMissingVolume + " --env " + testEnvironment},
 			avoid: []string{testNotEnabled, "does not exist"},
 		},
 		{

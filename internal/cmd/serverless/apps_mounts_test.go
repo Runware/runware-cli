@@ -510,8 +510,6 @@ func TestDeployRefusesMountMistakesBeforeAnyRequest(t *testing.T) {
 	}
 }
 
-// A refusal the CLI cannot foresee, such as a missing Volume, exits nonzero
-// with the API's reason and the field it points at.
 // TestDeployRefusesMountsWithoutAccessBeforeTheUpload: an organization without
 // Shared Volumes learns it before its source is uploaded, and nothing is
 // written.
@@ -531,6 +529,8 @@ func TestDeployRefusesMountsWithoutAccessBeforeTheUpload(t *testing.T) {
 	}
 }
 
+// A refusal the CLI cannot foresee, such as a missing Volume, exits nonzero
+// with the API's reason and the field it points at.
 func TestDeployReportsTheAPIRefusalOfAMount(t *testing.T) {
 	stub := &mountStub{
 		t:      t,
