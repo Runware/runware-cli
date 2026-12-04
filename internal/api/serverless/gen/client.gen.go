@@ -3666,7 +3666,7 @@ type WorkerConfig struct {
 	// MinAvailableWorkers Idle workers held above current demand, so a burst does not wait for a cold start. Null or 0 means no buffer. The buffer applies only while the queue is non-empty: an idle app still scales to `minWorkers`. A buffer below about a tenth of current demand is not added while demand holds steady. `availableWorkersPct` is not subject to that.
 	MinAvailableWorkers *int32 `json:"minAvailableWorkers,omitempty"`
 
-	// MinWorkers Floor for scale-down. 0 = scale to zero. At 0 a deploy starts no worker: the first request after it, or after the app scaled to zero, starts one and waits for its start. Set 1 or more to keep that many workers started. For an LLM app (one served on invoke-direct), the autoscaler reads its router, and while the router does not answer (just after a new version deploys, or while it restarts) it keeps one worker started at 0 too, which is billed until the router answers again.
+	// MinWorkers Floor for scale-down. 0 = scale to zero. At 0 a deploy starts no worker: the first request after it, or after the app scaled to zero, starts one and waits for its start. Set 1 or more to keep that many workers started.
 	MinWorkers int32 `json:"minWorkers"`
 
 	// RequestTimeoutSecs How long the sidecar waits on one forwarded container request. Container-only: a code app keeps the platform MLflow read ceiling, so this field is stored and returned but is not applied to those reads. Bounds the worker, not the synchronous HTTP wait: `invoke-sync` still answers 504 at the platform deadline so the caller can poll. A later `container.yaml` deploy overwrites this with that document's `timeouts.requestSeconds`.
