@@ -829,7 +829,7 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 			name:  "Volume not found",
 			args:  []string{testMissingVolume},
 			wants: []string{testMissingVolume, testNotFound, testEnvFlag},
-			avoid: []string{testNotEnabled},
+			avoid: []string{testNotEnabled, "does not exist"},
 		},
 		{
 			name:  "Volumes not enabled for the organization",
@@ -868,7 +868,7 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 			name:  "file unknown at its completion",
 			setup: func(f *putFake, _ string) { f.missingOnComplete = true },
 			wants: []string{"complete the file", "file not found"},
-			avoid: []string{testNotEnabled},
+			avoid: []string{testNotEnabled, "was not found"},
 		},
 		{
 			name:  "file over maxFileBytes",
