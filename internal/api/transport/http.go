@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/http/httptrace"
+	"sync/atomic"
 	"time"
 
 	"github.com/runware/runware-cli/internal/agents"
@@ -96,7 +100,7 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 		return nil, ErrNoAPIKey
 	}
 
-	body, err := json.Marshal(tasks)
+	body, metas, err := marshalAndExtractTaskMeta(tasks)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
@@ -116,17 +120,37 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 	req.Header.Set("Authorization", "Bearer "+t.apiKey)
 	req.Header.Set("User-Agent", t.userAgent)
 
+	// sent says whether the latest attempt wrote the request: net/http may try
+	// again on another connection, and GetConn starts each attempt.
+	var sent atomic.Bool
+	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GetConn: func(string) {
+			sent.Store(false)
+		},
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			if info.Err == nil {
+				sent.Store(true)
+			}
+		},
+	}))
+
 	start := time.Now()
 	resp, err := t.httpClient.Do(req)
 	elapsed := time.Since(start)
 
 	if err != nil {
+		if lost := t.replyLost(ctx, sent.Load(), metas, err); lost != nil {
+			return nil, lost
+		}
 		return nil, fmt.Errorf("request failed: %w", err)
 	}
 	defer resp.Body.Close() //nolint:errcheck,gosec
 
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
+		if lost := t.replyLost(ctx, sent.Load(), metas, err); lost != nil {
+			return nil, lost
+		}
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
@@ -136,7 +160,21 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 
 	var apiResp APIResponse
 	if err = json.Unmarshal(respBody, &apiResp); err != nil {
-		return nil, fmt.Errorf("failed to parse response (HTTP %d): %w", resp.StatusCode, err)
+		// An HTTP/1 reply framed by the connection closing ends without an error
+		// when the connection drops, so its JSON is what shows it was cut. One
+		// with a length or chunks fails in ReadAll instead when it is cut, and
+		// so does an HTTP/2 reply, or a gzip one, which net/http decompresses
+		// and reports with no length.
+		closeFramed := resp.ProtoMajor == 1 && !resp.Uncompressed && resp.ContentLength < 0 && len(resp.TransferEncoding) == 0
+		if cut := cutJSON(respBody); closeFramed && cut != nil {
+			if lost := t.replyLost(ctx, sent.Load(), metas, cut); lost != nil {
+				return nil, lost
+			}
+		}
+		return nil, &UnreadableReplyError{
+			StatusCode: resp.StatusCode,
+			Err:        err,
+		}
 	}
 
 	if len(apiResp.Errors) > 0 {
@@ -157,4 +195,47 @@ func (t *HTTPTransport) Send(ctx context.Context, tasks []any) ([]json.RawMessag
 	}
 
 	return apiResp.Data, nil
+}
+
+// replyLost returns a ConnectionLostError for the first task when the request
+// was written and its reply never came, the case where the API may have
+// received and run it. A request that never left whole keeps its own error: one
+// whose connection could not be opened, or whose write failed, which
+// WroteRequest cannot rule out on HTTP/1.1, since it fires once the request is
+// buffered and before it is flushed. So does one the caller canceled.
+func (t *HTTPTransport) replyLost(ctx context.Context, sent bool, metas []taskMeta, cause error) *ConnectionLostError {
+	if !sent || len(metas) == 0 {
+		return nil
+	}
+	if opErr, ok := errors.AsType[*net.OpError](cause); ok && opErr.Op == "write" {
+		return nil
+	}
+	select {
+	case <-ctx.Done():
+		return nil
+	default:
+	}
+	m := metas[0]
+	if t.logger != nil {
+		t.logger.Debug("reply lost after the request was sent", "taskUUID", m.UUID, "err", cause)
+	}
+	return &ConnectionLostError{
+		TaskUUID:       m.UUID,
+		TaskType:       m.TaskType,
+		DeliveryMethod: m.DeliveryMethod,
+		Cause:          cause,
+	}
+}
+
+// cutJSON returns io.ErrUnexpectedEOF when body is JSON that stops before its
+// end, or is empty, as a close-framed body is when the connection drops right
+// after the headers. It returns nil for a complete document or one that is not
+// JSON at all, such as a gateway's error page.
+func cutJSON(body []byte) error {
+	var v any
+	err := json.NewDecoder(bytes.NewReader(body)).Decode(&v)
+	if errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, io.EOF) {
+		return io.ErrUnexpectedEOF
+	}
+	return nil
 }
