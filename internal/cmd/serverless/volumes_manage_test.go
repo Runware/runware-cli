@@ -2,6 +2,7 @@ package serverless
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -24,6 +25,7 @@ import (
 	"github.com/runware/runware-cli/internal/api/transport"
 	"github.com/runware/runware-cli/internal/cmdutil"
 	"github.com/runware/runware-cli/internal/output"
+	"github.com/spf13/cobra"
 	"gopkg.in/yaml.v3"
 )
 
@@ -1696,7 +1698,7 @@ func TestVolumesRmReportsMissingPathsOnStderrAndSucceeds(t *testing.T) {
 		"POST " + testRemovePath: ok(testRemovedBody),
 	})
 
-	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin", "gone.bin", "--env", testEnvironment)
+	run := runVolumesTable(t, api, testRemoveCommand, "--yes", testVolume, "keep.bin", "gone.bin", "--env", testEnvironment)
 
 	if run.err != nil {
 		t.Fatalf("err = %v, want success although a path was missing", run.err)
@@ -1729,7 +1731,7 @@ func TestVolumesRmPrintsTheAnswerAsJSON(t *testing.T) {
 		"POST " + testRemovePath: ok(testRemovedBody),
 	})
 
-	run := runVolumes(t, api, testFormatJSON, strings.NewReader(""), testRemoveCommand, testVolume, "keep.bin")
+	run := runVolumes(t, api, testFormatJSON, strings.NewReader(""), testRemoveCommand, "--yes", testVolume, "keep.bin")
 
 	if run.err != nil {
 		t.Fatal(run.err)
@@ -1748,7 +1750,7 @@ func TestVolumesRmSendsRecursive(t *testing.T) {
 		"POST " + testRemovePath: ok(`{"removalId":"` + testRemovalID + `","volumeId":"` + testVolumeID + `","changed":true,"missingPaths":[]}`),
 	})
 
-	run := runVolumesTable(t, api, testRemoveCommand, "-r", testVolume, "checkpoints/")
+	run := runVolumesTable(t, api, testRemoveCommand, "--yes", "-r", testVolume, "checkpoints/")
 
 	if run.err != nil {
 		t.Fatal(run.err)
@@ -1773,14 +1775,91 @@ func TestVolumesRmSendsRecursive(t *testing.T) {
 // and a trailing slash, which shells add.
 func TestVolumesRmWritesPathsAsTheAPITakesThem(t *testing.T) {
 	for in, want := range map[string]string{
-		"./w.bin":     "w.bin",
-		"././dir//":   "dir",
-		"dir/b.bin":   "dir/b.bin",
-		"../w.bin":    "../w.bin",
-		"/abs/a.bin/": "/abs/a.bin",
+		"./w.bin":   "w.bin",
+		"././dir//": "dir",
+		"dir/b.bin": "dir/b.bin",
+		".hidden":   ".hidden",
 	} {
-		if got := removalPaths([]string{in})[0]; got != want {
-			t.Errorf("removalPaths(%q) = %q, want %q", in, got, want)
+		got, err := removalPaths([]string{in})
+		if err != nil || got[0] != want {
+			t.Errorf("removalPaths(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+}
+
+func TestVolumesRmRefusesAPathTheAPIRefusesBeforeSending(t *testing.T) {
+	for in, reason := range map[string]string{
+		"./":          "is empty",
+		"/":           "is empty",
+		"//":          "is empty",
+		".":           `has a "." component`,
+		"/abs/a.bin/": "is absolute",
+		"a/../b":      `has a ".." component`,
+		"../w.bin":    `has a ".." component`,
+	} {
+		t.Run(in, func(t *testing.T) {
+			api := newVolumeAPI(t, map[string][]stubResponse{})
+
+			run := runVolumesTable(t, api, testRemoveCommand, "--yes", testVolume, "keep.bin", in)
+
+			requireErr(t, run, fmt.Sprintf("path %q %s", in, reason))
+			if len(api.requests) != 0 {
+				t.Fatalf("requests = %d, want none", len(api.requests))
+			}
+		})
+	}
+}
+
+func TestVolumesRmAsksBeforeRemoving(t *testing.T) {
+	cases := map[string]struct {
+		stdin    io.Reader
+		wantErr  string
+		requests int
+	}{
+		"yes at a terminal":   {stdin: terminalInput{strings.NewReader("y\n")}, requests: 1},
+		"no at a terminal":    {stdin: terminalInput{strings.NewReader("n\n")}, wantErr: "remove canceled"},
+		"no terminal, no yes": {stdin: strings.NewReader(""), wantErr: "re-run with --yes or --force"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			api := newVolumeAPI(t, map[string][]stubResponse{
+				"POST " + testRemovePath: ok(testRemovedBody),
+			})
+
+			run := runVolumes(t, api, "", tc.stdin, testRemoveCommand, "-r", testVolume, "unet")
+
+			if tc.wantErr != "" {
+				requireErr(t, run, tc.wantErr)
+			} else if run.err != nil {
+				t.Fatal(run.err)
+			}
+			if n := len(api.sent(http.MethodPost, testRemovePath)); n != tc.requests {
+				t.Fatalf("requests = %d, want %d", n, tc.requests)
+			}
+			if tc.stdin != nil && name != "no terminal, no yes" {
+				requireOutput(t, run.stderr, `Remove "unet", with every file under a folder, from Volume `+testVolume)
+			}
+		})
+	}
+}
+
+func TestVolumesRmInterruptedSaysTheRemovalMayHaveBeenApplied(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	cmd := &cobra.Command{}
+	cmd.SetContext(ctx)
+
+	err := volumeRemoveError(cmd, nil, fmt.Errorf("remove volume files: %w", context.Canceled), testVolume, []string{"keep.bin"})
+
+	if !errors.Is(err, context.Canceled) || !cmdutil.IsResumable(err) {
+		t.Fatalf("err = %v, want an interrupt the CLI still prints", err)
+	}
+	if _, ok := errors.AsType[*transport.RunwareError](err); ok {
+		t.Errorf("err = %v carries an API error, whose message would replace the warning", err)
+	}
+	for _, want := range []string{"may have been applied", "runware serverless volumes files " + testVolume} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("err = %q, want %q", err, want)
 		}
 	}
 }
@@ -1790,7 +1869,7 @@ func TestVolumesRmSendsEachPathOnce(t *testing.T) {
 		"POST " + testRemovePath: ok(testRemovedBody),
 	})
 
-	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "dir", "./a.bin", "dir/", "a.bin")
+	run := runVolumesTable(t, api, testRemoveCommand, "--yes", testVolume, "dir", "./a.bin", "dir/", "a.bin")
 
 	if run.err != nil {
 		t.Fatal(run.err)
@@ -1828,7 +1907,7 @@ func TestVolumesRmAfterARetryDoesNotClaimNothingWasRemoved(t *testing.T) {
 		"POST " + testRemovePath: {gone, {status: http.StatusNotImplemented, body: `{"type":"about:blank","title":"Not Implemented","status":501}`}},
 	})
 
-	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin")
+	run := runVolumesTable(t, api, testRemoveCommand, "--yes", testVolume, "keep.bin")
 
 	requireErr(t, run, "may have been applied")
 	if strings.Contains(run.err.Error(), "nothing was removed") {
@@ -1845,7 +1924,7 @@ func TestVolumesRmWarnsAfterRetriesRunOut(t *testing.T) {
 		"POST " + testRemovePath: {gone, gone, gone},
 	})
 
-	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin")
+	run := runVolumesTable(t, api, testRemoveCommand, "--yes", testVolume, "keep.bin")
 
 	requireErr(t, run, "may have been applied", "check with 'runware serverless volumes files "+testVolume)
 	re, ok := errors.AsType[*transport.RunwareError](run.err)
@@ -1862,7 +1941,7 @@ func TestVolumesRmExplainsAFolderRefusal(t *testing.T) {
 		"POST " + testRemovePath: answer(http.StatusConflict, testFolderRefused),
 	})
 
-	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin", "checkpoints")
+	run := runVolumesTable(t, api, testRemoveCommand, "--yes", testVolume, "keep.bin", "checkpoints")
 
 	requireErr(t, run, `"checkpoints" is a folder`, "nothing was removed", "-r")
 }
@@ -1872,7 +1951,7 @@ func TestVolumesRmExplainsAReusedRemovalID(t *testing.T) {
 		"POST " + testRemovePath: answer(http.StatusConflict, testRemovalReused),
 	})
 
-	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin")
+	run := runVolumesTable(t, api, testRemoveCommand, "--yes", testVolume, "keep.bin")
 
 	requireErr(t, run, "removal id", "nothing was removed", "run the command again")
 }
@@ -1885,7 +1964,7 @@ func TestVolumesRmRetriesWithTheSameRemovalID(t *testing.T) {
 		},
 	})
 
-	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin", "gone.bin")
+	run := runVolumesTable(t, api, testRemoveCommand, "--yes", testVolume, "keep.bin", "gone.bin")
 
 	if run.err != nil {
 		t.Fatal(run.err)

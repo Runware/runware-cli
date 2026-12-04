@@ -8,7 +8,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // repeatedCursorServer answers every request with body, whose nextCursor
@@ -101,5 +103,26 @@ func TestRemoveVolumeFilesMarksAnErrorAfterARetryAsUncertain(t *testing.T) {
 				t.Errorf("attempts = %d, want %d", retried.Attempts, len(tc.statuses))
 			}
 		})
+	}
+}
+
+// TestRemoveVolumeFilesAllowsAsLongAsACompletion: a removal slower than the
+// client's own timeout is waited for, not sent again.
+func TestRemoveVolumeFilesAllowsAsLongAsACompletion(t *testing.T) {
+	var requests atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests.Add(1)
+		time.Sleep(200 * time.Millisecond)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"removalId":"3f1c9a52-7d0e-4b8a-9c64-1e2f5a7b8c90","volumeId":"6a1f0d6e-5c1b-4f69-9a39-0f4c1c8b2d11","changed":false,"missingPaths":[]}`))
+	}))
+	t.Cleanup(srv.Close)
+	c := newClient("test-key", srv.URL, slog.Default(), &http.Client{Timeout: 50 * time.Millisecond})
+
+	if _, err := c.RemoveVolumeFiles(context.Background(), "model-weights", VolumeFileRemoval{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := requests.Load(); n != 1 {
+		t.Errorf("requests = %d, want 1: the removal outlasted the client timeout and was sent again", n)
 	}
 }

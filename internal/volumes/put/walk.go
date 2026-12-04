@@ -80,7 +80,7 @@ func cleanTarget(to string) (string, error) {
 	if to == "" {
 		return "", nil
 	}
-	if reason := checkTarget(to); reason != "" {
+	if reason := CheckPath(to); reason != "" {
 		return "", errors.New(reason)
 	}
 	return to, nil
@@ -171,7 +171,7 @@ func newSource(abs, target string, info fs.FileInfo) (Source, error) {
 	if !info.Mode().IsRegular() {
 		return Source{}, ErrNotRegular
 	}
-	if reason := checkTarget(target); reason != "" {
+	if reason := CheckPath(target); reason != "" {
 		return Source{}, fmt.Errorf("%w: %q %s", ErrInvalidTarget, target, reason)
 	}
 	return Source{
@@ -193,8 +193,8 @@ func within(root, p string) bool {
 	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// checkTarget returns why p is not a Volume path, or "" when it is.
-func checkTarget(p string) string {
+// CheckPath returns why p is not a Volume path, or "" when it is.
+func CheckPath(p string) string {
 	if p == "" {
 		return "is empty"
 	}

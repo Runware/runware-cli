@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -15,7 +16,9 @@ import (
 	serverlessapi "github.com/runware/runware-cli/internal/api/serverless"
 	"github.com/runware/runware-cli/internal/api/transport"
 	"github.com/runware/runware-cli/internal/cmdutil"
+	"github.com/runware/runware-cli/internal/config"
 	"github.com/runware/runware-cli/internal/output"
+	"github.com/runware/runware-cli/internal/volumes/put"
 	"github.com/spf13/cobra"
 )
 
@@ -24,12 +27,17 @@ const recursiveFlag = "recursive"
 // maxRemovalPaths is how many distinct paths the API takes in one removal.
 const maxRemovalPaths = 1000
 
+var (
+	errRemoveDeclined     = errors.New("remove canceled")
+	errRemoveNeedsConfirm = errors.New("removing files requires confirmation; re-run with --yes or --force")
+)
+
 // removalPathPointer finds the index of the path a removal refusal points at,
 // in the "/paths/<i>:" line of the error message.
 var removalPathPointer = regexp.MustCompile(`(?m)^\s*/paths/(\d+):`)
 
 func newVolumesRmCmd(logger *log.Logger) *cobra.Command {
-	var recursive bool
+	var recursive, yes, force bool
 
 	cmd := &cobra.Command{
 		Use:   "rm <volume> <path>...",
@@ -44,19 +52,35 @@ keep the files they mounted until they stop.
 A path that matches no file is not an error: it is listed on standard error
 and the command still succeeds. A command sends one removal, and a retry of a
 failed request repeats it with the same removal id, so a removal is never
-applied twice. A command removes at most 1000 paths.`,
-		Example: `  runware serverless volumes rm model-weights old/model.safetensors
-  runware serverless volumes rm -r model-weights checkpoints/ tmp/`,
+applied twice. A command removes at most 1000 paths.
+
+The command asks before it removes anything; --yes or --force skips the
+question, which a command without a terminal must pass.`,
+		Example: `  # remove one file (prompts for confirmation)
+  runware serverless volumes rm model-weights old/model.safetensors
+
+  # remove two folders and every file under them, without the prompt
+  runware serverless volumes rm -r --yes model-weights checkpoints/ tmp/`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// The API counts a path listed twice once but refuses more than
 			// maxRemovalPaths entries, so repeats are dropped before sending.
-			name, paths := args[0], uniquePaths(removalPaths(args[1:]))
+			name := args[0]
 			if !volumeNamePattern.MatchString(name) {
 				return errVolumeName
 			}
+			cleaned, err := removalPaths(args[1:])
+			if err != nil {
+				return err
+			}
+			paths := uniquePaths(cleaned)
 			if n := len(paths); n > maxRemovalPaths {
 				return fmt.Errorf("%d paths given; a command removes at most %d, so split them over several commands", n, maxRemovalPaths)
+			}
+			in := cmd.InOrStdin()
+			subject := removalSubject(cmd, name, paths, recursive)
+			if err := confirmAction("Remove", subject, errRemoveNeedsConfirm, errRemoveDeclined, yes || force, in, cmd.ErrOrStderr(), stdinIsTerminal(in), config.GetAPIKey()); err != nil {
+				return err
 			}
 			body := serverlessapi.VolumeFileRemoval{
 				RemovalId: uuid.New(),
@@ -84,22 +108,46 @@ applied twice. A command removes at most 1000 paths.`,
 		},
 	}
 	cmd.Flags().BoolVarP(&recursive, recursiveFlag, "r", false, "Let a path name a folder and remove every file under it")
+	addDeleteConfirmFlags(cmd, &yes, &force)
 	addVolumeEnvironmentFlag(cmd, logger)
 	return cmd
 }
 
-// removalPaths writes each path as 'volumes files' lists it: shell completion
-// leaves a trailing slash on a folder and a leading "./" is common, and the API
-// takes neither.
-func removalPaths(args []string) []string {
+// removalPaths writes each path as 'volumes files' lists it: with forward
+// slashes, as put writes a Windows path, and without the trailing slash shell
+// completion leaves on a folder or a leading "./", which the API takes neither
+// of. A path that is still not a Volume path is refused here, naming the
+// argument, since the API refuses the whole removal for it.
+func removalPaths(args []string) ([]string, error) {
 	paths := make([]string, len(args))
-	for i, p := range args {
+	for i, arg := range args {
+		p := filepath.ToSlash(arg)
 		for strings.HasPrefix(p, "./") {
 			p = p[len("./"):]
 		}
-		paths[i] = strings.TrimRight(p, "/")
+		p = strings.TrimRight(p, "/")
+		reason := put.CheckPath(p)
+		if strings.HasPrefix(p, "/") {
+			reason = "is absolute"
+		}
+		if reason != "" {
+			return nil, fmt.Errorf("path %q %s; give a path relative to the Volume root, as 'volumes files' lists it", arg, reason)
+		}
+		paths[i] = p
 	}
-	return paths
+	return paths, nil
+}
+
+// removalSubject is what the confirmation prompt says a removal removes.
+func removalSubject(cmd *cobra.Command, name string, paths []string, recursive bool) string {
+	what := fmt.Sprintf("%d paths", len(paths))
+	if len(paths) == 1 {
+		what = fmt.Sprintf("%q", paths[0])
+	}
+	if recursive {
+		what += ", with every file under a folder,"
+	}
+	return deleteSubject(cmd, what+" from Volume "+name)
 }
 
 // uniquePaths is paths in their given order with repeats dropped: the API
@@ -127,6 +175,14 @@ func writeMissingPaths(w io.Writer, missing []string) {
 // volumeRemoveError explains a refused removal. A refused request removes
 // nothing, but after a retry an earlier attempt may have been applied.
 func volumeRemoveError(cmd *cobra.Command, client *serverlessapi.Client, err error, name string, paths []string) error {
+	filesCommand := serverlessCommand(volumeEnvironment(cmd), defaultEnvironment(cmd), "volumes", "files", name)
+	if interrupt := cmd.Context().Err(); interrupt != nil {
+		// The request may have reached the API before the interrupt.
+		return &removalInterruptedError{
+			message:   fmt.Sprintf("interrupted while removing files from Volume %s: the removal may have been applied; check with '%s'", name, filesCommand),
+			interrupt: interrupt,
+		}
+	}
 	if re, ok := errors.AsType[*transport.RunwareError](err); ok && re.StatusCode == http.StatusConflict {
 		switch re.ProblemType {
 		case serverlessapi.ProblemVolumeRemovalPathIsFolder:
@@ -141,8 +197,7 @@ func volumeRemoveError(cmd *cobra.Command, client *serverlessapi.Client, err err
 			return withMessage(re, "the API already holds a different removal under this removal id, so nothing was removed; run the command again")
 		}
 	}
-	mayHaveApplied := fmt.Sprintf("an earlier attempt may have been applied; check with '%s' or run the command again",
-		serverlessCommand(volumeEnvironment(cmd), defaultEnvironment(cmd), "volumes", "files", name))
+	mayHaveApplied := fmt.Sprintf("an earlier attempt may have been applied; check with '%s' or run the command again", filesCommand)
 	unchanged := "nothing was removed"
 	_, retried := errors.AsType[*serverlessapi.RemovalRetriedError](err)
 	if retried {
@@ -209,3 +264,21 @@ func (r volumeRemovedResult) Rows() [][]any {
 func (r volumeRemovedResult) MarshalJSON() ([]byte, error) {
 	return json.Marshal(r.result)
 }
+
+// removalInterruptedError is how volumes rm fails when an interrupt stopped
+// it during the removal. It is a cmdutil.ResumableError, so the CLI prints it
+// even when interrupted, and it unwraps to the interrupt only, so the exit
+// status still reports one and no API error replaces its message.
+type removalInterruptedError struct {
+	message   string
+	interrupt error
+}
+
+var _ cmdutil.ResumableError = (*removalInterruptedError)(nil)
+
+func (e *removalInterruptedError) Error() string { return e.message }
+
+func (e *removalInterruptedError) Unwrap() error { return e.interrupt }
+
+// Resumable marks the error as one the CLI prints even when interrupted.
+func (*removalInterruptedError) Resumable() {}

@@ -224,6 +224,13 @@ const removeVolumeFilesAttempts = 3
 // further retry waits twice as long.
 const removeVolumeFilesRetryDelay = 200 * time.Millisecond
 
+// volumeRemovalTimeout is the least time RemoveVolumeFiles allows each attempt.
+// The API applies a removal to the latest files in one transaction, as it
+// applies an upload completion, so a removal on a large Volume can take as long
+// as a completion; a shorter client timeout would retry a removal the API is
+// still applying.
+const volumeRemovalTimeout = volumeCompletionTimeout
+
 // RemovalRetriedError is the last error of a removal that was sent more than
 // once: an earlier attempt may have been applied although no answer arrived.
 type RemovalRetriedError struct {
@@ -259,6 +266,10 @@ func (c *Client) RemoveVolumeFiles(ctx context.Context, name string, body Volume
 	params := gen.RemoveVolumeFilesParams{
 		Environment: c.environmentParam(),
 	}
+	inner := c.inner
+	if doer := doerWithMinTimeout(c.doer, volumeRemovalTimeout); doer != c.doer {
+		inner = newGeneratedClient(c.apiKey, c.baseURL, doer)
+	}
 	delay := removeVolumeFilesRetryDelay
 	// failed marks err as uncertain once more than one attempt was sent.
 	failed := func(attempt int, err error) error {
@@ -268,7 +279,7 @@ func (c *Client) RemoveVolumeFiles(ctx context.Context, name string, body Volume
 		return err
 	}
 	for attempt := 1; ; attempt++ {
-		resp, err := c.inner.RemoveVolumeFilesWithResponse(ctx, name, &params, body)
+		resp, err := inner.RemoveVolumeFilesWithResponse(ctx, name, &params, body)
 		retry := false
 		switch {
 		case err != nil:
