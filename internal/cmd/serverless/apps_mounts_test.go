@@ -191,12 +191,14 @@ func TestDeployCreateSendsMountsAndPrintsThem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("deploy: %v", err)
 	}
-	want := `[{"kind":"volume","mountPath":"/models","name":"model-weights"},{"kind":"volume","mountPath":"/tok","name":"tokenizer"}]`
+	// --volume is a cache entry of mounts, and nothing goes in the deprecated
+	// volumes list.
+	want := `[{"kind":"cache","mountPath":"/weights"},{"kind":"volume","mountPath":"/models","name":"model-weights"},{"kind":"volume","mountPath":"/tok","name":"tokenizer"}]`
 	if got := string(stub.write["mounts"]); got != want {
 		t.Fatalf("mounts = %s, want %s", got, want)
 	}
-	if got := string(stub.write["volumes"]); got != `[{"mountPath":"/weights"}]` {
-		t.Fatalf("volumes = %s, want the node-local volume beside the mounts", got)
+	if got, ok := stub.write["volumes"]; ok {
+		t.Fatalf("volumes = %s, want none sent", got)
 	}
 	if !strings.Contains(out, "model-weights:/models, tokenizer:/tok") {
 		t.Fatalf("stdout = %q, want each mount with its Volume and path", out)
