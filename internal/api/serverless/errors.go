@@ -15,6 +15,27 @@ import (
 // or the UTC month turns, so the refusal is not retryable.
 const environmentPausedType = "https://docs.runware.ai/serverless/errors#environment-paused"
 
+// problemUnprocessableEntity is the problem type of the API's 422 for a field
+// that breaks a rule.
+const problemUnprocessableEntity = "https://docs.runware.ai/serverless/errors#unprocessable-entity"
+
+// FieldRefusal is the 422 the API answers when the field at pointer breaks a
+// rule, for a request the CLI refuses before sending it. It carries the API's
+// status and problem type, and the pointer as its parameter, so JSON and YAML
+// output keep the fields the API's own refusal has.
+func FieldRefusal(pointer, message string) *transport.RunwareError {
+	re := transport.CreateRunwareError(
+		rawCodeForStatus(http.StatusUnprocessableEntity),
+		message,
+		transport.RunwareErrorDetails{
+			Parameter:  pointer,
+			StatusCode: http.StatusUnprocessableEntity,
+		},
+	)
+	re.ProblemType = problemUnprocessableEntity
+	return re
+}
+
 // problemToError converts an RFC 9457 ProblemDetails (or a bare status) into a
 // *transport.RunwareError so the CLI's shared error rendering (including the
 // auth hint on 401/403) applies uniformly. Field-level 422 entries in `errors`

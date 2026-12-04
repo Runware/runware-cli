@@ -1094,6 +1094,11 @@ func TestVolumesSettingsFailsAfterPrintingWhenNotEnabled(t *testing.T) {
 	if !errors.Is(run.err, errVolumesNotEnabled) {
 		t.Fatalf("err = %v, want %v", run.err, errVolumesNotEnabled)
 	}
+	for _, want := range []string{"in beta and are not enabled for this organization", "ask Runware for beta access"} {
+		if !strings.Contains(run.err.Error(), want) {
+			t.Fatalf("err = %v, want %q", run.err, want)
+		}
+	}
 	requireRow(t, run.stdout, colAvailable, "no")
 	requireRow(t, run.stdout, colMaxMounted, "250.0 GiB")
 }
