@@ -401,6 +401,9 @@ paths and an invoke example once the application is active.`,
 			var (
 				manifest    deployManifest
 				manifestEnv map[string]string
+				// manifestSources are the mounts a --from deploy keeps from
+				// its runware.yaml, named by their key in an error.
+				manifestSources []mountSource
 			)
 			if from != "" {
 				dir, cleanup, err := fetchSourceArchive(cmd.Context(), from)
@@ -445,16 +448,25 @@ paths and an invoke example once the application is active.`,
 				// which could not be added once the app exists.
 				flagCaches, flagVolumes := mountKindsOf(mounts)
 				flagCaches = flagCaches || cmd.Flags().Changed(volumeFlag)
+				var manifestMounts []string
 				if !flagCaches {
-					volumes = manifest.Volumes
-					if len(volumes) > 0 {
+					manifestSources = append(manifestSources, mountSource{
+						label: manifestFile + " volumes",
+						paths: true,
+						specs: manifest.Volumes,
+					})
+					if len(manifest.Volumes) > 0 {
 						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s: volumes is deprecated; declare each cache under mounts with kind: cache\n", manifestFile)
 					}
-					mounts = append(mounts, manifest.mountFlagsOfKind(true)...)
+					manifestMounts = append(manifestMounts, manifest.mountFlagsOfKind(true)...)
 				}
 				if !flagVolumes {
-					mounts = append(mounts, manifest.mountFlagsOfKind(false)...)
+					manifestMounts = append(manifestMounts, manifest.mountFlagsOfKind(false)...)
 				}
+				manifestSources = append(manifestSources, mountSource{
+					label: manifestFile + " mounts",
+					specs: manifestMounts,
+				})
 				// The map itself, not rendered as KEY=VALUE: a value that
 				// legitimately carries quotes would be unquoted a second time
 				// on the way back in.
@@ -512,7 +524,7 @@ paths and an invoke example once the application is active.`,
 
 			// Before the archive and the upload: a path mistake should cost
 			// nothing.
-			requested, err := buildSandboxPaths(volumes, mounts)
+			requested, err := buildSandboxPaths(volumes, mounts, manifestSources...)
 			if err != nil {
 				return err
 			}

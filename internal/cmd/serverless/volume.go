@@ -38,8 +38,9 @@ var volumeNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
 // errVolumeName rejects a name volumeNamePattern does not match.
 var errVolumeName = errors.New("volume name must be 1-63 lowercase letters, digits, hyphens, underscores or periods, starting with a letter or digit")
 
-// sandboxPath is one requested path inside the sandbox, with the flag that asked
-// for it, so an error can name the flag the person has to change.
+// sandboxPath is one requested path inside the sandbox, with the flag or the
+// runware.yaml key that asked for it, so an error can name what the person has
+// to change.
 type sandboxPath struct {
 	flag  string
 	raw   string
@@ -100,53 +101,73 @@ func isCacheMount(mount serverlessapi.VolumeMount) bool {
 	return mount.Kind == serverlessapi.VolumeMountKindCache
 }
 
+// mountSource is a list of requested entries and what an error calls it: a
+// flag, or the runware.yaml key a --from deploy read them from. paths holds
+// cache paths, as --volume and the deprecated volumes key take them; otherwise
+// the values are --mount specs.
+type mountSource struct {
+	label string
+	paths bool
+	specs []string
+}
+
 // buildSandboxPaths turns --volume and --mount flags into the request's mounts,
 // rejecting anything the server would reject. A --volume path is a cache entry,
 // the same as --mount kind=cache. Every entry shares one limit and one overlap
 // check, as on the server: a Shared Volume mounted inside a cache, or over it,
-// would leave no answer to which one owns the shared subtree.
+// would leave no answer to which one owns the shared subtree. fromManifest adds
+// the entries a --from deploy keeps from its runware.yaml, judged with the
+// flags and named by their key.
 //
 // On an update the request carries only the Shared Volume entries; the caches
 // were checked against the app's own (requestedCachesHeld), and an overlap with
 // those is left to the server.
-func buildSandboxPaths(volumePaths, mountSpecs []string) (sandboxMounts, error) {
-	if total := len(volumePaths) + len(mountSpecs); total > maxVolumes {
+func buildSandboxPaths(volumePaths, mountSpecs []string, fromManifest ...mountSource) (sandboxMounts, error) {
+	sources := append([]mountSource{
+		{
+			label: "--" + volumeFlag,
+			paths: true,
+			specs: volumePaths,
+		},
+		{
+			label: "--" + mountFlag,
+			specs: mountSpecs,
+		},
+	}, fromManifest...)
+	total := 0
+	for _, source := range sources {
+		total += len(source.specs)
+	}
+	if total > maxVolumes {
 		return sandboxMounts{}, fmt.Errorf("at most %d --volume and --mount entries together (got %d)", maxVolumes, total)
 	}
 
-	seen := make([]sandboxPath, 0, len(volumePaths)+len(mountSpecs))
-	entries := make([]serverlessapi.VolumeMount, 0, len(volumePaths)+len(mountSpecs))
-	accept := func(flag, raw string, entry serverlessapi.VolumeMount) error {
-		clean, err := validateMountPath(flag, raw, entry.MountPath, isCacheMount(entry), seen)
-		if err != nil {
-			return err
-		}
-		seen = append(seen, sandboxPath{
-			flag:  flag,
-			raw:   raw,
-			clean: clean,
-			cache: isCacheMount(entry),
-		})
-		entry.MountPath = clean
-		entries = append(entries, entry)
-		return nil
-	}
-
-	for _, raw := range volumePaths {
-		if err := accept(volumeFlag, raw, serverlessapi.VolumeMount{
-			Kind:      serverlessapi.VolumeMountKindCache,
-			MountPath: raw,
-		}); err != nil {
-			return sandboxMounts{}, err
-		}
-	}
-	for _, raw := range mountSpecs {
-		entry, err := parseMountSpec(raw)
-		if err != nil {
-			return sandboxMounts{}, err
-		}
-		if err := accept(mountFlag, raw, entry); err != nil {
-			return sandboxMounts{}, err
+	seen := make([]sandboxPath, 0, total)
+	entries := make([]serverlessapi.VolumeMount, 0, total)
+	for _, source := range sources {
+		for _, raw := range source.specs {
+			entry := serverlessapi.VolumeMount{
+				Kind:      serverlessapi.VolumeMountKindCache,
+				MountPath: raw,
+			}
+			if !source.paths {
+				var err error
+				if entry, err = parseMountSpec(raw); err != nil {
+					return sandboxMounts{}, err
+				}
+			}
+			clean, err := validateMountPath(source.label, raw, entry.MountPath, isCacheMount(entry), seen)
+			if err != nil {
+				return sandboxMounts{}, err
+			}
+			seen = append(seen, sandboxPath{
+				flag:  source.label,
+				raw:   raw,
+				clean: clean,
+				cache: isCacheMount(entry),
+			})
+			entry.MountPath = clean
+			entries = append(entries, entry)
 		}
 	}
 	return sandboxMounts{entries: entries}, nil
@@ -267,11 +288,11 @@ func validateMountPath(flag, raw, mountPath string, cache bool, seen []sandboxPa
 
 	switch {
 	case !path.IsAbs(clean):
-		return "", fmt.Errorf("--%s %q: must be an absolute path", flag, raw)
+		return "", fmt.Errorf("%s %q: must be an absolute path", flag, raw)
 	case clean == "/":
-		return "", fmt.Errorf("--%s %q: must not be the root directory", flag, raw)
+		return "", fmt.Errorf("%s %q: must not be the root directory", flag, raw)
 	case len(clean) > maxVolumeMountPathLen:
-		return "", fmt.Errorf("--%s %q: exceeds the %d character limit", flag, raw, maxVolumeMountPathLen)
+		return "", fmt.Errorf("%s %q: exceeds the %d character limit", flag, raw, maxVolumeMountPathLen)
 	}
 
 	for _, r := range clean {
@@ -279,18 +300,18 @@ func validateMountPath(flag, raw, mountPath string, cache bool, seen []sandboxPa
 			(r >= '0' && r <= '9') || strings.ContainsRune(volumeMountPathExtra, r) {
 			continue
 		}
-		return "", fmt.Errorf("--%s %q: contains unsupported character %q", flag, raw, r)
+		return "", fmt.Errorf("%s %q: contains unsupported character %q", flag, raw, r)
 	}
 
 	for component := range strings.SplitSeq(strings.TrimPrefix(clean, "/"), "/") {
 		if len(component) > maxVolumePathComponent {
-			return "", fmt.Errorf("--%s %q: path component exceeds %d bytes", flag, raw, maxVolumePathComponent)
+			return "", fmt.Errorf("%s %q: path component exceeds %d bytes", flag, raw, maxVolumePathComponent)
 		}
 	}
 
 	for _, reserved := range reservedSandboxPaths {
 		if clean == reserved || strings.HasPrefix(clean, reserved+"/") || strings.HasPrefix(reserved, clean+"/") {
-			return "", fmt.Errorf("--%s %q: %s is reserved by the platform; use a path that neither is, contains nor is inside it", flag, raw, reserved)
+			return "", fmt.Errorf("%s %q: %s is reserved by the platform; use a path that neither is, contains nor is inside it", flag, raw, reserved)
 		}
 	}
 
@@ -317,14 +338,14 @@ func validateMountPath(flag, raw, mountPath string, cache bool, seen []sandboxPa
 func pathConflictError(entry, previous sandboxPath, same bool) error {
 	if entry.cache && previous.cache {
 		if same {
-			return fmt.Errorf("--%s %q declares the same cache as --%s %q", entry.flag, entry.raw, previous.flag, previous.raw)
+			return fmt.Errorf("%s %q declares the same cache as %s %q", entry.flag, entry.raw, previous.flag, previous.raw)
 		}
-		return fmt.Errorf("--%s %q overlaps the cache of --%s %q; declare only the outer path", entry.flag, entry.raw, previous.flag, previous.raw)
+		return fmt.Errorf("%s %q overlaps the cache of %s %q; declare only the outer path", entry.flag, entry.raw, previous.flag, previous.raw)
 	}
 	relation := "overlaps"
 	if same {
 		relation = "uses the same path as"
 	}
-	return fmt.Errorf("--%s %q %s --%s %q; give the mount a path that neither contains nor is inside another --volume or --mount",
+	return fmt.Errorf("%s %q %s %s %q; give the mount a path that neither contains nor is inside another --volume or --mount",
 		entry.flag, entry.raw, relation, previous.flag, previous.raw)
 }

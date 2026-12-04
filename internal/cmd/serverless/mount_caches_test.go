@@ -14,9 +14,10 @@ import (
 )
 
 const (
-	testModelsPath   = "/models"
-	testCacheMount   = "kind=cache,mountPath=/weights"
-	testAppCacheJSON = `[{"kind":"cache","mountPath":"/weights"}]`
+	testOtherCacheMount = "kind=cache,mountPath=/other"
+	testModelsPath      = "/models"
+	testCacheMount      = "kind=cache,mountPath=/weights"
+	testAppCacheJSON    = `[{"kind":"cache","mountPath":"/weights"}]`
 )
 
 // parseMountSpecCase is one --mount value and what it should read as.
@@ -226,7 +227,7 @@ func TestDeployUpdateRefusesANewCache(t *testing.T) {
 	}
 	stub.serve()
 
-	_, err := runMountDeploy(t, sourceArgs(t, testMountFlag, "kind=cache,mountPath=/other")...)
+	_, err := runMountDeploy(t, sourceArgs(t, testMountFlag, testOtherCacheMount)...)
 	if err == nil || !strings.Contains(err.Error(), cachesSetAtCreate) {
 		t.Fatalf("err = %v, want %q", err, cachesSetAtCreate)
 	}
@@ -334,7 +335,7 @@ func TestManifestMounts(t *testing.T) {
 volumes:
   - /legacy
 `)
-	if got, want := strings.Join(manifest.mountFlags(), " "), "kind=cache,mountPath=/weights kind=volume,name=model-weights,mountPath=/models,readOnly=true"; got != want {
+	if got, want := strings.Join(append(manifest.mountFlagsOfKind(true), manifest.mountFlagsOfKind(false)...), " "), "kind=cache,mountPath=/weights kind=volume,name=model-weights,mountPath=/models,readOnly=true"; got != want {
 		t.Fatalf("mountFlags = %q, want %q", got, want)
 	}
 	if len(manifest.Volumes) != 1 || manifest.Volumes[0] != "/legacy" {
@@ -462,6 +463,7 @@ type fromMountsCase struct {
 func TestDeployFromFlagsReplaceTheManifestsMountsByKind(t *testing.T) {
 	const head = "configVersion: 1\nid: " + testAppID + "\nsource:\n  type: code\n  entry: " + testModelFile + "\ncompute:\n  gpuType: " + testGPUType + "\n"
 	const cacheManifest = head + "mounts:\n  - kind: cache\n    mountPath: /weights\n"
+	const bothManifest = cacheManifest + "  - kind: volume\n    name: " + testVolume + "\n    mountPath: /models\n"
 	for _, tc := range []fromMountsCase{
 		{
 			name:     "the manifest alone",
@@ -477,7 +479,7 @@ func TestDeployFromFlagsReplaceTheManifestsMountsByKind(t *testing.T) {
 		{
 			name:     "a cache replaces the manifest's cache",
 			manifest: cacheManifest,
-			flags:    []string{testMountFlag, "kind=cache,mountPath=/other"},
+			flags:    []string{testMountFlag, testOtherCacheMount},
 			want:     "cache::/other",
 		},
 		{
@@ -485,6 +487,18 @@ func TestDeployFromFlagsReplaceTheManifestsMountsByKind(t *testing.T) {
 			manifest: cacheManifest,
 			flags:    []string{testVolumeFlag, "/other"},
 			want:     "cache::/other",
+		},
+		{
+			name:     "a cache keeps the manifest's Shared Volume",
+			manifest: bothManifest,
+			flags:    []string{testMountFlag, testOtherCacheMount},
+			want:     "cache::/other,volume:model-weights:/models",
+		},
+		{
+			name:     "a Shared Volume replaces the manifest's and keeps its cache",
+			manifest: bothManifest,
+			flags:    []string{testMountFlag, "tokenizer:/tok"},
+			want:     "volume:tokenizer:/tok,cache::/weights",
 		},
 		{
 			name:     "the deprecated volumes key",
@@ -512,7 +526,7 @@ func TestDeployFromFlagsReplaceTheManifestsMountsByKind(t *testing.T) {
 // judged together, under --volume's name.
 func TestUpdateNamesACacheItDoesNotHoldOnce(t *testing.T) {
 	cmd := newDeployCmd(nil)
-	if err := cmd.ParseFlags([]string{testVolumeFlag, testVolumePath, testMountFlag, "kind=cache,mountPath=/other"}); err != nil {
+	if err := cmd.ParseFlags([]string{testVolumeFlag, testVolumePath, testMountFlag, testOtherCacheMount}); err != nil {
 		t.Fatalf("ParseFlags: %v", err)
 	}
 	app := &serverlessapi.App{
@@ -524,5 +538,30 @@ func TestUpdateNamesACacheItDoesNotHoldOnce(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), testVolumeFlag) || strings.Contains(err.Error(), "--"+mountFlag+" kind=cache") ||
 		strings.Count(err.Error(), cachesSetAtCreate) != 1 {
 		t.Fatalf("err = %v, want --volume named once with the hint once", err)
+	}
+}
+
+// TestDeployFromNamesTheManifestInAConflict: an entry the deploy kept from
+// runware.yaml is named by its key, not as a flag the person never typed.
+func TestDeployFromNamesTheManifestInAConflict(t *testing.T) {
+	const manifest = "configVersion: 1\nid: " + testAppID + "\nsource:\n  type: code\n  entry: " + testModelFile +
+		"\ncompute:\n  gpuType: " + testGPUType + "\nmounts:\n  - kind: cache\n    mountPath: /weights\n"
+	from := serveArchive(t, buildTestArchive(t, []archiveEntry{
+		{
+			name: manifestFile,
+			body: manifest,
+		},
+		{
+			name: testModelFile,
+			body: testPySource,
+		},
+	}))
+	cmd := newDeployCmd(log.New(io.Discard))
+	cmd.SetOut(io.Discard)
+	cmd.SetErr(io.Discard)
+	cmd.SetArgs([]string{testFromFlag, from, testMountFlag, "model-weights:/weights"})
+	err := cmd.Execute()
+	if err == nil || !strings.Contains(err.Error(), manifestFile+" mounts") || strings.Contains(err.Error(), `--mount "kind=cache`) {
+		t.Fatalf("err = %v, want the conflict to name %s mounts", err, manifestFile)
 	}
 }

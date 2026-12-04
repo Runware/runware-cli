@@ -1015,7 +1015,7 @@ func TestValidateUpdateDeployFlagsAcceptsAStoredValue(t *testing.T) {
 		{name: "volume the app does not have", flags: []string{testVolumeFlag, testVolumePath}, wantErr: testVolumeFlag},
 		{name: "volume the app has", flags: []string{testVolumeFlag, testVolumePath + "/"}, app: cached},
 		{name: "cache mount the app has", flags: []string{"--" + mountFlag, "kind=cache,mountPath=" + testVolumePath}, app: cached},
-		{name: "cache mount the app does not have", flags: []string{"--" + mountFlag, "kind=cache,mountPath=/other"}, app: cached, wantErr: "--" + mountFlag + " kind=cache"},
+		{name: "cache mount the app does not have", flags: []string{"--" + mountFlag, testOtherCacheMount}, app: cached, wantErr: "--" + mountFlag + " kind=cache"},
 		{name: "Shared Volume mount on an update", flags: []string{"--" + mountFlag, "model-weights:/models"}, app: cached},
 	}
 	for _, tc := range cases {

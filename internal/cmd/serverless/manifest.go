@@ -275,15 +275,6 @@ func (m deployManifest) localSource(dir string) (args []string, srcDir, containe
 	return []string{m.Source.Entry}, dir, ""
 }
 
-// mountFlags renders the mounts the way --mount takes them.
-func (m deployManifest) mountFlags() []string {
-	out := make([]string, 0, len(m.Mounts))
-	for _, mount := range m.Mounts {
-		out = append(out, mount.flag())
-	}
-	return out
-}
-
 // mountFlagsOfKind renders the caches, or else the Shared Volume mounts, the
 // way --mount takes them.
 func (m deployManifest) mountFlagsOfKind(caches bool) []string {
