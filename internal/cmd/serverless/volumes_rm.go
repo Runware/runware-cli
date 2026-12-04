@@ -135,15 +135,30 @@ func volumeRemoveError(cmd *cobra.Command, client *serverlessapi.Client, err err
 		}
 	}
 	unchanged := "nothing was removed"
-	if _, retried := errors.AsType[*serverlessapi.RemovalRetriedError](err); retried {
-		unchanged = "an earlier attempt may have been applied; check with 'volumes files' or run the command again"
+	_, retried := errors.AsType[*serverlessapi.RemovalRetriedError](err)
+	if retried {
+		unchanged = removalMayHaveApplied
 	}
-	return volumeError(cmd, client, err, volumeOperation{
+	explained := volumeError(cmd, client, err, volumeOperation{
 		action:    "Removing Volume files",
 		name:      name,
 		unchanged: unchanged,
 	})
+	//nolint:errorlint // identity check: did volumeError pass err through unexplained?
+	if !retried || explained != err {
+		return explained
+	}
+	// volumeError passed err through, so the warning is added here: in the
+	// message of an API error, which text and structured output both print.
+	if re, ok := errors.AsType[*transport.RunwareError](err); ok {
+		return withMessage(re, re.Message+"; "+removalMayHaveApplied)
+	}
+	return fmt.Errorf("%w; %s", err, removalMayHaveApplied)
 }
+
+// removalMayHaveApplied is what a failed removal tells the user once it was
+// sent more than once.
+const removalMayHaveApplied = "an earlier attempt may have been applied; check with 'volumes files' or run the command again"
 
 // volumeRemovedResult is what a removal did. JSON and YAML print the API's
 // answer; the table adds the Volume's name and environment and how many of

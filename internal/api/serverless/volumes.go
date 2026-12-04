@@ -260,6 +260,13 @@ func (c *Client) RemoveVolumeFiles(ctx context.Context, name string, body Volume
 		Environment: c.environmentParam(),
 	}
 	delay := removeVolumeFilesRetryDelay
+	// failed marks err as uncertain once more than one attempt was sent.
+	failed := func(attempt int, err error) error {
+		if attempt > 1 {
+			return &RemovalRetriedError{Attempts: attempt, Err: err}
+		}
+		return err
+	}
 	for attempt := 1; ; attempt++ {
 		resp, err := c.inner.RemoveVolumeFilesWithResponse(ctx, name, &params, body)
 		retry := false
@@ -273,21 +280,18 @@ func (c *Client) RemoveVolumeFiles(ctx context.Context, name string, body Volume
 			case resp.StatusCode() == http.StatusOK && resp.JSON200 != nil:
 				return resp.JSON200, nil
 			case resp.StatusCode() == http.StatusOK:
-				return nil, errors.New("remove volume files: empty 200 response")
+				return nil, failed(attempt, errors.New("remove volume files: empty 200 response"))
 			default:
 				err = problemFromBody(resp.Body, resp.StatusCode())
 				retry = retryableRemovalStatus(resp.StatusCode())
 			}
 		}
 		if !retry || attempt >= removeVolumeFilesAttempts {
-			if attempt > 1 {
-				err = &RemovalRetriedError{Attempts: attempt, Err: err}
-			}
-			return nil, err
+			return nil, failed(attempt, err)
 		}
 		select {
 		case <-ctx.Done():
-			return nil, err
+			return nil, failed(attempt, err)
 		case <-time.After(delay):
 		}
 		delay *= 2

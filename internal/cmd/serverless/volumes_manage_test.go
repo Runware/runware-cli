@@ -1803,6 +1803,24 @@ func TestVolumesRmAfterARetryDoesNotClaimNothingWasRemoved(t *testing.T) {
 	}
 }
 
+func TestVolumesRmWarnsAfterRetriesRunOut(t *testing.T) {
+	gone := stubResponse{status: http.StatusBadGateway, body: `{"type":"about:blank","title":"Bad Gateway","status":502}`}
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"POST " + testRemovePath: {gone, gone, gone},
+	})
+
+	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin")
+
+	requireErr(t, run, "may have been applied")
+	re, ok := errors.AsType[*transport.RunwareError](run.err)
+	if !ok || !strings.Contains(re.Message, "may have been applied") {
+		t.Errorf("err = %#v, want an API error whose message warns, for structured output", run.err)
+	}
+	if n := len(api.sent(http.MethodPost, testRemovePath)); n != 3 {
+		t.Fatalf("requests = %d, want 3", n)
+	}
+}
+
 func TestVolumesRmExplainsAFolderRefusal(t *testing.T) {
 	api := newVolumeAPI(t, map[string][]stubResponse{
 		"POST " + testRemovePath: answer(http.StatusConflict, testFolderRefused),

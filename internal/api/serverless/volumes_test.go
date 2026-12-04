@@ -3,9 +3,11 @@ package serverless
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -44,5 +46,60 @@ func TestAllVolumeReferencesReturnsNothingWhenPagingFails(t *testing.T) {
 	}
 	if refs != nil {
 		t.Fatalf("refs = %+v, want none: the pages read before the error are incomplete", refs)
+	}
+}
+
+// removalTransport answers removal requests from statuses in order, with
+// Content-Type text/plain so a 200 decodes to no result, and calls after once
+// it has answered the last status.
+type removalTransport struct {
+	statuses []int
+	sent     int
+	after    func()
+}
+
+func (rt *removalTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	status := rt.statuses[rt.sent]
+	rt.sent++
+	if rt.sent == len(rt.statuses) && rt.after != nil {
+		rt.after()
+	}
+	return &http.Response{
+		StatusCode: status,
+		Header:     http.Header{"Content-Type": []string{"text/plain"}},
+		Body:       io.NopCloser(strings.NewReader("")),
+		Request:    r,
+	}, nil
+}
+
+func TestRemoveVolumeFilesMarksAnErrorAfterARetryAsUncertain(t *testing.T) {
+	cases := map[string]struct {
+		statuses []int
+		cancel   bool
+	}{
+		"200 without a result after a retry":  {statuses: []int{http.StatusBadGateway, http.StatusOK}},
+		"cancelled while waiting to retry":    {statuses: []int{http.StatusBadGateway, http.StatusBadGateway}, cancel: true},
+		"gateway statuses until out of tries": {statuses: []int{http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout}},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			rt := &removalTransport{statuses: tc.statuses}
+			if tc.cancel {
+				rt.after = cancel
+			}
+			c := newClient("test-key", "https://api.test", slog.Default(), &http.Client{Transport: rt})
+
+			_, err := c.RemoveVolumeFiles(ctx, "model-weights", VolumeFileRemoval{})
+
+			retried, ok := errors.AsType[*RemovalRetriedError](err)
+			if !ok {
+				t.Fatalf("err = %v, want a *RemovalRetriedError", err)
+			}
+			if retried.Attempts != len(tc.statuses) {
+				t.Errorf("attempts = %d, want %d", retried.Attempts, len(tc.statuses))
+			}
+		})
 	}
 }
