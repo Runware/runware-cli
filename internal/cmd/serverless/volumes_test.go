@@ -34,6 +34,8 @@ const (
 	// testMissingVolume is a Volume the fake API does not hold.
 	testMissingVolume = "no-such-volume"
 	testNotFound      = "not found"
+	// testNotEnabled is what a line says when Shared Volumes are not enabled.
+	testNotEnabled = "not enabled"
 )
 
 var testTree = map[string]string{
@@ -827,7 +829,7 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 			name:  "Volume not found",
 			args:  []string{testMissingVolume},
 			wants: []string{testMissingVolume, testNotFound, testEnvFlag},
-			avoid: []string{"not enabled"},
+			avoid: []string{testNotEnabled},
 		},
 		{
 			name:  "Volumes not enabled for the organization",
@@ -846,19 +848,27 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 			// say the environment exists and only the Volume is missing.
 			name:  "Volume not found in an unknown environment",
 			args:  []string{testMissingVolume, testEnvFlag, "no-such-env"},
-			wants: []string{testMissingVolume, testNotFound, "or Shared Volumes is not enabled", testEnvFlag},
+			wants: []string{testMissingVolume, testNotFound, "that environment does not exist", testEnvFlag},
+			avoid: []string{testNotEnabled},
+		},
+		{
+			name:  "Volume not found in a known environment",
+			args:  []string{testMissingVolume, testEnvFlag, testEnvironment},
+			setup: func(f *putFake, _ string) { f.environments = []string{testEnvironment} },
+			wants: []string{testMissingVolume, testNotFound, "environment " + testEnvironment, testEnvFlag},
+			avoid: []string{testNotEnabled, "does not exist"},
 		},
 		{
 			name:  "Volume gone by the declaration",
 			setup: func(f *putFake, _ string) { f.missingOnDeclare = true },
 			wants: []string{testVolume, testNotFound},
-			avoid: []string{"not enabled"},
+			avoid: []string{testNotEnabled},
 		},
 		{
 			name:  "file unknown at its completion",
 			setup: func(f *putFake, _ string) { f.missingOnComplete = true },
 			wants: []string{"complete the file", "file not found"},
-			avoid: []string{"not enabled"},
+			avoid: []string{testNotEnabled},
 		},
 		{
 			name:  "file over maxFileBytes",

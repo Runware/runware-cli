@@ -29,6 +29,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/google/uuid"
+	serverlessapi "github.com/runware/runware-cli/internal/api/serverless"
 	"github.com/runware/runware-cli/internal/config"
 	"github.com/runware/runware-cli/internal/coredump"
 	"github.com/runware/runware-cli/internal/volumes/put"
@@ -135,15 +136,16 @@ type putFake struct {
 	refusePart         bool
 	partRefusalStatus  int // the status of a refused part; 403 when zero
 	refuseComplete     bool
-	closeOnComplete    bool // file completion answers that the session is not open
-	missingOnDeclare   bool // declaration answers that the Volume is not found
-	missingOnComplete  bool // file completion answers that the file is not found
-	refuseOpenStatus   int  // opening the session answers this status when set
-	refuseAbortStatus  int  // aborting the session answers this status when set
-	keyRevoked         bool // every Volumes API call answers 401, as for a revoked key
-	noAccess           bool // the organization has no Shared Volumes access: the settings say so, and every other Volumes route answers 404
-	settingsStatus     int  // the settings answer this status when set
-	shortDeclaration   bool // the declaration answers one file fewer than declared
+	closeOnComplete    bool     // file completion answers that the session is not open
+	missingOnDeclare   bool     // declaration answers that the Volume is not found
+	missingOnComplete  bool     // file completion answers that the file is not found
+	refuseOpenStatus   int      // opening the session answers this status when set
+	refuseAbortStatus  int      // aborting the session answers this status when set
+	keyRevoked         bool     // every Volumes API call answers 401, as for a revoked key
+	noAccess           bool     // the organization has no Shared Volumes access: the settings say so, and every other Volumes route answers 404
+	settingsStatus     int      // the settings answer this status when set
+	environments       []string // the non-production environments the environment read finds; any other answers 404
+	shortDeclaration   bool     // the declaration answers one file fewer than declared
 	changeBetweenPages bool
 	pagesChanged       bool
 	onDeclare          func()
@@ -410,6 +412,10 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if f.noAccess {
 		writeProblem(w, http.StatusNotFound, slugNotFound, "no route", nil)
+		return
+	}
+	if len(seg) == 2 && seg[0] == "environments" && r.Method == http.MethodGet && slices.Contains(f.environments, seg[1]) {
+		writeJSON(w, http.StatusOK, serverlessapi.Environment{Name: seg[1]})
 		return
 	}
 	if len(seg) == 1 && seg[0] == "volumes-key-pair" && r.Method == http.MethodGet {

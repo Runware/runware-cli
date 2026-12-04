@@ -236,8 +236,10 @@ func putCause(err error) error {
 
 // explainPutError names the cause of a Volume's 404 from the settings, which
 // answer every organization: every other Volume route answers an organization
-// without access with the 404 of an unknown path. When the settings cannot be
-// read, or the environment is not known to exist, the line keeps both causes.
+// without access with the 404 of an unknown path, and an unknown environment
+// answers 404 too, so a missing Volume is named alone only once its environment
+// is known to exist. When the settings cannot be read, the line keeps both
+// causes.
 func explainPutError(ctx context.Context, client *serverlessapi.Client, volume put.VolumeRef, err error) error {
 	cause := putCause(err)
 	if p, ok := errors.AsType[*put.ProblemError](cause); ok && p.Slug == volumeSlugUploadNotOpen {
@@ -260,6 +262,8 @@ func explainPutError(ctx context.Context, client *serverlessapi.Client, volume p
 		return fmt.Errorf("%s (%w)", volumesNotEnabled(""), err)
 	case settingsErr == nil && environmentExists(ctx, client, env):
 		return fmt.Errorf("volume %q was not found in environment %s; check the name and --env (%w)", volume.Name, env, err)
+	case settingsErr == nil:
+		return fmt.Errorf("volume %q was not found in environment %s, or that environment does not exist; check the name and --env (%w)", volume.Name, env, err)
 	}
 	return fmt.Errorf("volume %q was not found in environment %s, or Shared Volumes is not enabled for the organization; check the name and --env (%w)", volume.Name, env, err)
 }
