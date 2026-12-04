@@ -192,7 +192,9 @@ runware serverless deploy [file] [flags]
       --max-workers int32             Maximum number of workers (default 1)
       --min-available-workers int32   Minimum idle workers kept as a buffer
       --min-workers int32             Minimum number of workers
+      --mount stringArray             Shared Volume of the same environment to mount read-only, as <volume>:<path>; replaces the mounts on an update (repeatable)
       --name string                   Display name (defaults to --id)
+      --no-mounts                     Remove every Shared Volume mount of an existing application
       --poll-interval duration        Polling interval when waiting for the application (default 2s)
       --region string                 Region for a new app (default: global; see 'serverless regions list'); create only
       --requirement stringArray       Additional pip package to install (repeatable; code deploys only)

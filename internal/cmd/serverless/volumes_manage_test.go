@@ -294,10 +294,10 @@ func requireErr(t *testing.T, run volumesRun, want ...string) {
 	}
 }
 
-func TestVolumesGroupIsHiddenAndExplainsTheLifecycle(t *testing.T) {
+func TestVolumesGroupIsVisibleAndExplainsTheLifecycle(t *testing.T) {
 	cmd := newVolumesCmd(log.New(io.Discard))
-	if !cmd.Hidden {
-		t.Fatal("volumes is visible before release")
+	if cmd.Hidden {
+		t.Fatal("the volumes group is hidden")
 	}
 	long := oneLine(cmd.Long)
 	for _, want := range []string{"beta", "Shared Volumes enabled", "volumes create", "volumes put", "deploy --mount", "read-only", "latest files when they start", "does not bring back older files", "volumes rm", "deploy --volume"} {
@@ -1007,9 +1007,14 @@ func TestVolumesFilesKeepsTheRetryAdviceAfterStaleCursors(t *testing.T) {
 	}
 }
 
-func TestVolumesDeleteHelpSaysWhichVolumesAnOlderAPIDeletes(t *testing.T) {
+func TestVolumesDeleteHelpSaysWhatBlocksADelete(t *testing.T) {
 	long := oneLine(newVolumesDeleteCmd(log.New(io.Discard)).Long)
-	requireOutput(t, long, "An older API release deletes only", "never had files published", "no app version uses", "501 Not Implemented")
+	requireOutput(t, long, "is not deleted", "asks first", "lose their rollback")
+	for _, stale := range []string{"older API release", "501"} {
+		if strings.Contains(long, stale) {
+			t.Fatalf("help still describes an older API release:\n%s", long)
+		}
+	}
 	if strings.Contains(long, "For now") {
 		t.Fatalf("help still says the API never deletes a published Volume:\n%s", long)
 	}
@@ -1390,7 +1395,7 @@ func TestVolumesErrorsSayWhatToDoNext(t *testing.T) {
 				"GET " + testVolumesPath:    answer(http.StatusNotFound, testNoRoute),
 				"GET " + testVolumeSettings: ok(testSettingsDisabled),
 			},
-			want: []string{"not enabled for this organization", "volumes settings"},
+			want: []string{"in beta", "not enabled for this organization", "volumes settings"},
 		},
 		{
 			name: "beta switch off on create",

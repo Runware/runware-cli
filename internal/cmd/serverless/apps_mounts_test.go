@@ -355,16 +355,12 @@ func TestDeployPrintsTheSentMountsApartFromTheApp(t *testing.T) {
 	}
 }
 
-// Shared Volumes are in a closed beta: the flags work but stay out of the help.
-func TestDeployHidesTheMountFlags(t *testing.T) {
+func TestDeployShowsTheMountFlags(t *testing.T) {
 	cmd := newDeployCmd(log.New(io.Discard))
 	for _, name := range []string{mountFlag, noMountsFlag} {
-		if !cmd.Flags().Lookup(name).Hidden {
-			t.Errorf("--%s is visible", name)
+		if cmd.Flags().Lookup(name).Hidden {
+			t.Errorf("--%s is hidden", name)
 		}
-	}
-	if help := cmd.Long + cmd.Example; strings.Contains(help, "--mount") || strings.Contains(help, "--no-mounts") {
-		t.Errorf("help names a hidden mount flag")
 	}
 }
 

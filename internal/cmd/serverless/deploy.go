@@ -671,9 +671,6 @@ paths and an invoke example once the application is active.`,
 	cmd.Flags().StringArrayVar(&mounts, mountFlag, nil, "Shared Volume of the same environment to mount read-only, as <volume>:<path>; replaces the mounts on an update (repeatable)")
 	cmd.Flags().BoolVar(&removeMounts, noMountsFlag, false, "Remove every Shared Volume mount of an existing application")
 	cmd.MarkFlagsMutuallyExclusive(mountFlag, noMountsFlag)
-	// Shared Volumes are in a closed beta, and the CLI cannot fill one yet.
-	_ = cmd.Flags().MarkHidden(mountFlag)
-	_ = cmd.Flags().MarkHidden(noMountsFlag)
 	cmd.Flags().StringArrayVar(&secrets, "secret", nil, "Secret of the same environment to attach at create, as NAME or NAME=ENV_VAR (repeatable)")
 	cmd.Flags().StringArrayVar(&envVars, envVarFlag, nil, "Environment variable as KEY=VALUE (repeatable)")
 	cmd.Flags().StringArrayVar(&envFiles, "env-file", nil, "File of KEY=VALUE lines to read environment variables from (repeatable)")

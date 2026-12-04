@@ -31,6 +31,9 @@ import (
 const (
 	testVolume  = "model-weights"
 	testVolume2 = "model-weights-copy"
+	// testMissingVolume is a Volume the fake API does not hold.
+	testMissingVolume = "no-such-volume"
+	testNotFound      = "not found"
 )
 
 var testTree = map[string]string{
@@ -85,14 +88,14 @@ func hasCall(calls []string, prefix, contains string) bool {
 	return false
 }
 
-func TestVolumesPutIsRegisteredInTheHiddenVolumesGroup(t *testing.T) {
+func TestVolumesPutIsRegisteredInTheVolumesGroup(t *testing.T) {
 	root := NewCmd(log.New(io.Discard))
 	put, _, err := root.Find([]string{segVolumes, putUse})
 	if err != nil || put.Name() != "put" {
 		t.Fatalf("volumes put is not registered: %v", err)
 	}
-	if !put.Parent().Hidden {
-		t.Error("the volumes group is not hidden")
+	if put.Parent().Hidden {
+		t.Error("the volumes group is hidden")
 	}
 	for _, flag := range []string{toFlag, concurrencyFlag, environmentFlag} {
 		if put.Flags().Lookup(flag) == nil {
@@ -821,14 +824,28 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 		avoid []string
 	}{
 		{
-			name:  "Volume not found or not enabled",
-			args:  []string{"no-such-volume"},
-			wants: []string{"no-such-volume", "not found", "not enabled", testEnvFlag},
+			name:  "Volume not found",
+			args:  []string{testMissingVolume},
+			wants: []string{testMissingVolume, testNotFound, testEnvFlag},
+			avoid: []string{"not enabled"},
+		},
+		{
+			name:  "Volumes not enabled for the organization",
+			setup: func(f *putFake, _ string) { f.noAccess = true },
+			wants: []string{"in beta", "not enabled for this organization", "volumes settings"},
+			avoid: []string{"was not found"},
+		},
+		{
+			name:  "Volume not found and settings unreadable",
+			args:  []string{testMissingVolume},
+			setup: func(f *putFake, _ string) { f.settingsStatus = http.StatusInternalServerError },
+			wants: []string{testMissingVolume, testNotFound, "or Shared Volumes is not enabled", testEnvFlag},
 		},
 		{
 			name:  "Volume gone by the declaration",
 			setup: func(f *putFake, _ string) { f.missingOnDeclare = true },
-			wants: []string{testVolume, "not found", "not enabled"},
+			wants: []string{testVolume, testNotFound},
+			avoid: []string{"not enabled"},
 		},
 		{
 			name:  "file unknown at its completion",
