@@ -2,6 +2,7 @@ package serverless
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -510,6 +511,11 @@ paths and an invoke example once the application is active.`,
 			if !update && removeMounts {
 				return fmt.Errorf("--%s applies to an existing application; %s does not exist yet", noMountsFlag, id)
 			}
+			if appMounts != nil && len(*appMounts) > 0 {
+				if err := requireVolumesAvailable(cmd.Context(), client); err != nil {
+					return err
+				}
+			}
 
 			// The set the app serves now, to compare against what the new version
 			// publishes. Only on an update we will wait for: a create has no
@@ -674,8 +680,8 @@ paths and an invoke example once the application is active.`,
 	cmd.Flags().StringVar(&containerDir, "container", "", "Directory whose root contains Dockerfile and container.yaml")
 	cmd.Flags().StringVar(&from, "from", "", "URL of a packaged source to fetch and deploy as a new application, reading its "+manifestFile)
 	cmd.Flags().StringArrayVar(&volumes, volumeFlag, nil, "Absolute path inside the app for a node-local cache directory; immutable after create (repeatable)")
-	cmd.Flags().StringArrayVar(&mounts, mountFlag, nil, "Shared Volume of the same environment to mount read-only, as <volume>:<path>; replaces the mounts on an update (repeatable)")
-	cmd.Flags().BoolVar(&removeMounts, noMountsFlag, false, "Remove every Shared Volume mount of an existing application")
+	cmd.Flags().StringArrayVar(&mounts, mountFlag, nil, "Shared Volume of the same environment to mount read-only, as <volume>:<path>; replaces the mounts on an update (repeatable; beta)")
+	cmd.Flags().BoolVar(&removeMounts, noMountsFlag, false, "Remove every Shared Volume mount of an existing application (beta)")
 	cmd.MarkFlagsMutuallyExclusive(mountFlag, noMountsFlag)
 	cmd.Flags().StringArrayVar(&secrets, "secret", nil, "Secret of the same environment to attach at create, as NAME or NAME=ENV_VAR (repeatable)")
 	cmd.Flags().StringArrayVar(&envVars, envVarFlag, nil, "Environment variable as KEY=VALUE (repeatable)")
@@ -1228,4 +1234,16 @@ func latestBuildError(ctx context.Context, client *serverlessapi.Client, appID s
 		}
 	}
 	return ""
+}
+
+// requireVolumesAvailable refuses a deploy with mounts before the source is
+// uploaded when the settings say the organization has no Shared Volumes, which
+// the API would answer only after the upload. A failed read leaves the answer
+// to the API.
+func requireVolumesAvailable(ctx context.Context, client *serverlessapi.Client) error {
+	settings, err := client.GetVolumeSettings(ctx)
+	if err == nil && !settings.Available {
+		return errors.New(volumesNotEnabled("; nothing was deployed"))
+	}
+	return nil
 }

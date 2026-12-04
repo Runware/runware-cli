@@ -40,6 +40,9 @@ type mountStub struct {
 	appMounts string
 	// unpinned makes the app read return a null activeVersionId.
 	unpinned bool
+	// noAccess makes the Shared Volume settings say the organization has no
+	// access.
+	noAccess bool
 	// status is what the app read and write answer; active when empty.
 	status string
 	// versions and workers are the list bodies the stub serves.
@@ -62,6 +65,13 @@ func (s *mountStub) serve() {
 		}
 		appPath := testAppsPath + "/" + testAppID
 		switch {
+		case r.Method == http.MethodGet && r.URL.Path == testVolumeSettings:
+			body := testSettingsEnabled
+			if s.noAccess {
+				body = testSettingsDisabled
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, body)
 		case r.Method == http.MethodGet && r.URL.Path == appPath:
 			if !s.exists {
 				w.Header().Set("Content-Type", "application/problem+json")
@@ -502,6 +512,25 @@ func TestDeployRefusesMountMistakesBeforeAnyRequest(t *testing.T) {
 
 // A refusal the CLI cannot foresee, such as a missing Volume, exits nonzero
 // with the API's reason and the field it points at.
+// TestDeployRefusesMountsWithoutAccessBeforeTheUpload: an organization without
+// Shared Volumes learns it before its source is uploaded, and nothing is
+// written.
+func TestDeployRefusesMountsWithoutAccessBeforeTheUpload(t *testing.T) {
+	stub := &mountStub{
+		t:        t,
+		noAccess: true,
+	}
+	stub.serve()
+
+	_, err := runMountDeploy(t, sourceArgs(t, testGPUTypeFlag, testGPUType, testMountFlag, testMountWeights)...)
+	if err == nil || !strings.Contains(err.Error(), "not enabled for this organization") || !strings.Contains(err.Error(), "nothing was deployed") {
+		t.Fatalf("err = %v, want the refusal that Shared Volumes are not enabled", err)
+	}
+	if stub.uploads != 0 || stub.write != nil {
+		t.Fatalf("uploads = %d, write = %v, want neither", stub.uploads, stub.write)
+	}
+}
+
 func TestDeployReportsTheAPIRefusalOfAMount(t *testing.T) {
 	stub := &mountStub{
 		t:      t,
