@@ -63,8 +63,9 @@ reads that file, and deploys what it describes, so a published example deploys
 in one command instead of a clone and a command. Flags still win over the
 file, so the same archive goes to another GPU type or another --id without
 being edited first. An --env-var or --env-file sets one key over the
-manifest's and leaves the rest, while --mount, --volume, --requirement and
---secret replace the manifest's whole list, and --extra-index-url adds to the manifest
+manifest's and leaves the rest, a cache from --mount or --volume replaces the
+manifest's caches and a Shared Volume --mount its Shared Volume mounts, while
+--requirement and --secret replace the manifest's whole list, and --extra-index-url adds to the manifest
 requirements. The archive supplies the source directory,
 so --from cannot be combined with an entry file, --container, or --src-dir.
 

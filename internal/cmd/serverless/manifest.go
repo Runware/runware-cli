@@ -284,6 +284,18 @@ func (m deployManifest) mountFlags() []string {
 	return out
 }
 
+// mountFlagsOfKind renders the caches, or else the Shared Volume mounts, the
+// way --mount takes them.
+func (m deployManifest) mountFlagsOfKind(caches bool) []string {
+	var out []string
+	for _, mount := range m.Mounts {
+		if (mount.Kind == string(serverlessapi.VolumeMountKindCache)) == caches {
+			out = append(out, mount.flag())
+		}
+	}
+	return out
+}
+
 // secretFlags renders the secrets the way --secret takes them.
 func (m deployManifest) secretFlags() []string {
 	out := make([]string, 0, len(m.Secrets))

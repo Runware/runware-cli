@@ -962,7 +962,12 @@ func TestValidateUpdateDeployFlagsAcceptsAStoredValue(t *testing.T) {
 	}
 	// cached is an app whose read returns one cache.
 	cached := &serverlessapi.App{
-		Mounts: &[]serverlessapi.VolumeMount{{Kind: serverlessapi.VolumeMountKindCache, MountPath: testVolumePath}},
+		Mounts: &[]serverlessapi.VolumeMount{
+			{
+				Kind:      serverlessapi.VolumeMountKindCache,
+				MountPath: testVolumePath,
+			},
+		},
 	}
 
 	cases := []struct {

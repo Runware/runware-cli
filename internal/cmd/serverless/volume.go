@@ -107,7 +107,7 @@ func isCacheMount(mount serverlessapi.VolumeMount) bool {
 // would leave no answer to which one owns the shared subtree.
 //
 // On an update the request carries only the Shared Volume entries; the caches
-// were checked against the app's own (cachesMatchApp), and an overlap with
+// were checked against the app's own (requestedCachesHeld), and an overlap with
 // those is left to the server.
 func buildSandboxPaths(volumePaths, mountSpecs []string) (sandboxMounts, error) {
 	if total := len(volumePaths) + len(mountSpecs); total > maxVolumes {

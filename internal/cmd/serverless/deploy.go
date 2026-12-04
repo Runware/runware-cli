@@ -266,8 +266,9 @@ reads that file, and deploys what it describes, so a published example deploys
 in one command instead of a clone and a command. Flags still win over the
 file, so the same archive goes to another GPU type or another --id without
 being edited first. An --env-var or --env-file sets one key over the
-manifest's and leaves the rest, while --mount, --volume, --requirement and
---secret replace the manifest's whole list, and --extra-index-url adds to the manifest
+manifest's and leaves the rest, a cache from --mount or --volume replaces the
+manifest's caches and a Shared Volume --mount its Shared Volume mounts, while
+--requirement and --secret replace the manifest's whole list, and --extra-index-url adds to the manifest
 requirements. The archive supplies the source directory,
 so --from cannot be combined with an entry file, --container, or --src-dir.
 
@@ -437,14 +438,22 @@ paths and an invoke example once the application is active.`,
 				if !cmd.Flags().Changed("requirement") {
 					requirements = manifest.Build.Requirements
 				}
-				if !cmd.Flags().Changed(volumeFlag) {
+				// Flags replace the manifest's entries of their own kind:
+				// caches replace its caches, from volumes and mounts alike,
+				// and Shared Volume mounts its Shared Volume mounts. Adding a
+				// Shared Volume to an example then keeps the example's cache,
+				// which could not be added once the app exists.
+				flagCaches, flagVolumes := mountKindsOf(mounts)
+				flagCaches = flagCaches || cmd.Flags().Changed(volumeFlag)
+				if !flagCaches {
 					volumes = manifest.Volumes
 					if len(volumes) > 0 {
 						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s: volumes is deprecated; declare each cache under mounts with kind: cache\n", manifestFile)
 					}
+					mounts = append(mounts, manifest.mountFlagsOfKind(true)...)
 				}
-				if !cmd.Flags().Changed(mountFlag) {
-					mounts = manifest.mountFlags()
+				if !flagVolumes {
+					mounts = append(mounts, manifest.mountFlagsOfKind(false)...)
 				}
 				// The map itself, not rendered as KEY=VALUE: a value that
 				// legitimately carries quotes would be unquoted a second time
@@ -1277,8 +1286,8 @@ func latestBuildError(ctx context.Context, client *serverlessapi.Client, appID s
 	return ""
 }
 
-// requireVolumesAvailable refuses a deploy with mounts before the source is
-// uploaded when the settings say the organization has no Shared Volumes, which
+// requireVolumesAvailable refuses a deploy with Shared Volume mounts before the
+// source is uploaded when the settings say the organization has no Shared Volumes, which
 // the API would answer only after the upload, with a 422 at /mounts. A failed
 // read leaves the answer to the API.
 func requireVolumesAvailable(ctx context.Context, client *serverlessapi.Client) error {
@@ -1322,4 +1331,21 @@ func requestedCachesHeld(cmd *cobra.Command, app *serverlessapi.App) (bool, erro
 		}
 	}
 	return true, nil
+}
+
+// mountKindsOf reports which kinds of entry the --mount values ask for. A value
+// that does not parse counts as neither; buildSandboxPaths refuses it later.
+func mountKindsOf(specs []string) (caches, volumes bool) {
+	for _, spec := range specs {
+		entry, err := parseMountSpec(spec)
+		if err != nil {
+			continue
+		}
+		if isCacheMount(entry) {
+			caches = true
+		} else {
+			volumes = true
+		}
+	}
+	return caches, volumes
 }
