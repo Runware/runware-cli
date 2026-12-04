@@ -8,8 +8,8 @@ Manage Shared Volumes: named sets of files that apps mount read-only.
 
 Create a Volume with 'volumes create', upload files with 'volumes put', then
 mount it into an app with 'deploy --mount'. Workers mount the Volume's latest
-files when they start. Rolling an app back does not bring back older files. To
-start clean, create a new Volume.
+files when they start. Rolling an app back does not bring back older files.
+Remove files with 'volumes rm'.
 
 A Volume belongs to one environment (--env) and is not the node-local folder
 'deploy --volume' declares.
@@ -45,6 +45,7 @@ runware serverless volumes [flags]
 * [runware serverless volumes list](runware_serverless_volumes_list.md)	 - List Volumes
 * [runware serverless volumes put](runware_serverless_volumes_put.md)	 - Upload files and directories to a Volume
 * [runware serverless volumes references](runware_serverless_volumes_references.md)	 - List what uses a Volume
+* [runware serverless volumes rm](runware_serverless_volumes_rm.md)	 - Remove files from a Volume
 * [runware serverless volumes settings](runware_serverless_volumes_settings.md)	 - Show the organization's Shared Volume access and limits
 * [runware serverless volumes show](runware_serverless_volumes_show.md)	 - Show a Volume
 * [runware serverless volumes update](runware_serverless_volumes_update.md)	 - Update a Volume's description
