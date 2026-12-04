@@ -7,7 +7,6 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -50,11 +49,13 @@ applied twice. A command removes at most 1000 paths.`,
   runware serverless volumes rm -r model-weights checkpoints/ tmp/`,
 		Args: cobra.MinimumNArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			name, paths := args[0], removalPaths(args[1:])
+			// The API counts a path listed twice once but refuses more than
+			// maxRemovalPaths entries, so repeats are dropped before sending.
+			name, paths := args[0], uniquePaths(removalPaths(args[1:]))
 			if !volumeNamePattern.MatchString(name) {
 				return errVolumeName
 			}
-			if n := len(uniquePaths(paths)); n > maxRemovalPaths {
+			if n := len(paths); n > maxRemovalPaths {
 				return fmt.Errorf("%d paths given; a command removes at most %d, so split them over several commands", n, maxRemovalPaths)
 			}
 			body := serverlessapi.VolumeFileRemoval{
@@ -101,12 +102,18 @@ func removalPaths(args []string) []string {
 	return paths
 }
 
-// uniquePaths is paths sorted with repeats dropped: the API counts a path
-// listed twice once.
+// uniquePaths is paths in their given order with repeats dropped: the API
+// counts a path listed twice once.
 func uniquePaths(paths []string) []string {
-	unique := slices.Clone(paths)
-	slices.Sort(unique)
-	return slices.Compact(unique)
+	seen := make(map[string]struct{}, len(paths))
+	unique := make([]string, 0, len(paths))
+	for _, p := range paths {
+		if _, ok := seen[p]; !ok {
+			seen[p] = struct{}{}
+			unique = append(unique, p)
+		}
+	}
+	return unique
 }
 
 // writeMissingPaths warns about the requested paths that matched no file.
@@ -134,10 +141,12 @@ func volumeRemoveError(cmd *cobra.Command, client *serverlessapi.Client, err err
 			return withMessage(re, "the API already holds a different removal under this removal id, so nothing was removed; run the command again")
 		}
 	}
+	mayHaveApplied := fmt.Sprintf("an earlier attempt may have been applied; check with '%s' or run the command again",
+		serverlessCommand(volumeEnvironment(cmd), defaultEnvironment(cmd), "volumes", "files", name))
 	unchanged := "nothing was removed"
 	_, retried := errors.AsType[*serverlessapi.RemovalRetriedError](err)
 	if retried {
-		unchanged = removalMayHaveApplied
+		unchanged = mayHaveApplied
 	}
 	explained := volumeError(cmd, client, err, volumeOperation{
 		action:    "Removing Volume files",
@@ -151,14 +160,10 @@ func volumeRemoveError(cmd *cobra.Command, client *serverlessapi.Client, err err
 	// volumeError passed err through, so the warning is added here: in the
 	// message of an API error, which text and structured output both print.
 	if re, ok := errors.AsType[*transport.RunwareError](err); ok {
-		return withMessage(re, re.Message+"; "+removalMayHaveApplied)
+		return withMessage(re, re.Message+"; "+mayHaveApplied)
 	}
-	return fmt.Errorf("%w; %s", err, removalMayHaveApplied)
+	return fmt.Errorf("%w; %s", err, mayHaveApplied)
 }
-
-// removalMayHaveApplied is what a failed removal tells the user once it was
-// sent more than once.
-const removalMayHaveApplied = "an earlier attempt may have been applied; check with 'volumes files' or run the command again"
 
 // volumeRemovedResult is what a removal did. JSON and YAML print the API's
 // answer; the table adds the Volume's name and environment and how many of
@@ -174,11 +179,10 @@ func newVolumeRemovedResult(volume, environment string, paths []string, res *ser
 	if res.MissingPaths == nil {
 		res.MissingPaths = []string{}
 	}
-	unique := uniquePaths(paths)
 	return volumeRemovedResult{
 		volume:      volume,
 		environment: environment,
-		matched:     max(len(unique)-len(res.MissingPaths), 0),
+		matched:     max(len(paths)-len(res.MissingPaths), 0),
 		result:      *res,
 	}
 }

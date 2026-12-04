@@ -1023,6 +1023,22 @@ func TestVolumesFilesSaysAnEmptyVolumeHasNoFiles(t *testing.T) {
 	requireOutput(t, run.stderr, "has no files yet")
 }
 
+func TestVolumesFilesSaysAnEmptiedVolumeMountsAsAnEmptyFolder(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"GET " + testVolumeFilesPath: ok(`{"manifestSha256":"` + testVolumeDigest + `","data":[],"nextCursor":null}`),
+	})
+
+	run := runVolumesTable(t, api, testFilesCommand, testVolume)
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	requireOutput(t, run.stderr, "were all removed", "empty folder")
+	if strings.Contains(run.stderr, "no files yet") {
+		t.Errorf("stderr = %q, says an emptied Volume never had files", run.stderr)
+	}
+}
+
 func TestVolumesFilesTableShowsHumanSizesAndModes(t *testing.T) {
 	api := newVolumeAPI(t, map[string][]stubResponse{
 		"GET " + testVolumeFilesPath: ok(`{"manifestSha256":"` + testVolumeDigest + `","data":[{"path":"unet/model.safetensors","mode":292,"size":10270000000,"sha256":"` + testOtherDigest + `"}]}`),
@@ -1769,6 +1785,26 @@ func TestVolumesRmWritesPathsAsTheAPITakesThem(t *testing.T) {
 	}
 }
 
+func TestVolumesRmSendsEachPathOnce(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"POST " + testRemovePath: ok(testRemovedBody),
+	})
+
+	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "dir", "./a.bin", "dir/", "a.bin")
+
+	if run.err != nil {
+		t.Fatal(run.err)
+	}
+	sent := api.sent(http.MethodPost, testRemovePath)
+	if len(sent) != 1 {
+		t.Fatalf("requests = %d, want 1", len(sent))
+	}
+	_, paths, _ := removalBody(t, sent[0])
+	if got := fmt.Sprint(paths); got != "[dir a.bin]" {
+		t.Errorf("paths = %s, want [dir a.bin]: each path once, in the order given", got)
+	}
+}
+
 func TestVolumesRmRefusesMoreThanTheAPITakes(t *testing.T) {
 	api := newVolumeAPI(t, nil)
 	args := []string{testRemoveCommand, testVolume}
@@ -1811,7 +1847,7 @@ func TestVolumesRmWarnsAfterRetriesRunOut(t *testing.T) {
 
 	run := runVolumesTable(t, api, testRemoveCommand, testVolume, "keep.bin")
 
-	requireErr(t, run, "may have been applied")
+	requireErr(t, run, "may have been applied", "check with 'runware serverless volumes files "+testVolume)
 	re, ok := errors.AsType[*transport.RunwareError](run.err)
 	if !ok || !strings.Contains(re.Message, "may have been applied") {
 		t.Errorf("err = %#v, want an API error whose message warns, for structured output", run.err)

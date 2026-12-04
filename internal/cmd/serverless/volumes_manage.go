@@ -471,7 +471,14 @@ func newVolumesFilesCmd(logger *log.Logger) *cobra.Command {
 				})
 			}
 			if len(files.Data) == 0 && cmdutil.FormatFor(cmd) == output.FormatTable {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Volume %s has no files yet.\n", name)
+				// A Volume that published files and had them all removed has
+				// a file list digest and mounts as an empty folder; one that
+				// never published files has none and cannot be mounted yet.
+				if files.ManifestSha256 != nil {
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Volume %s has no files: they were all removed. Workers mount it as an empty folder.\n", name)
+				} else {
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Volume %s has no files yet.\n", name)
+				}
 			}
 
 			return output.Print(cmdutil.FormatFor(cmd), volumeFilesResult(files))
