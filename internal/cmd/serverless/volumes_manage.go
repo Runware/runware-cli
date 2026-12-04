@@ -41,8 +41,8 @@ sessions hold, open or not yet cleaned up, counts against the limit too.`
 
 // errVolumesNotEnabled makes 'volumes settings' and 'volumes usage' exit
 // non-zero, after printing what they can, for an organization without Shared
-// Volumes.
-var errVolumesNotEnabled = errors.New("this organization does not have Shared Volumes enabled; they are in beta, so ask Runware for access")
+// Volumes. It says what every other command says of that organization.
+var errVolumesNotEnabled = errors.New(volumesNotEnabled(""))
 
 // volumesHelpLong is the help of the volumes group.
 const volumesHelpLong = `Manage Shared Volumes: named sets of files that apps mount read-only.
