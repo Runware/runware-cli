@@ -43,6 +43,8 @@ type mountStub struct {
 	// noAccess makes the Shared Volume settings say the organization has no
 	// access.
 	noAccess bool
+	// settingsFail makes the Shared Volume settings answer 500.
+	settingsFail bool
 	// status is what the app read and write answer; active when empty.
 	status string
 	// versions and workers are the list bodies the stub serves.
@@ -65,6 +67,8 @@ func (s *mountStub) serve() {
 		}
 		appPath := testAppsPath + "/" + testAppID
 		switch {
+		case r.Method == http.MethodGet && r.URL.Path == testVolumeSettings && s.settingsFail:
+			w.WriteHeader(http.StatusInternalServerError)
 		case r.Method == http.MethodGet && r.URL.Path == testVolumeSettings:
 			body := testSettingsEnabled
 			if s.noAccess {
@@ -526,6 +530,23 @@ func TestDeployRefusesMountsWithoutAccessBeforeTheUpload(t *testing.T) {
 	}
 	if stub.uploads != 0 || stub.write != nil {
 		t.Fatalf("uploads = %d, write = %v, want neither", stub.uploads, stub.write)
+	}
+}
+
+// TestDeployWithMountsGoesAheadWhenTheSettingsCannotBeRead: the settings read
+// is a courtesy, so a failed one leaves the answer to the API.
+func TestDeployWithMountsGoesAheadWhenTheSettingsCannotBeRead(t *testing.T) {
+	stub := &mountStub{
+		t:            t,
+		settingsFail: true,
+	}
+	stub.serve()
+
+	if _, err := runMountDeploy(t, sourceArgs(t, testGPUTypeFlag, testGPUType, testMountFlag, testMountWeights)...); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	if stub.uploads == 0 || stub.write == nil {
+		t.Fatalf("uploads = %d, write = %v, want the deploy to go ahead", stub.uploads, stub.write)
 	}
 }
 
