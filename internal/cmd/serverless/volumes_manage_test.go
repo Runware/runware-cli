@@ -192,6 +192,12 @@ type volumesRun struct {
 // stdin answering prompts, and no default environment.
 func runVolumes(t *testing.T, api *volumeAPI, format string, stdin io.Reader, args ...string) volumesRun {
 	t.Helper()
+	return runVolumesContext(context.Background(), t, api, format, stdin, args...)
+}
+
+// runVolumesContext is runVolumes under ctx, as an interrupt cancels it.
+func runVolumesContext(ctx context.Context, t *testing.T, api *volumeAPI, format string, stdin io.Reader, args ...string) volumesRun {
+	t.Helper()
 	withoutDefaultEnvironment(t)
 	srv := httptest.NewServer(api)
 	defer srv.Close()
@@ -212,7 +218,7 @@ func runVolumes(t *testing.T, api *volumeAPI, format string, stdin io.Reader, ar
 	}
 	old := os.Stdout
 	os.Stdout = f
-	execErr := cmd.Execute()
+	execErr := cmd.ExecuteContext(ctx)
 	os.Stdout = old
 	_ = f.Close()
 	out, err := os.ReadFile(f.Name())
@@ -1840,6 +1846,26 @@ func TestVolumesRmAsksBeforeRemoving(t *testing.T) {
 				requireOutput(t, run.stderr, `Remove "unet", with every file under a folder, from Volume `+testVolume)
 			}
 		})
+	}
+}
+
+func TestVolumesRmInterruptedAtThePromptSendsNothing(t *testing.T) {
+	api := newVolumeAPI(t, map[string][]stubResponse{
+		"POST " + testRemovePath: ok(testRemovedBody),
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	run := runVolumesContext(ctx, t, api, "", terminalInput{strings.NewReader("y\n")}, testRemoveCommand, testVolume, "keep.bin")
+
+	if !errors.Is(run.err, context.Canceled) {
+		t.Fatalf("err = %v, want the interrupt", run.err)
+	}
+	if strings.Contains(run.err.Error(), "may have been applied") {
+		t.Errorf("err = %q, says a removal that was never sent may have been applied", run.err)
+	}
+	if n := len(api.requests); n != 0 {
+		t.Fatalf("requests = %d, want none", n)
 	}
 }
 

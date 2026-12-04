@@ -82,6 +82,12 @@ question, which a command without a terminal must pass.`,
 			if err := confirmAction("Remove", subject, errRemoveNeedsConfirm, errRemoveDeclined, yes || force, in, cmd.ErrOrStderr(), stdinIsTerminal(in), config.GetAPIKey()); err != nil {
 				return err
 			}
+			// An interrupt at the prompt does not stop its read, so a yes typed
+			// after it must not send a removal that could only fail and then
+			// be reported as possibly applied.
+			if err := cmd.Context().Err(); err != nil {
+				return err
+			}
 			body := serverlessapi.VolumeFileRemoval{
 				RemovalId: uuid.New(),
 				Paths:     paths,
@@ -127,7 +133,9 @@ func removalPaths(args []string) ([]string, error) {
 		}
 		p = strings.TrimRight(p, "/")
 		reason := put.CheckPath(p)
-		if strings.HasPrefix(p, "/") {
+		// A Windows drive path such as C:\models\a.bin becomes C:/models/a.bin,
+		// which CheckPath takes as relative.
+		if strings.HasPrefix(p, "/") || filepath.VolumeName(arg) != "" {
 			reason = "is absolute"
 		}
 		if reason != "" {
