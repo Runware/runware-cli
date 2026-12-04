@@ -300,9 +300,11 @@ directory declared with --volume <path>. Caches are set at create and cannot be
 changed afterwards: a later deploy that passes --volume is rejected. The app
 runs in a sandbox whose filesystem is part of the checkpointed state, so a
 download outside a cache is copied into every checkpoint and fetched again on
-every cold start. A cache keeps it out of both. A cache survives a worker
-restart on the same node only: it is neither shared nor durable, and the
-platform can clear it, so the app must be able to download its files again.
+every cold start. A cache keeps it out of every checkpoint, and a cold start on
+the same node finds it there. A cache lives on one node: the app's workers on
+that node share it, so two of them can write to it at once, no other node sees
+it, and the platform can clear it, so the app must be able to download its
+files again.
 Files that every worker reads belong on a Shared Volume, mounted with --mount
 (see 'volumes').
 
