@@ -2,6 +2,7 @@ package serverless
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -609,7 +610,7 @@ func volumeError(cmd *cobra.Command, client *serverlessapi.Client, err error, op
 		switch {
 		case settingsErr == nil && !settings.Available:
 			return withMessage(re, volumesNotEnabled(unchanged))
-		case settingsErr == nil && op.name != "" && !op.creates && environmentExists(cmd, client, env):
+		case settingsErr == nil && op.name != "" && !op.creates && environmentExists(cmd.Context(), client, env):
 			return withMessage(re, fmt.Sprintf("no Volume named %s in environment %s%s; list them with '%s'", op.name, env, unchanged, serverlessCommand(env, defaultEnvironment(cmd), "volumes", "list")))
 		}
 	case http.StatusNotImplemented:
@@ -631,11 +632,11 @@ func volumesNotEnabled(unchanged string) string {
 // environmentExists reports whether the API knows environment env. Every
 // organization has production; any other environment is read, and a failed
 // read counts as unknown, so the caller keeps the API's own answer.
-func environmentExists(cmd *cobra.Command, client *serverlessapi.Client, env string) bool {
+func environmentExists(ctx context.Context, client *serverlessapi.Client, env string) bool {
 	if isProductionEnvironment(env) {
 		return true
 	}
-	_, err := client.GetEnvironment(cmd.Context(), env)
+	_, err := client.GetEnvironment(ctx, env)
 	return err == nil
 }
 

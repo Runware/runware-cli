@@ -842,6 +842,13 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 			wants: []string{testMissingVolume, testNotFound, "or Shared Volumes is not enabled", testEnvFlag},
 		},
 		{
+			// An unknown environment answers 404 too, so the line does not
+			// say the environment exists and only the Volume is missing.
+			name:  "Volume not found in an unknown environment",
+			args:  []string{testMissingVolume, testEnvFlag, "no-such-env"},
+			wants: []string{testMissingVolume, testNotFound, "or Shared Volumes is not enabled", testEnvFlag},
+		},
+		{
 			name:  "Volume gone by the declaration",
 			setup: func(f *putFake, _ string) { f.missingOnDeclare = true },
 			wants: []string{testVolume, testNotFound},
