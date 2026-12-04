@@ -261,7 +261,7 @@ func explainPutError(ctx context.Context, client *serverlessapi.Client, volume p
 	case settingsErr == nil && !settings.Available:
 		return fmt.Errorf("%s (%w)", volumesNotEnabled(""), err)
 	case settingsErr == nil && environmentExists(ctx, client, env):
-		return fmt.Errorf("volume %q was not found in environment %s; check the name and --env (%w)", volume.Name, env, err)
+		return fmt.Errorf("volume %q was not found in environment %s; check the name and --env, or create it first with 'volumes create', since put does not create one (%w)", volume.Name, env, err)
 	case settingsErr == nil:
 		return fmt.Errorf("volume %q was not found in environment %s, or that environment does not exist; check the name and --env (%w)", volume.Name, env, err)
 	}
