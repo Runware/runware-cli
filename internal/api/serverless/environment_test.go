@@ -82,6 +82,13 @@ func environmentScopedCalls() []environmentCall {
 			},
 		},
 		{
+			operation: "RemoveVolumeFiles",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.RemoveVolumeFiles(ctx, testVolume, VolumeFileRemoval{})
+				return err
+			},
+		},
+		{
 			operation: "CreateApp",
 			call: func(ctx context.Context, c *Client) error {
 				_, err := c.CreateApp(ctx, AppCreate{
