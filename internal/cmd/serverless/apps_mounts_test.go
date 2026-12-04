@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/charmbracelet/log"
 
 	serverlessapi "github.com/runware/runware-cli/internal/api/serverless"
+	"github.com/runware/runware-cli/internal/api/transport"
 )
 
 const (
@@ -548,6 +550,11 @@ func TestDeployRefusesMountsWithoutAccessBeforeTheUpload(t *testing.T) {
 			_, err := runMountDeploy(t, tc.args(t)...)
 			if err == nil || !strings.Contains(err.Error(), "not enabled for this organization") || !strings.Contains(err.Error(), "nothing was deployed") {
 				t.Fatalf("err = %v, want the refusal that Shared Volumes are not enabled", err)
+			}
+			// JSON and YAML output keep the fields of the API's own 422.
+			re, ok := errors.AsType[*transport.RunwareError](err)
+			if !ok || re.StatusCode != http.StatusUnprocessableEntity || re.Parameter != "/mounts" || re.Code != transport.CodeValidation || re.ProblemType == "" {
+				t.Fatalf("err = %#v, want the API's 422 at /mounts", err)
 			}
 			if stub.uploads != 0 || stub.write != nil {
 				t.Fatalf("uploads = %d, write = %v, want neither", stub.uploads, stub.write)

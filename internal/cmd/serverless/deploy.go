@@ -2,7 +2,6 @@ package serverless
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -1238,12 +1237,12 @@ func latestBuildError(ctx context.Context, client *serverlessapi.Client, appID s
 
 // requireVolumesAvailable refuses a deploy with mounts before the source is
 // uploaded when the settings say the organization has no Shared Volumes, which
-// the API would answer only after the upload. A failed read leaves the answer
-// to the API.
+// the API would answer only after the upload, with a 422 at /mounts. A failed
+// read leaves the answer to the API.
 func requireVolumesAvailable(ctx context.Context, client *serverlessapi.Client) error {
 	settings, err := client.GetVolumeSettings(ctx)
 	if err == nil && !settings.Available {
-		return errors.New(volumesNotEnabled("; nothing was deployed"))
+		return serverlessapi.FieldRefusal("/mounts", volumesNotEnabled("; nothing was deployed"))
 	}
 	return nil
 }
