@@ -1045,13 +1045,20 @@ func TestVolumesPutResumesAnInterruptedUpload(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	// The first file completion means that file's parts are all acknowledged.
-	f.onCompleteFile = cancel
+	// The interrupt also revokes the first run's part tokens: a part request
+	// still in flight would otherwise be acknowledged after the count below
+	// and be counted as sent by the resume, which renews its targets.
+	sentBefore := 0
+	f.onCompleteFile = func() {
+		cancel()
+		clear(f.tokens)
+		sentBefore = len(f.acks)
+		f.onCompleteFile = nil
+	}
 
 	first := f.runContext(ctx, formatJSON, false, testVolume, dir)
 
 	f.mu.Lock()
-	f.onCompleteFile = nil
-	sentBefore := len(f.acks)
 	var states []string
 	for _, up := range f.uploads {
 		states = append(states, up.state)

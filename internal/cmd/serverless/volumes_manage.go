@@ -49,8 +49,8 @@ const volumesHelpLong = `Manage Shared Volumes: named sets of files that apps mo
 
 Create a Volume with 'volumes create', upload files with 'volumes put', then
 mount it into an app with 'deploy --mount'. Workers mount the Volume's latest
-files when they start. Rolling an app back does not bring back older files. To
-start clean, create a new Volume.
+files when they start. Rolling an app back does not bring back older files.
+Remove files with 'volumes rm'.
 
 A Volume belongs to one environment (--env) and is not the node-local cache
 'deploy --volume' declares.
@@ -468,7 +468,14 @@ func newVolumesFilesCmd(logger *log.Logger) *cobra.Command {
 				})
 			}
 			if len(files.Data) == 0 && cmdutil.FormatFor(cmd) == output.FormatTable {
-				_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Volume %s has no files yet.\n", name)
+				// A Volume that published files and had them all removed has
+				// a file list digest and mounts as an empty folder; one that
+				// never published files has none and cannot be mounted yet.
+				if files.ManifestSha256 != nil {
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Volume %s has no files: they were all removed. Workers mount it as an empty folder.\n", name)
+				} else {
+					_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Volume %s has no files yet.\n", name)
+				}
 			}
 
 			return output.Print(cmdutil.FormatFor(cmd), volumeFilesResult(files))
