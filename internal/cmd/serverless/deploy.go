@@ -42,7 +42,7 @@ const shmSizeHelp = "Size of the worker's /dev/shm in MiB (server default 2048, 
 // createOnlyDeployFlags apply to CreateApp only. On an existing app a flag is
 // accepted when its value matches the app, and a changed value is rejected, so
 // a leftover create invocation cannot wipe environment variables or silently
-// no-op. --volume never matches: the app read does not return volumes. --mount
+// no-op. --volume never matches: the app read does not return caches. --mount
 // is not here: it replaces the mounts of the version an update records.
 var createOnlyDeployFlags = []string{
 	"gpu-type",
@@ -226,8 +226,8 @@ app, and a changed value is rejected; one error names every changed flag.
 Change workers with 'apps scale', attach a secret later with 'secrets attach',
 change environment variables with 'apps env-vars', and the display name with
 'apps rename'. --volume is still always rejected on an existing app, because
-the app read does not return volumes, so a repeated path cannot be told from a
-changed one.
+the app read does not return its caches, so a repeated path cannot be told from
+a changed one.
 
 --region selects one region on create; omitted means global, where the
 platform picks where the app runs. See 'regions list' for allowed regions.
@@ -271,7 +271,7 @@ so --from cannot be combined with an entry file, --container, or --src-dir.
 --from only creates. A manifest names an id, and deploying it over an
 application that already has that id would roll the archive out as that
 application's next version, running this code with the secrets, environment
-variables and volumes it already has. So an existing id is refused: pass --id
+variables and caches it already has. So an existing id is refused: pass --id
 to create a separate application, or unpack the archive and deploy the
 directory to update the one that is there.
 
@@ -295,12 +295,18 @@ during an in-flight rollout returns 409 and does not store the value. Prefer
 --env-file for anything secret: a value passed as --env-var is visible in the
 process list and recorded in shell history.
 
-Anything the app downloads at runtime belongs on a --volume. Volumes are set
-at create and cannot be changed afterwards: a later deploy that passes
---volume is rejected. The app runs in a sandbox whose filesystem is part of
-the checkpointed state, so an unmounted download is copied into every
-checkpoint and fetched again on every cold start. A volume keeps it out of
-both.
+Anything the app downloads at runtime belongs in a cache, a node-local
+directory declared with --volume <path>. Caches are set at create and cannot be
+changed afterwards: a later deploy that passes --volume is rejected. The app
+runs in a sandbox whose filesystem is part of the checkpointed state, so a
+download outside a cache is copied into every checkpoint and fetched again on
+every cold start. A cache keeps it out of every checkpoint, and a cold start on
+the same node finds it there. A cache lives on one node: the app's workers on
+that node share it, so two of them can write to it at once, no other node sees
+it, and the platform can clear it, so the app must be able to download its
+files again.
+Files that every worker reads belong on a Shared Volume, mounted with --mount
+(see 'volumes').
 
 --secret NAME, or NAME=ENV_VAR, attaches an existing secret of the same
 environment at create so the first rollout carries it. Repeat the flag for
@@ -336,7 +342,7 @@ paths and an invoke example once the application is active.`,
   printf 'HF_TOKEN=%s' "$token" > .env.deploy
   runware serverless deploy model.py --id my-app --gpu-type l40s --env-file .env.deploy
 
-  # keep downloaded model weights on persistent node-local storage
+  # keep downloaded model weights in a node-local cache
   runware serverless deploy model.py --id my-app --gpu-type l40s \
     --volume /root/.cache/huggingface
 
@@ -504,6 +510,11 @@ paths and an invoke example once the application is active.`,
 			if !update && removeMounts {
 				return fmt.Errorf("--%s applies to an existing application; %s does not exist yet", noMountsFlag, id)
 			}
+			if appMounts != nil && len(*appMounts) > 0 {
+				if err := requireVolumesAvailable(cmd.Context(), client); err != nil {
+					return err
+				}
+			}
 
 			// The set the app serves now, to compare against what the new version
 			// publishes. Only on an update we will wait for: a create has no
@@ -667,9 +678,9 @@ paths and an invoke example once the application is active.`,
 	cmd.Flags().StringVar(&region, "region", "", "Region for a new app (default: global; see 'serverless regions list'); create only")
 	cmd.Flags().StringVar(&containerDir, "container", "", "Directory whose root contains Dockerfile and container.yaml")
 	cmd.Flags().StringVar(&from, "from", "", "URL of a packaged source to fetch and deploy as a new application, reading its "+manifestFile)
-	cmd.Flags().StringArrayVar(&volumes, volumeFlag, nil, "Absolute path inside the app backed by persistent node-local storage; immutable after create (repeatable)")
-	cmd.Flags().StringArrayVar(&mounts, mountFlag, nil, "Shared Volume of the same environment to mount read-only, as <volume>:<path>; replaces the mounts on an update (repeatable)")
-	cmd.Flags().BoolVar(&removeMounts, noMountsFlag, false, "Remove every Shared Volume mount of an existing application")
+	cmd.Flags().StringArrayVar(&volumes, volumeFlag, nil, "Absolute path inside the app for a node-local cache directory; immutable after create (repeatable)")
+	cmd.Flags().StringArrayVar(&mounts, mountFlag, nil, "Shared Volume of the same environment to mount read-only, as <volume>:<path>; replaces the mounts on an update (repeatable; beta)")
+	cmd.Flags().BoolVar(&removeMounts, noMountsFlag, false, "Remove every Shared Volume mount of an existing application (beta)")
 	cmd.MarkFlagsMutuallyExclusive(mountFlag, noMountsFlag)
 	cmd.Flags().StringArrayVar(&secrets, "secret", nil, "Secret of the same environment to attach at create, as NAME or NAME=ENV_VAR (repeatable)")
 	cmd.Flags().StringArrayVar(&envVars, envVarFlag, nil, "Environment variable as KEY=VALUE (repeatable)")
@@ -713,7 +724,7 @@ func resolveDeployTarget(cmd *cobra.Command, client *serverlessapi.Client, id, g
 		}
 		if from != "" {
 			return false, fmt.Errorf(
-				"application %q already exists, and --from only creates: deploying would roll out this archive as the next version of that application, which keeps the secrets, environment variables and volumes it has now. Pass --id to create a separate application, or unpack the archive and deploy the directory to update that one",
+				"application %q already exists, and --from only creates: deploying would roll out this archive as the next version of that application, which keeps the secrets, environment variables and caches it has now. Pass --id to create a separate application, or unpack the archive and deploy the directory to update that one",
 				id,
 			)
 		}
@@ -1061,7 +1072,7 @@ func createOnlyDeployHint(name, environment, defaultEnvironment string) string {
 	case "secret":
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "secrets", "attach") + "' to attach a secret"
 	case "volume":
-		return "volumes are immutable after create"
+		return "caches are immutable after create"
 	case appNameFlag:
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", "rename") + "' to change the display name"
 	default:
@@ -1222,4 +1233,16 @@ func latestBuildError(ctx context.Context, client *serverlessapi.Client, appID s
 		}
 	}
 	return ""
+}
+
+// requireVolumesAvailable refuses a deploy with mounts before the source is
+// uploaded when the settings say the organization has no Shared Volumes, which
+// the API would answer only after the upload, with a 422 at /mounts. A failed
+// read leaves the answer to the API.
+func requireVolumesAvailable(ctx context.Context, client *serverlessapi.Client) error {
+	settings, err := client.GetVolumeSettings(ctx)
+	if err == nil && !settings.Available {
+		return serverlessapi.FieldRefusal("/mounts", volumesNotEnabled("; nothing was deployed"))
+	}
+	return nil
 }

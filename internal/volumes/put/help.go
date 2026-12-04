@@ -6,7 +6,8 @@ import "github.com/runware/runware-cli/internal/config"
 const (
 	HelpShort = "Upload files and directories to a Volume"
 
-	HelpLong = `Upload local files and directories to a Volume. Uploads are additive: each
+	HelpLong = `Upload local files and directories to a Volume, which must already exist:
+create it first with 'volumes create'. Uploads are additive: each
 file adds or replaces the file at its path, and other files stay; to remove
 files, use 'volumes rm'. A directory's files keep their relative paths, under
 --to when given. If put is interrupted, run the same command again to resume.

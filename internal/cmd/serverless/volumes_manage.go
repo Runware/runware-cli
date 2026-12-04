@@ -2,6 +2,7 @@ package serverless
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -40,8 +41,8 @@ sessions hold, open or not yet cleaned up, counts against the limit too.`
 
 // errVolumesNotEnabled makes 'volumes settings' and 'volumes usage' exit
 // non-zero, after printing what they can, for an organization without Shared
-// Volumes.
-var errVolumesNotEnabled = errors.New("this organization does not have Shared Volumes enabled")
+// Volumes. It says what every other command says of that organization.
+var errVolumesNotEnabled = errors.New(volumesNotEnabled(""))
 
 // volumesHelpLong is the help of the volumes group.
 const volumesHelpLong = `Manage Shared Volumes: named sets of files that apps mount read-only.
@@ -51,7 +52,7 @@ mount it into an app with 'deploy --mount'. Workers mount the Volume's latest
 files when they start. Rolling an app back does not bring back older files.
 Remove files with 'volumes rm'.
 
-A Volume belongs to one environment (--env) and is not the node-local folder
+A Volume belongs to one environment (--env) and is not the node-local cache
 'deploy --volume' declares.
 
 These commands are in beta and need Shared Volumes enabled for the
@@ -607,16 +608,11 @@ func volumeError(cmd *cobra.Command, client *serverlessapi.Client, err error, op
 	env := volumeEnvironment(cmd)
 	switch re.StatusCode {
 	case http.StatusNotFound:
-		// An organization without beta access gets the 404 of an unknown
-		// path on every Volume route but the settings, so the settings tell
-		// the two apart. An unknown environment is a 404 too, so a missing
-		// Volume is named only once its environment is known to exist.
-		// Otherwise the 404 stays as the API said it.
-		settings, settingsErr := client.GetVolumeSettings(cmd.Context())
-		switch {
-		case settingsErr == nil && !settings.Available:
+		// Any other cause keeps the 404 as the API said it.
+		switch explainVolumeNotFound(cmd.Context(), client, env, op.name != "" && !op.creates) {
+		case notFoundNoAccess:
 			return withMessage(re, volumesNotEnabled(unchanged))
-		case settingsErr == nil && op.name != "" && !op.creates && environmentExists(cmd, client, env):
+		case notFoundVolume:
 			return withMessage(re, fmt.Sprintf("no Volume named %s in environment %s%s; list them with '%s'", op.name, env, unchanged, serverlessCommand(env, defaultEnvironment(cmd), "volumes", "list")))
 		}
 	case http.StatusNotImplemented:
@@ -635,14 +631,50 @@ func volumesNotEnabled(unchanged string) string {
 	return "Shared Volumes are in beta and are not enabled for this organization" + unchanged + "; ask Runware for beta access, and check it with '" + volumeSettingsCommand + "'"
 }
 
+// volumeNotFound is the cause of a Volume route's 404.
+type volumeNotFound int
+
+const (
+	// notFoundUnexplained: the settings could not be read, so the 404 may
+	// mean any cause.
+	notFoundUnexplained volumeNotFound = iota
+	// notFoundNoAccess: the organization has no Shared Volumes.
+	notFoundNoAccess
+	// notFoundVolume: the environment exists, so the Volume does not.
+	notFoundVolume
+	// notFoundVolumeOrEnvironment: the organization has Shared Volumes, and
+	// the Volume or its environment does not exist.
+	notFoundVolumeOrEnvironment
+)
+
+// explainVolumeNotFound tells the causes of a Volume route's 404 in
+// environment env apart, for every Volume command to word. An organization
+// without beta access gets the 404 of an unknown path on every Volume route but
+// the settings, so the settings tell it apart. An unknown environment is a 404
+// too, so a missing Volume is the cause only once its environment is known to
+// exist. named is false for an operation whose 404 cannot mean a missing
+// Volume, which skips the environment read.
+func explainVolumeNotFound(ctx context.Context, client *serverlessapi.Client, env string, named bool) volumeNotFound {
+	settings, err := client.GetVolumeSettings(ctx)
+	switch {
+	case err != nil:
+		return notFoundUnexplained
+	case !settings.Available:
+		return notFoundNoAccess
+	case named && environmentExists(ctx, client, env):
+		return notFoundVolume
+	}
+	return notFoundVolumeOrEnvironment
+}
+
 // environmentExists reports whether the API knows environment env. Every
 // organization has production; any other environment is read, and a failed
 // read counts as unknown, so the caller keeps the API's own answer.
-func environmentExists(cmd *cobra.Command, client *serverlessapi.Client, env string) bool {
+func environmentExists(ctx context.Context, client *serverlessapi.Client, env string) bool {
 	if isProductionEnvironment(env) {
 		return true
 	}
-	_, err := client.GetEnvironment(cmd.Context(), env)
+	_, err := client.GetEnvironment(ctx, env)
 	return err == nil
 }
 

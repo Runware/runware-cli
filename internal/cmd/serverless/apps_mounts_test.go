@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -15,6 +16,7 @@ import (
 	"github.com/charmbracelet/log"
 
 	serverlessapi "github.com/runware/runware-cli/internal/api/serverless"
+	"github.com/runware/runware-cli/internal/api/transport"
 )
 
 const (
@@ -40,6 +42,11 @@ type mountStub struct {
 	appMounts string
 	// unpinned makes the app read return a null activeVersionId.
 	unpinned bool
+	// noAccess makes the Shared Volume settings say the organization has no
+	// access.
+	noAccess bool
+	// settingsFail makes the Shared Volume settings answer 500.
+	settingsFail bool
 	// status is what the app read and write answer; active when empty.
 	status string
 	// versions and workers are the list bodies the stub serves.
@@ -62,6 +69,15 @@ func (s *mountStub) serve() {
 		}
 		appPath := testAppsPath + "/" + testAppID
 		switch {
+		case r.Method == http.MethodGet && r.URL.Path == testVolumeSettings && s.settingsFail:
+			w.WriteHeader(http.StatusInternalServerError)
+		case r.Method == http.MethodGet && r.URL.Path == testVolumeSettings:
+			body := testSettingsEnabled
+			if s.noAccess {
+				body = testSettingsDisabled
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, body)
 		case r.Method == http.MethodGet && r.URL.Path == appPath:
 			if !s.exists {
 				w.Header().Set("Content-Type", "application/problem+json")
@@ -497,6 +513,89 @@ func TestDeployRefusesMountMistakesBeforeAnyRequest(t *testing.T) {
 				t.Fatalf("requests = %v, want none", stub.requests)
 			}
 		})
+	}
+}
+
+// TestDeployRefusesMountsWithoutAccessBeforeTheUpload: an organization without
+// Shared Volumes learns it before its source is uploaded, and nothing is
+// written, on a create and on an update.
+func TestDeployRefusesMountsWithoutAccessBeforeTheUpload(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		exists bool
+		args   func(t *testing.T) []string
+	}{
+		{
+			name: "new app",
+			args: func(t *testing.T) []string {
+				return sourceArgs(t, testGPUTypeFlag, testGPUType, testMountFlag, testMountWeights)
+			},
+		},
+		{
+			name:   "existing app",
+			exists: true,
+			args: func(t *testing.T) []string {
+				return sourceArgs(t, testMountFlag, testMountWeights)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := &mountStub{
+				t:        t,
+				exists:   tc.exists,
+				noAccess: true,
+			}
+			stub.serve()
+
+			_, err := runMountDeploy(t, tc.args(t)...)
+			if err == nil || !strings.Contains(err.Error(), "not enabled for this organization") || !strings.Contains(err.Error(), "nothing was deployed") {
+				t.Fatalf("err = %v, want the refusal that Shared Volumes are not enabled", err)
+			}
+			// JSON and YAML output keep the fields of the API's own 422.
+			re, ok := errors.AsType[*transport.RunwareError](err)
+			if !ok || re.StatusCode != http.StatusUnprocessableEntity || re.Parameter != "/mounts" || re.Code != transport.CodeValidation || re.ProblemType == "" {
+				t.Fatalf("err = %#v, want the API's 422 at /mounts", err)
+			}
+			if stub.uploads != 0 || stub.write != nil {
+				t.Fatalf("uploads = %d, write = %v, want neither", stub.uploads, stub.write)
+			}
+		})
+	}
+}
+
+// TestDeployNoMountsGoesAheadWithoutAccess: the API accepts an empty mounts
+// list without Shared Volumes, so an app whose organization lost access can
+// still remove its mounts.
+func TestDeployNoMountsGoesAheadWithoutAccess(t *testing.T) {
+	stub := &mountStub{
+		t:        t,
+		exists:   true,
+		noAccess: true,
+	}
+	stub.serve()
+
+	if _, err := runMountDeploy(t, testIDFlag, testAppID, testNoMountsFlag); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	if got := string(stub.write["mounts"]); got != `[]` {
+		t.Fatalf("mounts = %q, want []", got)
+	}
+}
+
+// TestDeployWithMountsGoesAheadWhenTheSettingsCannotBeRead: the settings read
+// is a courtesy, so a failed one leaves the answer to the API.
+func TestDeployWithMountsGoesAheadWhenTheSettingsCannotBeRead(t *testing.T) {
+	stub := &mountStub{
+		t:            t,
+		settingsFail: true,
+	}
+	stub.serve()
+
+	if _, err := runMountDeploy(t, sourceArgs(t, testGPUTypeFlag, testGPUType, testMountFlag, testMountWeights)...); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	if stub.uploads == 0 || stub.write == nil {
+		t.Fatalf("uploads = %d, write = %v, want the deploy to go ahead", stub.uploads, stub.write)
 	}
 }
 
