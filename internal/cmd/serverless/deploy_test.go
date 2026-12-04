@@ -862,7 +862,7 @@ func TestValidateUpdateDeployFlags(t *testing.T) {
 		{flags: []string{"--max-workers", "2"}, wantErr: scaleHint},
 		{flags: []string{"--env-var", "FOO=bar"}, wantErr: "apps env-vars"},
 		{flags: []string{testEnvFileFlag, envDotfile}, wantErr: "apps env-vars"},
-		{flags: []string{testVolumeFlag, "/data"}, wantErr: "immutable"},
+		{flags: []string{testVolumeFlag, testVolumePath}, wantErr: cachesSetAtCreate},
 		{flags: []string{testSecretFlag, testOrgToken}, wantErr: "secrets attach"},
 		{flags: []string{testFallbackGPUTypeFlag, testFallbackGPU}, wantErr: scaleHint},
 		{flags: []string{testMinAvailableWorkersFlag, "1"}, wantErr: scaleHint},
@@ -960,6 +960,10 @@ func TestValidateUpdateDeployFlagsAcceptsAStoredValue(t *testing.T) {
 	onlyOld := &serverlessapi.App{
 		EnvironmentVariables: []serverlessapi.EnvironmentVariable{{Key: "OLD", Value: "x"}},
 	}
+	// cached is an app whose read returns one cache.
+	cached := &serverlessapi.App{
+		Mounts: &[]serverlessapi.VolumeMount{{Kind: serverlessapi.VolumeMountKindCache, MountPath: testVolumePath}},
+	}
 
 	cases := []struct {
 		name    string
@@ -1003,7 +1007,11 @@ func TestValidateUpdateDeployFlagsAcceptsAStoredValue(t *testing.T) {
 		},
 		{name: "env file matches", flags: []string{testEnvFileFlag, envDotfile}, envFile: "FOO=bar\n"},
 		{name: "env file differs", flags: []string{testEnvFileFlag, envDotfile}, envFile: "FOO=baz\n", wantErr: testEnvFileFlag},
-		{name: "volume is always rejected", flags: []string{testVolumeFlag, testVolumePath}, wantErr: testVolumeFlag},
+		{name: "volume the app does not have", flags: []string{testVolumeFlag, testVolumePath}, wantErr: testVolumeFlag},
+		{name: "volume the app has", flags: []string{testVolumeFlag, testVolumePath + "/"}, app: cached},
+		{name: "cache mount the app has", flags: []string{"--" + mountFlag, "kind=cache,mountPath=" + testVolumePath}, app: cached},
+		{name: "cache mount the app does not have", flags: []string{"--" + mountFlag, "kind=cache,mountPath=/other"}, app: cached, wantErr: "--" + mountFlag + " kind=cache"},
+		{name: "Shared Volume mount on an update", flags: []string{"--" + mountFlag, "model-weights:/models"}, app: cached},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1330,8 +1338,9 @@ source:
   entry: ` + testModelFile + `
 compute:
   gpuType: ` + testGPUType + `
-volumes:
-  - /weights
+mounts:
+  - kind: cache
+    mountPath: /weights
 secrets:
   - name: ` + testManifestSecret + `
 `
@@ -1401,8 +1410,9 @@ func TestDeployFrom_CreatesFromTheManifest(t *testing.T) {
 	if created.Configuration.GpuType != testGPUType {
 		t.Fatalf("gpuType = %q, want %q", created.Configuration.GpuType, testGPUType)
 	}
-	if created.Volumes == nil || len(*created.Volumes) != 1 || (*created.Volumes)[0].MountPath != testVolumePath {
-		t.Fatalf("volumes = %#v", created.Volumes)
+	if created.Volumes != nil || created.Mounts == nil || len(*created.Mounts) != 1 ||
+		(*created.Mounts)[0].Kind != serverlessapi.VolumeMountKindCache || (*created.Mounts)[0].MountPath != testVolumePath {
+		t.Fatalf("volumes = %#v, mounts = %#v, want the manifest's cache in mounts", created.Volumes, created.Mounts)
 	}
 	if created.Secrets == nil || len(*created.Secrets) != 1 || (*created.Secrets)[0].SecretName != testManifestSecret {
 		t.Fatalf("secrets = %#v", created.Secrets)
