@@ -397,6 +397,12 @@ paths and an invoke example once the application is active.`,
 			if err := validateDeployArgs(cmd, args, containerDir, from); err != nil {
 				return err
 			}
+			// --no-mounts conflicts only with the Shared Volume entries of
+			// --mount. A cache is not one: the app keeps its caches, and a
+			// deploy may repeat one beside --no-mounts, as with --volume.
+			if _, flagVolumes := mountKindsOf(mounts); removeMounts && flagVolumes {
+				return fmt.Errorf("--%s removes every Shared Volume mount, so it takes no Shared Volume --%s; pass one or the other", noMountsFlag, mountFlag)
+			}
 
 			var (
 				manifest    deployManifest
@@ -730,7 +736,6 @@ paths and an invoke example once the application is active.`,
 	_ = cmd.Flags().MarkDeprecated(volumeFlag, "declare a cache with --mount kind=cache,mountPath=<path>")
 	cmd.Flags().StringArrayVar(&mounts, mountFlag, nil, "One entry of the app's mounts: kind=cache,mountPath=<path> declares a node-local cache, set at create; kind=volume,name=<volume>,mountPath=<path>, or <volume>:<path>, mounts a Shared Volume of the same environment read-only (beta), and on an update these replace the app's (repeatable)")
 	cmd.Flags().BoolVar(&removeMounts, noMountsFlag, false, "Remove every Shared Volume mount of an existing application (beta)")
-	cmd.MarkFlagsMutuallyExclusive(mountFlag, noMountsFlag)
 	cmd.Flags().StringArrayVar(&secrets, "secret", nil, "Secret of the same environment to attach at create, as NAME or NAME=ENV_VAR (repeatable)")
 	cmd.Flags().StringArrayVar(&envVars, envVarFlag, nil, "Environment variable as KEY=VALUE (repeatable)")
 	cmd.Flags().StringArrayVar(&envFiles, "env-file", nil, "File of KEY=VALUE lines to read environment variables from (repeatable)")

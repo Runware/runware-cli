@@ -492,7 +492,17 @@ func TestDeployRefusesMountMistakesBeforeAnyRequest(t *testing.T) {
 		{
 			name: "mount and no-mounts",
 			args: sourceArgs(t, testMountFlag, testMountWeights, testNoMountsFlag),
-			want: "none of the others can be",
+			want: "--no-mounts removes every Shared Volume mount, so it takes no Shared Volume --mount",
+		},
+		{
+			name: "long-form Shared Volume mount and no-mounts",
+			args: sourceArgs(t, testMountFlag, "kind=volume,name=model-weights,mountPath=/models", testNoMountsFlag),
+			want: "--no-mounts removes every Shared Volume mount, so it takes no Shared Volume --mount",
+		},
+		{
+			name: "cache and Shared Volume mounts and no-mounts",
+			args: sourceArgs(t, testMountFlag, testCacheMount, testMountFlag, testMountWeights, testNoMountsFlag),
+			want: "--no-mounts removes every Shared Volume mount, so it takes no Shared Volume --mount",
 		},
 		{
 			name: "a code-only flag without a source",
@@ -581,6 +591,93 @@ func TestDeployNoMountsGoesAheadWithoutAccess(t *testing.T) {
 	}
 	if got := string(stub.write["mounts"]); got != `[]` {
 		t.Fatalf("mounts = %q, want []", got)
+	}
+}
+
+// noMountsCacheCase is a deploy that repeats a cache beside --no-mounts.
+type noMountsCacheCase struct {
+	name string
+	args func(t *testing.T) []string
+}
+
+// TestDeployNoMountsKeepsARepeatedCache: --no-mounts removes the Shared
+// Volume mounts, and a cache is not one, so a deploy may repeat the app's
+// cache with --mount beside it, as it may with --volume, with or without a
+// source.
+func TestDeployNoMountsKeepsARepeatedCache(t *testing.T) {
+	for _, tc := range []noMountsCacheCase{
+		{
+			name: "--mount",
+			args: func(t *testing.T) []string {
+				return sourceArgs(t, testMountFlag, testCacheMount, testNoMountsFlag)
+			},
+		},
+		{
+			name: "--volume",
+			args: func(t *testing.T) []string {
+				return sourceArgs(t, testVolumeFlag, testVolumePath, testNoMountsFlag)
+			},
+		},
+		{
+			name: "--mount without a source",
+			args: func(*testing.T) []string {
+				return []string{testIDFlag, testAppID, testMountFlag, testCacheMount, testNoMountsFlag}
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stub := &mountStub{
+				t:         t,
+				exists:    true,
+				appMounts: testAppCacheJSON,
+			}
+			stub.serve()
+
+			if _, err := runMountDeploy(t, tc.args(t)...); err != nil {
+				t.Fatalf("deploy: %v", err)
+			}
+			if got := string(stub.write["mounts"]); got != `[]` {
+				t.Fatalf("mounts = %q, want []", got)
+			}
+		})
+	}
+}
+
+// TestDeployNoMountsRefusesACacheTheAppLacks: --no-mounts does not lift the
+// rule that caches are set at create, so a cache the app does not have is
+// refused before anything is uploaded.
+func TestDeployNoMountsRefusesACacheTheAppLacks(t *testing.T) {
+	stub := &mountStub{
+		t:         t,
+		exists:    true,
+		appMounts: testAppCacheJSON,
+	}
+	stub.serve()
+
+	_, err := runMountDeploy(t, sourceArgs(t, testMountFlag, testOtherCacheMount, testNoMountsFlag)...)
+	if err == nil || !strings.Contains(err.Error(), cachesSetAtCreate) {
+		t.Fatalf("err = %v, want %q", err, cachesSetAtCreate)
+	}
+	if stub.uploads != 0 || stub.write != nil {
+		t.Fatalf("uploads = %d, write = %v, want neither", stub.uploads, stub.write)
+	}
+}
+
+// TestDeployNoMountsFalseKeepsASharedVolumeMount: --no-mounts=false removes
+// nothing, so a Shared Volume --mount beside it replaces the app's mounts as
+// it would alone.
+func TestDeployNoMountsFalseKeepsASharedVolumeMount(t *testing.T) {
+	stub := &mountStub{
+		t:      t,
+		exists: true,
+	}
+	stub.serve()
+
+	if _, err := runMountDeploy(t, sourceArgs(t, testMountFlag, testMountWeights, testNoMountsFlag+"=false")...); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	if got, want := string(stub.write["mounts"]), `[{"kind":"volume","mountPath":"/models","name":"model-weights"}]`; got != want {
+		t.Fatalf("mounts = %s, want %s", got, want)
 	}
 }
 
