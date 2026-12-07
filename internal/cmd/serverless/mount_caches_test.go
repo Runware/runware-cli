@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -196,6 +197,91 @@ func TestUpdateMountsSendOnlyTheSharedVolumes(t *testing.T) {
 	}
 	if got := caches.updateMounts(false); got != nil {
 		t.Fatalf("update mounts of caches alone = %v, want none sent, so the app keeps its mounts", *got)
+	}
+}
+
+// requestCase is a named list of --mount values.
+type requestCase struct {
+	name   string
+	mounts []string
+}
+
+// TestUpdateMountsLeavesTheRequestAlone: the deploy reads the request again
+// after updateMounts, to decide whether it needs Shared Volume access, so
+// taking the caches out of the update must not change the request's entries.
+func TestUpdateMountsLeavesTheRequestAlone(t *testing.T) {
+	for _, tc := range []requestCase{
+		{
+			name:   "caches alone",
+			mounts: []string{testCacheMount},
+		},
+		{
+			name:   "caches before a Shared Volume",
+			mounts: []string{testCacheMount, testOtherCacheMount, testMountWeights},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			requested, err := buildSandboxPaths(nil, tc.mounts)
+			if err != nil {
+				t.Fatalf("buildSandboxPaths: %v", err)
+			}
+			before := slices.Clone(requested.entries)
+			hadVolumes := requested.hasVolumes()
+			for _, removeMounts := range []bool{false, true} {
+				requested.updateMounts(removeMounts)
+				if !slices.Equal(requested.entries, before) {
+					t.Fatalf("entries after updateMounts(%t) = %+v, want %+v", removeMounts, requested.entries, before)
+				}
+				if got := requested.hasVolumes(); got != hadVolumes {
+					t.Fatalf("hasVolumes after updateMounts(%t) = %t, want %t", removeMounts, got, hadVolumes)
+				}
+			}
+		})
+	}
+}
+
+// TestDeployUpdateWithCachesNeedsNoSharedVolumeAccess: an update that repeats
+// the app's cache asks for no Shared Volume, so an organization without
+// access is neither checked nor refused.
+func TestDeployUpdateWithCachesNeedsNoSharedVolumeAccess(t *testing.T) {
+	stub := &mountStub{
+		t:         t,
+		exists:    true,
+		noAccess:  true,
+		appMounts: testAppCacheJSON,
+	}
+	stub.serve()
+
+	if _, err := runMountDeploy(t, sourceArgs(t, testMountFlag, testCacheMount)...); err != nil {
+		t.Fatalf("deploy: %v", err)
+	}
+	for _, request := range stub.requests {
+		if strings.HasSuffix(request, testVolumeSettings) {
+			t.Fatalf("requests = %v, want no settings read", stub.requests)
+		}
+	}
+	if _, ok := stub.write["mounts"]; ok {
+		t.Fatalf("update = %v, want no mounts field", stub.write)
+	}
+}
+
+// TestDeployUpdateDoesNotTakeASharedVolumeForACache: a Shared Volume at the
+// path of a requested cache is not that cache, so the update is refused as one
+// that adds a cache.
+func TestDeployUpdateDoesNotTakeASharedVolumeForACache(t *testing.T) {
+	stub := &mountStub{
+		t:         t,
+		exists:    true,
+		appMounts: `[{"kind":"volume","name":"model-weights","mountPath":"/weights","readOnly":true}]`,
+	}
+	stub.serve()
+
+	_, err := runMountDeploy(t, sourceArgs(t, testMountFlag, testCacheMount)...)
+	if err == nil || !strings.Contains(err.Error(), cachesSetAtCreate) {
+		t.Fatalf("err = %v, want %q", err, cachesSetAtCreate)
+	}
+	if stub.uploads != 0 || stub.write != nil {
+		t.Fatalf("uploads = %d, write = %v, want neither", stub.uploads, stub.write)
 	}
 }
 
