@@ -138,6 +138,9 @@ type putFake struct {
 	refuseComplete     bool
 	closeOnComplete    bool     // file completion answers that the session is not open
 	missingOnDeclare   bool     // declaration answers that the Volume is not found
+	renamedOnDeclare   bool     // the Volume is renamed as the declaration arrives, so its old name answers 404 from then on
+	noAccessOnDeclare  bool     // the organization loses Shared Volumes as the declaration arrives
+	renamedOnComplete  bool     // the Volume is renamed as a file completion arrives, so its old name answers 404 from then on
 	missingOnComplete  bool     // file completion answers that the file is not found
 	refuseOpenStatus   int      // opening the session answers this status when set
 	refuseAbortStatus  int      // aborting the session answers this status when set
@@ -424,7 +427,7 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, f.statement())
 		return
 	}
-	if len(seg) < 3 || seg[0] != segVolumes {
+	if len(seg) < 2 || seg[0] != segVolumes {
 		writeProblem(w, http.StatusNotFound, slugNotFound, "no route", nil)
 		return
 	}
@@ -435,6 +438,14 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case len(seg) == 2 && r.Method == http.MethodGet:
+		writeJSON(w, http.StatusOK, serverlessapi.Volume{
+			Id:          uuid.NewSHA1(uuid.Nil, []byte(volKey)),
+			Name:        seg[1],
+			Environment: cmp.Or(env, serverlessapi.ProductionEnvironment),
+			Status:      "live",
+			FileCount:   int64(len(vol.files)),
+		})
 	case len(seg) == 3 && seg[2] == segFiles && r.Method == http.MethodGet:
 		f.listFiles(w, r, vol)
 	case len(seg) == 3 && seg[2] == "uploads" && r.Method == http.MethodPost:
@@ -575,6 +586,16 @@ func (f *putFake) declare(w http.ResponseWriter, r *http.Request, vol *fakeVolum
 		return
 	}
 	if f.missingOnDeclare {
+		writeProblem(w, http.StatusNotFound, slugNotFound, "volume not found", nil)
+		return
+	}
+	if f.noAccessOnDeclare {
+		f.noAccess = true
+		writeProblem(w, http.StatusNotFound, slugNotFound, "no route", nil)
+		return
+	}
+	if f.renamedOnDeclare {
+		delete(f.volumes, up.volume)
 		writeProblem(w, http.StatusNotFound, slugNotFound, "volume not found", nil)
 		return
 	}
@@ -722,6 +743,11 @@ func (f *putFake) servePart(w http.ResponseWriter, r *http.Request) {
 func (f *putFake) completeFile(w http.ResponseWriter, r *http.Request, up *fakeUpload, fileID string) {
 	if f.onCompleteFile != nil {
 		f.onCompleteFile()
+	}
+	if f.renamedOnComplete {
+		delete(f.volumes, up.volume)
+		writeProblem(w, http.StatusNotFound, slugNotFound, "volume not found", nil)
+		return
 	}
 	file, ok := up.files[fileID]
 	if !ok {

@@ -177,6 +177,17 @@ func fileErr(path string, err error) error {
 	}
 }
 
+// UploadStartedError is a failure after the upload session opened, so a caller
+// can tell a Volume that went away during the upload from one that was never
+// there. Its message is the failure's own.
+type UploadStartedError struct {
+	Err error
+}
+
+func (e *UploadStartedError) Error() string { return e.Err.Error() }
+
+func (e *UploadStartedError) Unwrap() error { return e.Err }
+
 // AbortFailedError is a failed upload whose session could not be aborted
 // afterwards. Cause is the failure; Abort, why the abort failed, is a note
 // about the session and not the failure, so a caller that reads the failure's

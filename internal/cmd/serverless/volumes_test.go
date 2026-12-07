@@ -828,7 +828,7 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 		{
 			name:  "Volume not found",
 			args:  []string{testMissingVolume},
-			wants: []string{testMissingVolume, testNotFound, testEnvFlag, "volumes create " + testMissingVolume},
+			wants: []string{testMissingVolume, testNotFound, testEnvFlag, "whether it was renamed with 'volumes update --name' ('runware serverless volumes list' lists them)", "volumes create " + testMissingVolume},
 			avoid: []string{testNotEnabled, "does not exist"},
 		},
 		{
@@ -862,7 +862,30 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 			name:  "Volume gone by the declaration",
 			setup: func(f *putFake, _ string) { f.missingOnDeclare = true },
 			wants: []string{testVolume, testNotFound},
+			avoid: []string{testNotEnabled, "may have been renamed"},
+		},
+		{
+			// The Volume answers 404 by its old name once renamed, so the
+			// upload's next call and its abort both fail; the line says why.
+			name:  "Volume renamed during the upload",
+			setup: func(f *putFake, _ string) { f.renamedOnDeclare = true },
+			wants: []string{testVolume, "after the upload started", "may have been renamed with 'volumes update --name'", "check with 'runware serverless volumes list'", "run put again with the new name"},
+			avoid: []string{testNotEnabled, "create it first"},
+		},
+		{
+			// A file's own call is usually the first to meet the rename.
+			name:  "Volume renamed during a file's completion",
+			setup: func(f *putFake, _ string) { f.renamedOnComplete = true },
+			wants: []string{testVolume, "after the upload started", "may have been renamed with 'volumes update --name'"},
 			avoid: []string{testNotEnabled},
+		},
+		{
+			// Access turned off during the upload answers 404 too; the line
+			// names that cause, not a rename.
+			name:  "Volumes turned off during the upload",
+			setup: func(f *putFake, _ string) { f.noAccessOnDeclare = true },
+			wants: []string{testNotEnabled, "volumes settings"},
+			avoid: []string{"renamed"},
 		},
 		{
 			name:  "file unknown at its completion",
