@@ -19,6 +19,7 @@ const (
 	testModelsPath      = "/models"
 	testCacheMount      = "kind=cache,mountPath=/weights"
 	testAppCacheJSON    = `[{"kind":"cache","mountPath":"/weights"}]`
+	testCacheWritable   = "a cache is writable"
 )
 
 // parseMountSpecCase is one --mount value and what it should read as.
@@ -88,7 +89,11 @@ func TestParseMountSpecLongForm(t *testing.T) {
 		},
 		{
 			raw:     "kind=cache,mountPath=/weights,readOnly=true",
-			wantErr: "a cache is writable",
+			wantErr: testCacheWritable,
+		},
+		{
+			raw:     "kind=cache,mountPath=/weights,readOnly=false",
+			wantErr: testCacheWritable,
 		},
 		{
 			raw:     "kind=volume,mountPath=/models",
@@ -438,6 +443,21 @@ volumes:
 			name:    "Volume without a name",
 			body:    "mounts:\n  - kind: volume\n    mountPath: /models\n",
 			wantErr: "mounts[0]",
+		},
+		{
+			name:    "cache with readOnly true",
+			body:    "mounts:\n  - kind: cache\n    mountPath: /weights\n    readOnly: true\n",
+			wantErr: testCacheWritable,
+		},
+		{
+			name:    "cache with readOnly false",
+			body:    "mounts:\n  - kind: cache\n    mountPath: /weights\n    readOnly: false\n",
+			wantErr: testCacheWritable,
+		},
+		{
+			name:    "Volume with readOnly false",
+			body:    "mounts:\n  - kind: volume\n    name: model-weights\n    mountPath: /models\n    readOnly: false\n",
+			wantErr: "readOnly can only be true",
 		},
 		{
 			name:    "missing kind",
