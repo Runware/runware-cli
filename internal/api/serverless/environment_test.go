@@ -632,6 +632,7 @@ var unwrappedOperations = []string{
 	"GetAppSummary",
 	"GetMetricSeries",
 	"GetVolumeUpload",
+	"ListSecretApps",
 	"RenewVolumeUploadFileParts",
 	"StartDefaultAsyncTask",
 	"StartDefaultSyncTask",
