@@ -194,14 +194,22 @@ func TestVolumesUpdateNameRefusals(t *testing.T) {
 			renames: 1,
 		},
 		{
-			name: "invalid name",
-			args: []string{testUpdateCommand, "Model-Weights", testNameFlag, testNewVolume},
-			want: []string{"volume name must be"},
+			name:  "invalid name",
+			args:  []string{testUpdateCommand, "Model-Weights", testNameFlag, testNewVolume},
+			want:  []string{"volume name must be"},
+			avoid: []string{testNameFlag + ":"},
 		},
 		{
 			name: "invalid new name",
 			args: []string{testUpdateCommand, testVolume, testNameFlag, "SDXL"},
-			want: []string{"volume name must be"},
+			want: []string{testNameFlag + ": volume name must be"},
+		},
+		{
+			// An empty variable in a script is no rename to skip: it is
+			// refused, and the description sent with it is not applied.
+			name: "empty new name",
+			args: []string{testUpdateCommand, testVolume, testNameFlag, "", testDescriptionFlag, testNewDescription},
+			want: []string{testNameFlag + ": volume name must be"},
 		},
 		{
 			name: "same name",

@@ -345,7 +345,7 @@ func volumeUpdateBody(cmd *cobra.Command, name, newName, description string, cle
 	sameName := false
 	if cmd.Flags().Changed(volumeNameFlag) {
 		if !volumeNamePattern.MatchString(newName) {
-			return serverlessapi.VolumeUpdate{}, errVolumeName
+			return serverlessapi.VolumeUpdate{}, fmt.Errorf("--%s: %w", volumeNameFlag, errVolumeName)
 		}
 		// The Volume's own name is no rename, so a command that repeats it
 		// still applies its description.
