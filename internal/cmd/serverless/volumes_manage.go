@@ -293,9 +293,24 @@ func renameVolume(cmd *cobra.Command, logger *log.Logger, name string, body serv
 			name:      name,
 			unchanged: "nothing was renamed",
 		}
-		// A conflict is about the name asked for, not the Volume's own.
-		if re, ok := errors.AsType[*transport.RunwareError](err); ok && re.StatusCode == http.StatusConflict {
+		re, _ := errors.AsType[*transport.RunwareError](err)
+		switch re.StatusCode {
+		case http.StatusConflict:
+			// A conflict is about the name asked for, not the Volume's own.
 			op.name = newName
+		case http.StatusNotFound:
+			// The rename names the Volume by the id read, so a 404 with
+			// access says that Volume was renamed or deleted since; a Volume
+			// under the old name now is another one. Settings that cannot
+			// be read leave the API's own answer.
+			switch explainVolumeNotFound(cmd.Context(), client, env, false) {
+			case notFoundNoAccess:
+				return withMessage(re, volumesNotEnabled("; "+op.unchanged))
+			case notFoundUnexplained:
+				return err
+			}
+			return withMessage(re, fmt.Sprintf("the Volume named %s (id %s) in environment %s was renamed or deleted after it was read, so nothing was renamed; find it by its id with '%s'",
+				name, volume.Id, env, serverlessCommand(env, defaultEnvironment(cmd), "volumes", "list")))
 		}
 		return volumeError(cmd, client, err, op)
 	}

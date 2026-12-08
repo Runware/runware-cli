@@ -182,15 +182,45 @@ func TestVolumesUpdateNameRefusals(t *testing.T) {
 			renames: 1,
 		},
 		{
-			name: "Volume gone between the read and the rename",
+			// The rename names the Volume by the id read, so its 404 says
+			// that Volume changed, whether or not another now has the name.
+			name: "Volume renamed or deleted between the read and the rename",
 			args: []string{testUpdateCommand, testVolume, testNameFlag, testNewVolume},
 			responses: map[string][]stubResponse{
-				"GET " + testSharedVolumePath:     ok(testVolumeBody),
-				"PATCH " + testSharedVolumePath:   answer(http.StatusNotFound, testVolumeNotFound),
-				"GET " + testVolumeSettings:       ok(`{"available":true}`),
-				"GET /v1/environments/production": ok(`{"name":"production"}`),
+				"GET " + testSharedVolumePath:   ok(testVolumeBody),
+				"PATCH " + testSharedVolumePath: answer(http.StatusNotFound, testVolumeNotFound),
+				"GET " + testVolumeSettings:     ok(`{"available":true}`),
 			},
-			want:    []string{"no Volume named " + testVolume + " ", testNothingRenamed},
+			want:    []string{"the Volume named " + testVolume + " (id " + testVolumeID + ") in environment production was renamed or deleted after it was read", testNothingRenamed, "find it by its id with 'runware serverless volumes list'"},
+			avoid:   []string{"no Volume named"},
+			renames: 1,
+		},
+		{
+			// Without the settings the cause is unknown, so the API's own
+			// answer stands.
+			name: "rename 404 with unreadable settings",
+			args: []string{testUpdateCommand, testVolume, testNameFlag, testNewVolume},
+			responses: map[string][]stubResponse{
+				"GET " + testSharedVolumePath:   ok(testVolumeBody),
+				"PATCH " + testSharedVolumePath: answer(http.StatusNotFound, testVolumeNotFound),
+				"GET " + testVolumeSettings:     answer(http.StatusInternalServerError, `{"title":"Internal Server Error","status":500}`),
+			},
+			want:    []string{"volume not found"},
+			avoid:   []string{"renamed or deleted"},
+			renames: 1,
+		},
+		{
+			// Shared Volumes turned off between the read and the rename
+			// answers 404 too; the line names that cause.
+			name: "Volumes turned off between the read and the rename",
+			args: []string{testUpdateCommand, testVolume, testNameFlag, testNewVolume},
+			responses: map[string][]stubResponse{
+				"GET " + testSharedVolumePath:   ok(testVolumeBody),
+				"PATCH " + testSharedVolumePath: answer(http.StatusNotFound, testNoRoute),
+				"GET " + testVolumeSettings:     ok(testSettingsDisabled),
+			},
+			want:    []string{testNotEnabled, testNothingRenamed},
+			avoid:   []string{"renamed or deleted"},
 			renames: 1,
 		},
 		{
