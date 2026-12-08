@@ -300,15 +300,38 @@ func renameVolume(cmd *cobra.Command, logger *log.Logger, name string, body serv
 		return volumeError(cmd, client, err, op)
 	}
 
+	note := fmt.Sprintf("Volume %s is now %s. Update every 'deploy --mount', runware.yaml file and script that names %s: a deploy that names it fails, or mounts a different Volume if one is created under that name.\n",
+		name, newName, name)
+	// A Volume another caller renamed to the same name between the read and
+	// the rename comes back unchanged, without the description this update
+	// sent.
+	if !descriptionApplied(body, renamed.Description) {
+		_, _ = fmt.Fprint(cmd.ErrOrStderr(), note)
+		return fmt.Errorf("volume %s is now %s, but its description was not changed: it already had that name when this update arrived, so the API changed nothing; run '%s' with --description or --clear description to change it",
+			name, newName, serverlessCommand(env, defaultEnvironment(cmd), "volumes", "update", newName))
+	}
+
 	if err := output.Print(cmdutil.FormatFor(cmd), volumeResult{
 		volume: *renamed,
 	}); err != nil {
 		return err
 	}
-	_, _ = fmt.Fprintf(cmd.ErrOrStderr(),
-		"Volume %s is now %s. Update every 'deploy --mount', runware.yaml file and script that names %s: a deploy that names it fails, or mounts a different Volume if one is created under that name.\n",
-		name, newName, name)
+	_, _ = fmt.Fprint(cmd.ErrOrStderr(), note)
 	return nil
+}
+
+// descriptionApplied reports whether the Volume an update returned has the
+// description the update sent: the text, or none for a cleared one. An update
+// that sent none applied nothing to check.
+func descriptionApplied(body serverlessapi.VolumeUpdate, got *serverlessapi.VolumeDescription) bool {
+	switch {
+	case !body.Description.IsSpecified():
+		return true
+	case body.Description.IsNull():
+		return got == nil
+	}
+	want, err := body.Description.Get()
+	return err == nil && got != nil && *got == want
 }
 
 // volumeUpdateBody is the patch the update flags ask for: a new name, and a

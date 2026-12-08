@@ -21,7 +21,22 @@ const (
 		"createdAt":"2026-11-01T09:00:00Z",
 		"updatedAt":"2026-11-02T12:30:00Z"
 	}`
-	testNameRefused = `{"type":"https://docs.runware.ai/serverless/errors#unprocessable-entity","title":"Unprocessable Entity","status":422,"detail":"/name: name is not allowed","errors":[{"detail":"name is not allowed","pointer":"/name"}]}`
+	// testRenamedDescribedBody is the renamed Volume with the description
+	// testNewDescription, as a rename that also set it returns it.
+	testRenamedDescribedBody = `{
+		"id":"` + testVolumeID + `",
+		"name":"` + testNewVolume + `",
+		"environment":"production",
+		"description":"` + testNewDescription + `",
+		"status":"live",
+		"logicalBytes":0,
+		"fileCount":0,
+		"createdAt":"2026-11-01T09:00:00Z",
+		"updatedAt":"2026-11-02T12:30:00Z"
+	}`
+	testNewDescription  = "fp16"
+	testDescriptionFlag = "--" + descriptionFlag
+	testNameRefused     = `{"type":"https://docs.runware.ai/serverless/errors#unprocessable-entity","title":"Unprocessable Entity","status":422,"detail":"/name: name is not allowed","errors":[{"detail":"name is not allowed","pointer":"/name"}]}`
 )
 
 func TestVolumesUpdateNameSendsTheIDItRead(t *testing.T) {
@@ -244,10 +259,10 @@ func TestVolumesUpdateNameShowsTheAPIsRefusalOfTheName(t *testing.T) {
 func TestVolumesUpdateNameAndDescriptionSendOnePatch(t *testing.T) {
 	api := newVolumeAPI(t, map[string][]stubResponse{
 		"GET " + testSharedVolumePath:   ok(testVolumeBody),
-		"PATCH " + testSharedVolumePath: ok(testRenamedBody),
+		"PATCH " + testSharedVolumePath: ok(testRenamedDescribedBody),
 	})
 
-	run := runVolumesTable(t, api, testUpdateCommand, testVolume, testNameFlag, testNewVolume, "--description", "fp16")
+	run := runVolumesTable(t, api, testUpdateCommand, testVolume, testNameFlag, testNewVolume, testDescriptionFlag, testNewDescription)
 
 	if run.err != nil {
 		t.Fatal(run.err)
@@ -265,7 +280,7 @@ func TestVolumesUpdateDescriptionAloneReadsNothing(t *testing.T) {
 		"PATCH " + testSharedVolumePath: ok(testVolumeBody),
 	})
 
-	run := runVolumesTable(t, api, testUpdateCommand, testVolume, "--description", "fp16")
+	run := runVolumesTable(t, api, testUpdateCommand, testVolume, testDescriptionFlag, "fp16")
 
 	if run.err != nil {
 		t.Fatal(run.err)
@@ -293,6 +308,8 @@ func TestVolumesUpdateNameAndClearSendOnePatch(t *testing.T) {
 	if len(sent) != 1 || sent[0].body != `{"description":null,"name":"`+testNewVolume+`"}` {
 		t.Fatalf("requests = %+v, want one PATCH that renames and clears the description", sent)
 	}
+	requireRow(t, run.stdout, colName, testNewVolume)
+	requireOutput(t, run.stderr, "Volume "+testVolume+" is now "+testNewVolume)
 }
 
 // The Volume's own name is no rename: the description sent with it is still
@@ -302,7 +319,7 @@ func TestVolumesUpdateSameNameStillAppliesTheDescription(t *testing.T) {
 		"PATCH " + testSharedVolumePath: ok(testVolumeBody),
 	})
 
-	run := runVolumesTable(t, api, testUpdateCommand, testVolume, testNameFlag, testVolume, "--description", "fp16")
+	run := runVolumesTable(t, api, testUpdateCommand, testVolume, testNameFlag, testVolume, testDescriptionFlag, "fp16")
 
 	if run.err != nil {
 		t.Fatal(run.err)
@@ -313,5 +330,51 @@ func TestVolumesUpdateSameNameStillAppliesTheDescription(t *testing.T) {
 	}
 	if strings.Contains(run.stderr, "is now") {
 		t.Fatalf("a description update printed the rename note:\n%s", run.stderr)
+	}
+}
+
+// A Volume that already has the new name, because another caller renamed it
+// between the read and the rename, comes back unchanged: the description this
+// update sent is not applied, and update says so instead of reporting success.
+// unappliedDescription is a rename's description flags and the Volume the
+// API returns without them applied.
+type unappliedDescription struct {
+	args     []string
+	returned string
+}
+
+func TestVolumesUpdateNameReportsAnUnappliedDescription(t *testing.T) {
+	cases := map[string]unappliedDescription{
+		"description not set": {
+			args:     []string{testDescriptionFlag, testNewDescription},
+			returned: testRenamedBody,
+		},
+		"description not cleared": {
+			args:     []string{testClearFlag, descriptionField},
+			returned: testRenamedDescribedBody,
+		},
+		"another description kept": {
+			args:     []string{testDescriptionFlag, "fp32"},
+			returned: testRenamedDescribedBody,
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			api := newVolumeAPI(t, map[string][]stubResponse{
+				"GET " + testSharedVolumePath:   ok(testVolumeBody),
+				"PATCH " + testSharedVolumePath: ok(tc.returned),
+			})
+
+			args := append([]string{testUpdateCommand, testVolume, testNameFlag, testNewVolume}, tc.args...)
+			run := runVolumesTable(t, api, args...)
+
+			requireErr(t, run, "volume "+testVolume+" is now "+testNewVolume, "its description was not changed", "'runware serverless volumes update "+testNewVolume+"' with --description or --clear description")
+			if run.stdout != "" {
+				t.Fatalf("stdout = %q, want nothing when the description was not applied", run.stdout)
+			}
+			// The rename did happen, so the references to the old name still
+			// need updating.
+			requireOutput(t, run.stderr, "Volume "+testVolume+" is now "+testNewVolume, "runware.yaml")
+		})
 	}
 }
