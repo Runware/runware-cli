@@ -407,9 +407,9 @@ func TestVolumesUpdateNameReportsAnUnappliedDescription(t *testing.T) {
 			run := runVolumesTable(t, api, args...)
 
 			requireErr(t, run, "volume "+testVolume+" is now "+testNewVolume, "its description was not changed", "'runware serverless volumes update "+testNewVolume+"' with --description or --clear description")
-			if run.stdout != "" {
-				t.Fatalf("stdout = %q, want nothing when the description was not applied", run.stdout)
-			}
+			// The rename took effect, so the Volume is printed for a script
+			// to read, though the command fails.
+			requireRow(t, run.stdout, colName, testNewVolume)
 			// The rename did happen, so the references to the old name still
 			// need updating.
 			requireOutput(t, run.stderr, "Volume "+testVolume+" is now "+testNewVolume, "runware.yaml")
