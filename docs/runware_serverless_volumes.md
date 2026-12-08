@@ -48,6 +48,6 @@ runware serverless volumes [flags]
 * [runware serverless volumes rm](runware_serverless_volumes_rm.md)	 - Remove files from a Volume
 * [runware serverless volumes settings](runware_serverless_volumes_settings.md)	 - Show the organization's Shared Volume access and limits
 * [runware serverless volumes show](runware_serverless_volumes_show.md)	 - Show a Volume
-* [runware serverless volumes update](runware_serverless_volumes_update.md)	 - Update a Volume's description
+* [runware serverless volumes update](runware_serverless_volumes_update.md)	 - Rename a Volume or change its description
 * [runware serverless volumes usage](runware_serverless_volumes_usage.md)	 - Show the organization's Shared Volume storage against its limit
 

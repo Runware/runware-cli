@@ -237,6 +237,7 @@ const (
 	AuditLogActionVariableDelete            AuditLogAction = "variable.delete"
 	AuditLogActionVariablePut               AuditLogAction = "variable.put"
 	AuditLogActionVolumeFilesRemove         AuditLogAction = "volume.files.remove"
+	AuditLogActionVolumeUpdate              AuditLogAction = "volume.update"
 	AuditLogActionVolumeUploadAbort         AuditLogAction = "volume.upload.abort"
 	AuditLogActionVolumeUploadComplete      AuditLogAction = "volume.upload.complete"
 	AuditLogActionVolumeUploadOpen          AuditLogAction = "volume.upload.open"
@@ -308,6 +309,8 @@ func (e AuditLogAction) Valid() bool {
 	case AuditLogActionVariablePut:
 		return true
 	case AuditLogActionVolumeFilesRemove:
+		return true
+	case AuditLogActionVolumeUpdate:
 		return true
 	case AuditLogActionVolumeUploadAbort:
 		return true
@@ -1738,7 +1741,7 @@ type AppUpdate struct {
 
 // AppVolume A cache: a node-local directory, not a Shared Volume. The app's workers on one node share it, so two of them can write to it at the same time, and a worker that restarts on that node finds it again. No other node sees it, and it is not durable: the platform can clear it, so the application must be able to fill it again.
 type AppVolume struct {
-	// MountPath Absolute path exposed inside the sandboxed application. The path is the cache's stable identity and is mirrored below the app's node-local data directory. Root, duplicate, and overlapping paths are rejected. Each path component (the text between `/` separators) is at most 255 bytes, the filesystem NAME_MAX the mirrored node directory must satisfy. `/data/liquid-components`, `/data/liquid-large-data` and `/var/run/secrets/runware/oidc` are reserved by the platform: a path on one, under one (`/data/liquid-components/models`) or over one (`/data`) is rejected with `422`. A path that only shares a string prefix with one, such as `/data/liquid-components-x`, is accepted.
+	// MountPath Absolute path exposed inside the sandboxed application. The path is the cache's stable identity and is mirrored below the app's node-local data directory. Root, duplicate, and overlapping paths are rejected. Each path component (the text between `/` separators) is at most 255 bytes, the filesystem NAME_MAX the mirrored node directory must satisfy. `/data/liquid-components`, `/data/liquid-large-data`, `/var/run/secrets/runware/oidc` and `/wheels` are reserved by the platform: a path on one, under one (`/data/liquid-components/models`) or over one (`/data`) is rejected with `422`. A path that only shares a string prefix with one, such as `/data/liquid-components-x`, is accepted.
 	MountPath string `json:"mountPath"`
 }
 
@@ -1812,13 +1815,15 @@ type AuditLogStatus string
 type AuditLogTarget struct {
 	Id string `json:"id"`
 
-	// Type `volume` names a Volume by its name. `volumeUpload` names an upload session by its id; on a
+	// Type `volume` names a Volume by its name; a `volume.update` that renames it names both the old and
+	// the new name. `volumeUpload` names an upload session by its id; on a
 	// `volume.files.remove` row it is the request's `removalId`, which
 	// `GET /v1/volumes/{volumeName}/uploads/{uploadId}` does not find (`404`).
 	Type AuditLogTargetType `json:"type"`
 }
 
-// AuditLogTargetType `volume` names a Volume by its name. `volumeUpload` names an upload session by its id; on a
+// AuditLogTargetType `volume` names a Volume by its name; a `volume.update` that renames it names both the old and
+// the new name. `volumeUpload` names an upload session by its id; on a
 // `volume.files.remove` row it is the request's `removalId`, which
 // `GET /v1/volumes/{volumeName}/uploads/{uploadId}` does not find (`404`).
 type AuditLogTargetType string
@@ -1871,7 +1876,7 @@ type Build struct {
 	// ExitCode Exit code of the build container. 0 only when the build succeeded. On failure, that container's non-zero code. Null when it exited 0 or never ran, and when the builder could no longer read the code. In both of those the failure belongs to another phase, named by `phases` and `logTail`. Null while the build is running.
 	ExitCode *int32 `json:"exitCode,omitempty"`
 
-	// FailureSlug Class of a failed build, when the platform classified it. Null while the build is running, on success, on `superseded`, and on a failure that was not classified. `error` stays the failure reason either way.
+	// FailureSlug Class of a failed build, when the platform classified it. Null while the build is running, on success, on `superseded`, and on a failure that was not classified. `error` stays the failure reason either way. A container image can be up to 96 GiB compressed. A build whose image is larger than that is `image-too-large`. A build stores each layer and its compressed copy on a 256 GiB disk, and a layer copied from another stage is stored again. A build whose layers fill that disk while the build stores, copies or compresses them is `build-disk-full`; downloading large files in the stage that keeps them, instead of copying them from another, saves a copy. For both, `logTail` ends with a line that names the cause. A `RUN` step whose own command fills the disk fails as that step, with no slug.
 	FailureSlug *string            `json:"failureSlug,omitempty"`
 	Id          openapi_types.UUID `json:"id"`
 
@@ -2495,7 +2500,7 @@ type OidcConnectorUpdate struct {
 
 // Page defines model for Page.
 type Page struct {
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
@@ -2671,6 +2676,32 @@ type Secret struct {
 	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
 }
 
+// SecretApp One app that attaches a secret.
+type SecretApp struct {
+	// AppId Immutable app identifier. Unique among the authenticated organization's live apps in one environment: it cannot be changed after creation, it becomes available again once the app it named reaches `deleted`, and the same id may run once in each environment as a separate copy.
+	AppId AppId `json:"appId"`
+
+	// AppName Mutable display name. Must start and end with a non-whitespace character: it is what the console renders and what `sort=name` orders on, and it is not required to be unique. Interior spaces are allowed ("Sentiment Analysis"). Leading or trailing whitespace is rejected, because a padded name is indistinguishable from its trimmed form in the console and breaks a name-confirm delete.
+	AppName AppName `json:"appName"`
+
+	// EnvVarName The environment variable the worker receives. Equals the secret name when no alias was set.
+	EnvVarName EnvironmentVariableName `json:"envVarName"`
+
+	// Environment The environment this app and the secret share. A secret cannot be attached in another environment.
+	Environment EnvironmentName `json:"environment"`
+}
+
+// SecretApps defines model for SecretApps.
+type SecretApps struct {
+	Data []SecretApp `json:"data"`
+
+	// InUse True when a worker that is not stopped was created from a pod spec that included this secret. False when no such worker is running.
+	InUse bool `json:"inUse"`
+
+	// LastUsedAt The newest creation time among workers, stopped or not, created from a pod spec that included this secret. It remains after that worker's history is removed. Null when no such worker exists.
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+}
+
 // SecretAttach Attach a secret of the app's environment to the app. The resolved name (`envVarName`, or `secretName` when omitted) is the environment variable the secret is injected as, and the next rollout carries the value into the worker. It must be unique among this app's secret attaches and must not collide with a plain environment variable key on the same app. Both reach the app as environment variables. Only one value can reach the app under a name. Reserved platform names are rejected as on `SecretName`. A `registry` secret is refused with `422` `secret-not-attachable`.
 type SecretAttach struct {
 	// EnvVarName Environment variable name the secret is injected as. Omit or null to use `secretName`. The server resolves and stores the final name. Same reserved-name rules as `SecretName` (`422` if reserved). The resolved name must also not collide with a plain environment variable key on this app (`422`).
@@ -2742,6 +2773,28 @@ type SecretCreate struct {
 	// Value Plain-text value. Encrypted at rest by the platform. Capped at 64 KiB, Cloud KMS Encrypt's plaintext ceiling, and the reason the design needs no envelope encryption (ADR-019).
 	// `maxLength` is OpenAPI's string-length bound (character count), not a byte limit. Cloud KMS measures UTF-8 bytes, so the server also rejects a value whose UTF-8 encoding exceeds 65536 bytes with `422`, a rule this schema cannot express alone (multi-byte characters can pass `maxLength` and still overrun the KMS limit). A `registry` value is a Docker `config.json`; what that document may contain, and what `422` refuses, is on `SecretType`.
 	Value string `json:"value"`
+}
+
+// SecretListItem One secret on `GET /v1/secrets`. `appCount` is not part of `Secret`, so create and update responses stay metadata only.
+type SecretListItem struct {
+	// AppCount How many non-deleted apps in this environment attach the secret. A registry secret is not attachable, so its count is 0.
+	AppCount  int32      `json:"appCount"`
+	CreatedAt *time.Time `json:"createdAt,omitempty"`
+
+	// Environment The environment the secret belongs to; set at creation and never changed.
+	Environment EnvironmentName    `json:"environment"`
+	Id          openapi_types.UUID `json:"id"`
+
+	// Metadata Optional opaque metadata associated with the secret.
+	Metadata *map[string]interface{} `json:"metadata,omitempty"`
+
+	// Name Secret name, unique within an environment. The shape matches `EnvironmentVariableName` and the `secrets.name` / `deployment_secrets.env_var_name` column CHECKs, one rule for the contract and the schema, because an attached secret is injected as an environment variable under this name, or under `envVarName` when that override is set.
+	// Names the platform sets in the worker's environment (for example `RUNTIME`, `DISABLE_NGINX`, `MLFLOW_MODELS_WORKERS`, `UVICORN_HOST`) are rejected with `422`: an accepted collision would replace a platform value the app depends on, be silently dropped in its favour, or reach the app under a name the platform uses for its own value, with no error anywhere. Same guard as plain environment variables. Enforced by the server (not expressible as a pattern here).
+	Name SecretName `json:"name"`
+
+	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
+	Type      SecretType `json:"type"`
+	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
 }
 
 // SecretName Secret name, unique within an environment. The shape matches `EnvironmentVariableName` and the `secrets.name` / `deployment_secrets.env_var_name` column CHECKs, one rule for the contract and the schema, because an attached secret is injected as an environment variable under this name, or under `envVarName` when that override is set.
@@ -3246,7 +3299,7 @@ type VolumeFilePage struct {
 	// ManifestSha256 Digest of the file list this page was read from. Absent when the Volume has never published files.
 	ManifestSha256 *VolumeSha256 `json:"manifestSha256,omitempty"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
@@ -3355,7 +3408,7 @@ type VolumeName = string
 type VolumePage struct {
 	Data []Volume `json:"data"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 }
 
@@ -3439,6 +3492,9 @@ type VolumeStatus string
 type VolumeUpdate struct {
 	// Description The new description; null clears it, omitted leaves it unchanged.
 	Description nullable.Nullable[VolumeDescription] `json:"description,omitempty"`
+
+	// Name The new name, unique among the environment's live and deleting Volumes. Requires `?volumeId=`.
+	Name *VolumeName `json:"name,omitempty"`
 }
 
 // VolumeUpload An upload session.
@@ -3465,7 +3521,7 @@ type VolumeUploadDetail struct {
 	// Data A page of the declared files, ordered by path.
 	Data []VolumeUploadFile `json:"data"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 
 	// Upload An upload session.
@@ -3852,6 +3908,9 @@ type VolumeEnvironment = EnvironmentName
 
 // VolumeFileLimit defines model for VolumeFileLimit.
 type VolumeFileLimit = int32
+
+// VolumeUpdateId Immutable identity of one Volume. A Volume created later under a reused name gets a new id.
+type VolumeUpdateId = VolumeId
 
 // WorkerId defines model for WorkerId.
 type WorkerId = openapi_types.UUID
@@ -4497,6 +4556,12 @@ type UpdateSecretParams struct {
 	Environment *SecretEnvironment `form:"environment,omitempty" json:"environment,omitempty"`
 }
 
+// ListSecretAppsParams defines parameters for ListSecretApps.
+type ListSecretAppsParams struct {
+	// Environment The environment the secret belongs to. The same name in two environments is two secrets: a write to one never changes the other, and a list cursor is valid only in the environment it came from. Omitted means `production`. A name the organization has no live environment under returns `404`.
+	Environment *SecretEnvironment `form:"environment,omitempty" json:"environment,omitempty"`
+}
+
 // CopySecretParams defines parameters for CopySecret.
 type CopySecretParams struct {
 	// Environment The environment the secret belongs to. The same name in two environments is two secrets: a write to one never changes the other, and a list cursor is valid only in the environment it came from. Omitted means `production`. A name the organization has no live environment under returns `404`.
@@ -4595,6 +4660,9 @@ type GetVolumeParams struct {
 type UpdateVolumeParams struct {
 	// Environment The environment the request addresses. A Volume name is unique within one environment, so `volumeName` together with `environment` selects the Volume. Omitted means `production`. Only apps in the Volume's own environment mount it.
 	Environment *VolumeEnvironment `form:"environment,omitempty" json:"environment,omitempty"`
+
+	// VolumeId Immutable Volume identity returned by a read. Required when the body sets `name`; when it is sent, an update of any other Volume returns `404`, except a retried rename that already gave this Volume the body's `name`, which returns it unchanged.
+	VolumeId *VolumeUpdateId `form:"volumeId,omitempty" json:"volumeId,omitempty"`
 }
 
 // ListVolumeFilesParams defines parameters for ListVolumeFiles.
@@ -5401,7 +5469,7 @@ type ClientInterface interface {
 
 	// ListTasks List tasks for an app
 	//
-	// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is null. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
+	// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
 	//
 	// Corresponds with GET /v1/apps/{appId}/tasks (the `ListTasks` operationId).
 	ListTasks(ctx context.Context, appId AppId, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5723,7 +5791,7 @@ type ClientInterface interface {
 
 	// ListSecrets List secrets
 	//
-	// Returns secret metadata only. Encrypted values are never returned.
+	// Returns secret metadata only. Encrypted values are never returned. Each item's `appCount` is how many non-deleted apps in this environment attach the secret.
 	//
 	// Corresponds with GET /v1/secrets (the `ListSecrets` operationId).
 	ListSecrets(ctx context.Context, params *ListSecretsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5770,6 +5838,13 @@ type ClientInterface interface {
 	//
 	// Corresponds with PUT /v1/secrets/{secretName} (the `UpdateSecret` operationId).
 	UpdateSecret(ctx context.Context, secretName SecretName, params *UpdateSecretParams, body UpdateSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSecretApps List the apps that use a secret
+	//
+	// Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
+	//
+	// Corresponds with GET /v1/secrets/{secretName}/apps (the `ListSecretApps` operationId).
+	ListSecretApps(ctx context.Context, secretName SecretName, params *ListSecretAppsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CopySecretWithBody Copy a secret to other environments
 	//
@@ -5871,7 +5946,7 @@ type ClientInterface interface {
 
 	// CreateVolumeWithBody Create a Volume
 	//
-	// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed, and it never changes. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
+	// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed. A rename (`PATCH /v1/volumes/{volumeName}`) changes it and keeps the id. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5880,7 +5955,7 @@ type ClientInterface interface {
 
 	// CreateVolume Create a Volume
 	//
-	// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed, and it never changes. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
+	// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed. A rename (`PATCH /v1/volumes/{volumeName}`) changes it and keeps the id. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5925,18 +6000,22 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/volumes/{volumeName} (the `GetVolume` operationId).
 	GetVolume(ctx context.Context, volumeName VolumeName, params *GetVolumeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateVolumeWithBody Update a Volume's description
+	// UpdateVolumeWithBody Rename a Volume or change its description
 	//
-	// Changes the description, the only mutable field. A null description clears it. The name and the environment never change.
+	// Changes the name, the description, or both. A null description clears it. The environment never changes.
+	//
+	// A rename requires the immutable `volumeId` returned by a read, so it cannot rename a different Volume that took the name after a delete. It keeps the Volume's id, files and usage. App versions mount a Volume by id, so running workers, deploys and rollbacks keep it, and app reads show the new name. The old name is free at once: an app create or update, or a `runware.yaml`, that still mounts it by name gets `422` for a missing Volume, or mounts a new Volume created under that name, and a call to the Volume's routes under the old name gets `404` until a new Volume takes that name. An upload session open on the Volume goes on only under the new name: its calls under the old name get `404`. Retrying a rename that already took effect returns the renamed Volume and changes nothing: a description sent with the retry is not applied, so compare the returned description. A name reserved by another live or deleting Volume of the environment returns `409`.
 	//
 	// Takes any type of body and a specified content type.
 	//
 	// Corresponds with PATCH /v1/volumes/{volumeName} (the `UpdateVolume` operationId).
 	UpdateVolumeWithBody(ctx context.Context, volumeName VolumeName, params *UpdateVolumeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
 
-	// UpdateVolume Update a Volume's description
+	// UpdateVolume Rename a Volume or change its description
 	//
-	// Changes the description, the only mutable field. A null description clears it. The name and the environment never change.
+	// Changes the name, the description, or both. A null description clears it. The environment never changes.
+	//
+	// A rename requires the immutable `volumeId` returned by a read, so it cannot rename a different Volume that took the name after a delete. It keeps the Volume's id, files and usage. App versions mount a Volume by id, so running workers, deploys and rollbacks keep it, and app reads show the new name. The old name is free at once: an app create or update, or a `runware.yaml`, that still mounts it by name gets `422` for a missing Volume, or mounts a new Volume created under that name, and a call to the Volume's routes under the old name gets `404` until a new Volume takes that name. An upload session open on the Volume goes on only under the new name: its calls under the old name get `404`. Retrying a rename that already took effect returns the renamed Volume and changes nothing: a description sent with the retry is not applied, so compare the returned description. A name reserved by another live or deleting Volume of the environment returns `409`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -7019,7 +7098,7 @@ func (c *Client) StopApp(ctx context.Context, appId AppId, params *StopAppParams
 
 // ListTasks List tasks for an app
 //
-// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is null. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
+// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
 //
 // Corresponds with GET /v1/apps/{appId}/tasks (the `ListTasks` operationId).
 func (c *Client) ListTasks(ctx context.Context, appId AppId, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7721,7 +7800,7 @@ func (c *Client) CreateSecretBatch(ctx context.Context, params *CreateSecretBatc
 
 // ListSecrets List secrets
 //
-// Returns secret metadata only. Encrypted values are never returned.
+// Returns secret metadata only. Encrypted values are never returned. Each item's `appCount` is how many non-deleted apps in this environment attach the secret.
 //
 // Corresponds with GET /v1/secrets (the `ListSecrets` operationId).
 func (c *Client) ListSecrets(ctx context.Context, params *ListSecretsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7819,6 +7898,23 @@ func (c *Client) UpdateSecretWithBody(ctx context.Context, secretName SecretName
 // Corresponds with PUT /v1/secrets/{secretName} (the `UpdateSecret` operationId).
 func (c *Client) UpdateSecret(ctx context.Context, secretName SecretName, params *UpdateSecretParams, body UpdateSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewUpdateSecretRequest(c.Server, secretName, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSecretApps List the apps that use a secret
+//
+// Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
+//
+// Corresponds with GET /v1/secrets/{secretName}/apps (the `ListSecretApps` operationId).
+func (c *Client) ListSecretApps(ctx context.Context, secretName SecretName, params *ListSecretAppsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSecretAppsRequest(c.Server, secretName, params)
 	if err != nil {
 		return nil, err
 	}
@@ -8049,7 +8145,7 @@ func (c *Client) ListVolumes(ctx context.Context, params *ListVolumesParams, req
 
 // CreateVolumeWithBody Create a Volume
 //
-// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed, and it never changes. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
+// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed. A rename (`PATCH /v1/volumes/{volumeName}`) changes it and keeps the id. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
 //
 // Takes any type of body and a specified content type.
 //
@@ -8068,7 +8164,7 @@ func (c *Client) CreateVolumeWithBody(ctx context.Context, params *CreateVolumeP
 
 // CreateVolume Create a Volume
 //
-// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed, and it never changes. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
+// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed. A rename (`PATCH /v1/volumes/{volumeName}`) changes it and keeps the id. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -8163,9 +8259,11 @@ func (c *Client) GetVolume(ctx context.Context, volumeName VolumeName, params *G
 	return c.Client.Do(req)
 }
 
-// UpdateVolumeWithBody Update a Volume's description
+// UpdateVolumeWithBody Rename a Volume or change its description
 //
-// Changes the description, the only mutable field. A null description clears it. The name and the environment never change.
+// Changes the name, the description, or both. A null description clears it. The environment never changes.
+//
+// A rename requires the immutable `volumeId` returned by a read, so it cannot rename a different Volume that took the name after a delete. It keeps the Volume's id, files and usage. App versions mount a Volume by id, so running workers, deploys and rollbacks keep it, and app reads show the new name. The old name is free at once: an app create or update, or a `runware.yaml`, that still mounts it by name gets `422` for a missing Volume, or mounts a new Volume created under that name, and a call to the Volume's routes under the old name gets `404` until a new Volume takes that name. An upload session open on the Volume goes on only under the new name: its calls under the old name get `404`. Retrying a rename that already took effect returns the renamed Volume and changes nothing: a description sent with the retry is not applied, so compare the returned description. A name reserved by another live or deleting Volume of the environment returns `409`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -8182,9 +8280,11 @@ func (c *Client) UpdateVolumeWithBody(ctx context.Context, volumeName VolumeName
 	return c.Client.Do(req)
 }
 
-// UpdateVolume Update a Volume's description
+// UpdateVolume Rename a Volume or change its description
 //
-// Changes the description, the only mutable field. A null description clears it. The name and the environment never change.
+// Changes the name, the description, or both. A null description clears it. The environment never changes.
+//
+// A rename requires the immutable `volumeId` returned by a read, so it cannot rename a different Volume that took the name after a delete. It keeps the Volume's id, files and usage. App versions mount a Volume by id, so running workers, deploys and rollbacks keep it, and app reads show the new name. The old name is free at once: an app create or update, or a `runware.yaml`, that still mounts it by name gets `422` for a missing Volume, or mounts a new Volume created under that name, and a call to the Volume's routes under the old name gets `404` until a new Volume takes that name. An upload session open on the Volume goes on only under the new name: its calls under the old name get `404`. Retrying a rename that already took effect returns the renamed Volume and changes nothing: a description sent with the retry is not applied, so compare the returned description. A name reserved by another live or deleting Volume of the environment returns `409`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -13282,6 +13382,67 @@ func NewUpdateSecretRequestWithBody(server string, secretName SecretName, params
 	return req, nil
 }
 
+// NewListSecretAppsRequest constructs an http.Request for the ListSecretApps method
+func NewListSecretAppsRequest(server string, secretName SecretName, params *ListSecretAppsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "secretName", secretName, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/secrets/%s/apps", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Environment != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "environment", *params.Environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCopySecretRequest calls the generic CopySecret builder with application/json body
 func NewCopySecretRequest(server string, secretName SecretName, params *CopySecretParams, body CopySecretJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -14228,6 +14389,18 @@ func NewUpdateVolumeRequestWithBody(server string, volumeName VolumeName, params
 		if params.Environment != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "environment", *params.Environment, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.VolumeId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "volumeId", *params.VolumeId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "uuid"}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -15590,7 +15763,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListTasksWithResponse List tasks for an app
 	//
-	// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is null. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
+	// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -15964,7 +16137,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListSecretsWithResponse List secrets
 	//
-	// Returns secret metadata only. Encrypted values are never returned.
+	// Returns secret metadata only. Encrypted values are never returned. Each item's `appCount` is how many non-deleted apps in this environment attach the secret.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -16015,6 +16188,15 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with PUT /v1/secrets/{secretName} (the `UpdateSecret` operationId).
 	UpdateSecretWithResponse(ctx context.Context, secretName SecretName, params *UpdateSecretParams, body UpdateSecretJSONRequestBody, reqEditors ...RequestEditorFn) (*UpdateSecretResponse, error)
+
+	// ListSecretAppsWithResponse List the apps that use a secret
+	//
+	// Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/secrets/{secretName}/apps (the `ListSecretApps` operationId).
+	ListSecretAppsWithResponse(ctx context.Context, secretName SecretName, params *ListSecretAppsParams, reqEditors ...RequestEditorFn) (*ListSecretAppsResponse, error)
 
 	// CopySecretWithBodyWithResponse Copy a secret to other environments
 	//
@@ -16132,7 +16314,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateVolumeWithBodyWithResponse Create a Volume
 	//
-	// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed, and it never changes. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
+	// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed. A rename (`PATCH /v1/volumes/{volumeName}`) changes it and keeps the id. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16141,7 +16323,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateVolumeWithResponse Create a Volume
 	//
-	// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed, and it never changes. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
+	// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed. A rename (`PATCH /v1/volumes/{volumeName}`) changes it and keeps the id. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16194,18 +16376,22 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/volumes/{volumeName} (the `GetVolume` operationId).
 	GetVolumeWithResponse(ctx context.Context, volumeName VolumeName, params *GetVolumeParams, reqEditors ...RequestEditorFn) (*GetVolumeResponse, error)
 
-	// UpdateVolumeWithBodyWithResponse Update a Volume's description
+	// UpdateVolumeWithBodyWithResponse Rename a Volume or change its description
 	//
-	// Changes the description, the only mutable field. A null description clears it. The name and the environment never change.
+	// Changes the name, the description, or both. A null description clears it. The environment never changes.
+	//
+	// A rename requires the immutable `volumeId` returned by a read, so it cannot rename a different Volume that took the name after a delete. It keeps the Volume's id, files and usage. App versions mount a Volume by id, so running workers, deploys and rollbacks keep it, and app reads show the new name. The old name is free at once: an app create or update, or a `runware.yaml`, that still mounts it by name gets `422` for a missing Volume, or mounts a new Volume created under that name, and a call to the Volume's routes under the old name gets `404` until a new Volume takes that name. An upload session open on the Volume goes on only under the new name: its calls under the old name get `404`. Retrying a rename that already took effect returns the renamed Volume and changes nothing: a description sent with the retry is not applied, so compare the returned description. A name reserved by another live or deleting Volume of the environment returns `409`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with PATCH /v1/volumes/{volumeName} (the `UpdateVolume` operationId).
 	UpdateVolumeWithBodyWithResponse(ctx context.Context, volumeName VolumeName, params *UpdateVolumeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*UpdateVolumeResponse, error)
 
-	// UpdateVolumeWithResponse Update a Volume's description
+	// UpdateVolumeWithResponse Rename a Volume or change its description
 	//
-	// Changes the description, the only mutable field. A null description clears it. The name and the environment never change.
+	// Changes the name, the description, or both. A null description clears it. The environment never changes.
+	//
+	// A rename requires the immutable `volumeId` returned by a read, so it cannot rename a different Volume that took the name after a delete. It keeps the Volume's id, files and usage. App versions mount a Volume by id, so running workers, deploys and rollbacks keep it, and app reads show the new name. The old name is free at once: an app create or update, or a `runware.yaml`, that still mounts it by name gets `422` for a missing Volume, or mounts a new Volume created under that name, and a call to the Volume's routes under the old name gets `404` until a new Volume takes that name. An upload session open on the Volume goes on only under the new name: its calls under the old name get `404`. Retrying a rename that already took effect returns the renamed Volume and changes nothing: a description sent with the retry is not applied, so compare the returned description. A name reserved by another live or deleting Volume of the environment returns `409`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16507,7 +16693,7 @@ type ListAppsResponse struct {
 	JSON200 *struct {
 		Data *[]App `json:"data,omitempty"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 
 		// Summary Collection totals for a paged list. Independent of the page: `total` is the COUNT of items in the collection and is the same value on every page, including a cursor that seeks past the last row.
@@ -16531,7 +16717,7 @@ type ListAppsResponse struct {
 func (r ListAppsResponse) GetJSON200() *struct {
 	Data *[]App `json:"data,omitempty"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 
 	// Summary Collection totals for a paged list. Independent of the page: `total` is the COUNT of items in the collection and is the same value on every page, including a cursor that seeks past the last row.
@@ -17008,7 +17194,7 @@ type ListBuildsResponse struct {
 	JSON200 *struct {
 		Data []Build `json:"data"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 
 		// Summary Collection totals for this app's builds list. Independent of the page: the same values on every cursor, including a seek past the last row. `total` counts builds. `versions` counts versions on the same app, the same predicate as `listVersions` `summary.total`, excluding soft-deleted versions.
@@ -17032,7 +17218,7 @@ type ListBuildsResponse struct {
 func (r ListBuildsResponse) GetJSON200() *struct {
 	Data []Build `json:"data"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 
 	// Summary Collection totals for this app's builds list. Independent of the page: the same values on every cursor, including a seek past the last row. `total` counts builds. `versions` counts versions on the same app, the same predicate as `listVersions` `summary.total`, excluding soft-deleted versions.
@@ -17398,7 +17584,7 @@ type ListEndpointsResponse struct {
 	JSON200 *struct {
 		Data *[]Endpoint `json:"data,omitempty"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -17419,7 +17605,7 @@ type ListEndpointsResponse struct {
 func (r ListEndpointsResponse) GetJSON200() *struct {
 	Data *[]Endpoint `json:"data,omitempty"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 } {
 	return r.JSON200
@@ -17574,7 +17760,7 @@ type ListAppEnvironmentVariablesResponse struct {
 	JSON200 *struct {
 		Data *[]EnvironmentVariable `json:"data,omitempty"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -17595,7 +17781,7 @@ type ListAppEnvironmentVariablesResponse struct {
 func (r ListAppEnvironmentVariablesResponse) GetJSON200() *struct {
 	Data *[]EnvironmentVariable `json:"data,omitempty"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 } {
 	return r.JSON200
@@ -17866,7 +18052,7 @@ type ListAppErrorsResponse struct {
 	JSON200 *struct {
 		Data []LogEntry `json:"data"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -17895,7 +18081,7 @@ type ListAppErrorsResponse struct {
 func (r ListAppErrorsResponse) GetJSON200() *struct {
 	Data []LogEntry `json:"data"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 } {
 	return r.JSON200
@@ -17982,7 +18168,7 @@ type ListAppEventsResponse struct {
 	JSON200 *struct {
 		Data *[]AppEvent `json:"data,omitempty"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -18003,7 +18189,7 @@ type ListAppEventsResponse struct {
 func (r ListAppEventsResponse) GetJSON200() *struct {
 	Data *[]AppEvent `json:"data,omitempty"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 } {
 	return r.JSON200
@@ -19369,7 +19555,7 @@ type ListAppSecretsResponse struct {
 	JSON200 *struct {
 		Data *[]SecretAttachment `json:"data,omitempty"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -19390,7 +19576,7 @@ type ListAppSecretsResponse struct {
 func (r ListAppSecretsResponse) GetJSON200() *struct {
 	Data *[]SecretAttachment `json:"data,omitempty"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 } {
 	return r.JSON200
@@ -19725,7 +19911,7 @@ type ListTasksResponse struct {
 	JSON200 *struct {
 		Data *[]Task `json:"data,omitempty"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -19748,7 +19934,7 @@ type ListTasksResponse struct {
 func (r ListTasksResponse) GetJSON200() *struct {
 	Data *[]Task `json:"data,omitempty"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 } {
 	return r.JSON200
@@ -20081,7 +20267,7 @@ type ListVersionsResponse struct {
 	JSON200 *struct {
 		Data []Version `json:"data"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 
 		// Summary Collection totals for a paged list. Independent of the page: `total` is the COUNT of items in the collection and is the same value on every page, including a cursor that seeks past the last row.
@@ -20105,7 +20291,7 @@ type ListVersionsResponse struct {
 func (r ListVersionsResponse) GetJSON200() *struct {
 	Data []Version `json:"data"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 
 	// Summary Collection totals for a paged list. Independent of the page: `total` is the COUNT of items in the collection and is the same value on every page, including a cursor that seeks past the last row.
@@ -20353,7 +20539,7 @@ type ListWorkersResponse struct {
 	JSON200 *struct {
 		Data *[]Worker `json:"data,omitempty"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -20374,7 +20560,7 @@ type ListWorkersResponse struct {
 func (r ListWorkersResponse) GetJSON200() *struct {
 	Data *[]Worker `json:"data,omitempty"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 } {
 	return r.JSON200
@@ -20529,7 +20715,7 @@ type ListAuditLogsResponse struct {
 	JSON200 *struct {
 		Data []AuditLog `json:"data"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -20548,7 +20734,7 @@ type ListAuditLogsResponse struct {
 func (r ListAuditLogsResponse) GetJSON200() *struct {
 	Data []AuditLog `json:"data"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 } {
 	return r.JSON200
@@ -21833,7 +22019,7 @@ type ListOidcConnectorsResponse struct {
 	JSON200 *struct {
 		Data *[]OidcConnector `json:"data,omitempty"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -21852,7 +22038,7 @@ type ListOidcConnectorsResponse struct {
 func (r ListOidcConnectorsResponse) GetJSON200() *struct {
 	Data *[]OidcConnector `json:"data,omitempty"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 } {
 	return r.JSON200
@@ -22593,9 +22779,9 @@ type ListSecretsResponse struct {
 	HTTPResponse *http.Response
 	// JSON200 the response for an HTTP 200 `application/json` response
 	JSON200 *struct {
-		Data *[]Secret `json:"data,omitempty"`
+		Data *[]SecretListItem `json:"data,omitempty"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -22614,9 +22800,9 @@ type ListSecretsResponse struct {
 
 // GetJSON200 returns the response for an HTTP 200 `application/json` response
 func (r ListSecretsResponse) GetJSON200() *struct {
-	Data *[]Secret `json:"data,omitempty"`
+	Data *[]SecretListItem `json:"data,omitempty"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 } {
 	return r.JSON200
@@ -22973,6 +23159,82 @@ func (r UpdateSecretResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r UpdateSecretResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListSecretAppsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SecretApps
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ValidationError
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *InternalServerError
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ServiceUnavailable
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSecretAppsResponse) GetJSON200() *SecretApps {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r ListSecretAppsResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r ListSecretAppsResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r ListSecretAppsResponse) GetApplicationproblemJSON422() *ValidationError {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r ListSecretAppsResponse) GetApplicationproblemJSON500() *InternalServerError {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r ListSecretAppsResponse) GetApplicationproblemJSON503() *ServiceUnavailable {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSecretAppsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSecretAppsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSecretAppsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSecretAppsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -23464,7 +23726,7 @@ type ListSourcesResponse struct {
 	JSON200 *struct {
 		Data *[]Source `json:"data,omitempty"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -23483,7 +23745,7 @@ type ListSourcesResponse struct {
 func (r ListSourcesResponse) GetJSON200() *struct {
 	Data *[]Source `json:"data,omitempty"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 } {
 	return r.JSON200
@@ -23626,7 +23888,7 @@ type ListUsageEventsResponse struct {
 	JSON200 *struct {
 		Data *[]UsageEvent `json:"data,omitempty"`
 
-		// NextCursor Cursor for the next page. Null when there are no more items.
+		// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 		NextCursor *string `json:"nextCursor,omitempty"`
 	}
 	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
@@ -23647,7 +23909,7 @@ type ListUsageEventsResponse struct {
 func (r ListUsageEventsResponse) GetJSON200() *struct {
 	Data *[]UsageEvent `json:"data,omitempty"`
 
-	// NextCursor Cursor for the next page. Null when there are no more items.
+	// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 	NextCursor *string `json:"nextCursor,omitempty"`
 } {
 	return r.JSON200
@@ -24325,6 +24587,8 @@ type UpdateVolumeResponse struct {
 	ApplicationproblemJSON401 *Unauthorized
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
+	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
+	ApplicationproblemJSON409 *VolumeNameConflict
 	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
 	ApplicationproblemJSON413 *PayloadTooLarge
 	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
@@ -24357,6 +24621,11 @@ func (r UpdateVolumeResponse) GetApplicationproblemJSON401() *Unauthorized {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r UpdateVolumeResponse) GetApplicationproblemJSON404() *VolumeNotFound {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
+func (r UpdateVolumeResponse) GetApplicationproblemJSON409() *VolumeNameConflict {
+	return r.ApplicationproblemJSON409
 }
 
 // GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
@@ -26178,7 +26447,7 @@ func (c *ClientWithResponses) StopAppWithResponse(ctx context.Context, appId App
 
 // ListTasksWithResponse List tasks for an app
 //
-// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is null. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
+// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -26780,7 +27049,7 @@ func (c *ClientWithResponses) CreateSecretBatchWithResponse(ctx context.Context,
 
 // ListSecretsWithResponse List secrets
 //
-// Returns secret metadata only. Encrypted values are never returned.
+// Returns secret metadata only. Encrypted values are never returned. Each item's `appCount` is how many non-deleted apps in this environment attach the secret.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -26866,6 +27135,21 @@ func (c *ClientWithResponses) UpdateSecretWithResponse(ctx context.Context, secr
 		return nil, err
 	}
 	return ParseUpdateSecretResponse(rsp)
+}
+
+// ListSecretAppsWithResponse List the apps that use a secret
+//
+// Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/secrets/{secretName}/apps (the `ListSecretApps` operationId).
+func (c *ClientWithResponses) ListSecretAppsWithResponse(ctx context.Context, secretName SecretName, params *ListSecretAppsParams, reqEditors ...RequestEditorFn) (*ListSecretAppsResponse, error) {
+	rsp, err := c.ListSecretApps(ctx, secretName, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSecretAppsResponse(rsp)
 }
 
 // CopySecretWithBodyWithResponse Copy a secret to other environments
@@ -27056,7 +27340,7 @@ func (c *ClientWithResponses) ListVolumesWithResponse(ctx context.Context, param
 
 // CreateVolumeWithBodyWithResponse Create a Volume
 //
-// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed, and it never changes. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
+// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed. A rename (`PATCH /v1/volumes/{volumeName}`) changes it and keeps the id. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27071,7 +27355,7 @@ func (c *ClientWithResponses) CreateVolumeWithBodyWithResponse(ctx context.Conte
 
 // CreateVolumeWithResponse Create a Volume
 //
-// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed, and it never changes. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
+// Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed. A rename (`PATCH /v1/volumes/{volumeName}`) changes it and keeps the id. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27154,9 +27438,11 @@ func (c *ClientWithResponses) GetVolumeWithResponse(ctx context.Context, volumeN
 	return ParseGetVolumeResponse(rsp)
 }
 
-// UpdateVolumeWithBodyWithResponse Update a Volume's description
+// UpdateVolumeWithBodyWithResponse Rename a Volume or change its description
 //
-// Changes the description, the only mutable field. A null description clears it. The name and the environment never change.
+// Changes the name, the description, or both. A null description clears it. The environment never changes.
+//
+// A rename requires the immutable `volumeId` returned by a read, so it cannot rename a different Volume that took the name after a delete. It keeps the Volume's id, files and usage. App versions mount a Volume by id, so running workers, deploys and rollbacks keep it, and app reads show the new name. The old name is free at once: an app create or update, or a `runware.yaml`, that still mounts it by name gets `422` for a missing Volume, or mounts a new Volume created under that name, and a call to the Volume's routes under the old name gets `404` until a new Volume takes that name. An upload session open on the Volume goes on only under the new name: its calls under the old name get `404`. Retrying a rename that already took effect returns the renamed Volume and changes nothing: a description sent with the retry is not applied, so compare the returned description. A name reserved by another live or deleting Volume of the environment returns `409`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27169,9 +27455,11 @@ func (c *ClientWithResponses) UpdateVolumeWithBodyWithResponse(ctx context.Conte
 	return ParseUpdateVolumeResponse(rsp)
 }
 
-// UpdateVolumeWithResponse Update a Volume's description
+// UpdateVolumeWithResponse Rename a Volume or change its description
 //
-// Changes the description, the only mutable field. A null description clears it. The name and the environment never change.
+// Changes the name, the description, or both. A null description clears it. The environment never changes.
+//
+// A rename requires the immutable `volumeId` returned by a read, so it cannot rename a different Volume that took the name after a delete. It keeps the Volume's id, files and usage. App versions mount a Volume by id, so running workers, deploys and rollbacks keep it, and app reads show the new name. The old name is free at once: an app create or update, or a `runware.yaml`, that still mounts it by name gets `422` for a missing Volume, or mounts a new Volume created under that name, and a call to the Volume's routes under the old name gets `404` until a new Volume takes that name. An upload session open on the Volume goes on only under the new name: its calls under the old name get `404`. Retrying a rename that already took effect returns the renamed Volume and changes nothing: a description sent with the retry is not applied, so compare the returned description. A name reserved by another live or deleting Volume of the environment returns `409`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27564,7 +27852,7 @@ func ParseListAppsResponse(rsp *http.Response) (*ListAppsResponse, error) {
 		var dest struct {
 			Data *[]App `json:"data,omitempty"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 
 			// Summary Collection totals for a paged list. Independent of the page: `total` is the COUNT of items in the collection and is the same value on every page, including a cursor that seeks past the last row.
@@ -27994,7 +28282,7 @@ func ParseListBuildsResponse(rsp *http.Response) (*ListBuildsResponse, error) {
 		var dest struct {
 			Data []Build `json:"data"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 
 			// Summary Collection totals for this app's builds list. Independent of the page: the same values on every cursor, including a seek past the last row. `total` counts builds. `versions` counts versions on the same app, the same predicate as `listVersions` `summary.total`, excluding soft-deleted versions.
@@ -28319,7 +28607,7 @@ func ParseListEndpointsResponse(rsp *http.Response) (*ListEndpointsResponse, err
 		var dest struct {
 			Data *[]Endpoint `json:"data,omitempty"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -28460,7 +28748,7 @@ func ParseListAppEnvironmentVariablesResponse(rsp *http.Response) (*ListAppEnvir
 		var dest struct {
 			Data *[]EnvironmentVariable `json:"data,omitempty"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -28700,7 +28988,7 @@ func ParseListAppErrorsResponse(rsp *http.Response) (*ListAppErrorsResponse, err
 		var dest struct {
 			Data []LogEntry `json:"data"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -28807,7 +29095,7 @@ func ParseListAppEventsResponse(rsp *http.Response) (*ListAppEventsResponse, err
 		var dest struct {
 			Data *[]AppEvent `json:"data,omitempty"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -30025,7 +30313,7 @@ func ParseListAppSecretsResponse(rsp *http.Response) (*ListAppSecretsResponse, e
 		var dest struct {
 			Data *[]SecretAttachment `json:"data,omitempty"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -30322,7 +30610,7 @@ func ParseListTasksResponse(rsp *http.Response) (*ListTasksResponse, error) {
 		var dest struct {
 			Data *[]Task `json:"data,omitempty"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -30613,7 +30901,7 @@ func ParseListVersionsResponse(rsp *http.Response) (*ListVersionsResponse, error
 		var dest struct {
 			Data []Version `json:"data"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 
 			// Summary Collection totals for a paged list. Independent of the page: `total` is the COUNT of items in the collection and is the same value on every page, including a cursor that seeks past the last row.
@@ -30835,7 +31123,7 @@ func ParseListWorkersResponse(rsp *http.Response) (*ListWorkersResponse, error) 
 		var dest struct {
 			Data *[]Worker `json:"data,omitempty"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -30976,7 +31264,7 @@ func ParseListAuditLogsResponse(rsp *http.Response) (*ListAuditLogsResponse, err
 		var dest struct {
 			Data []AuditLog `json:"data"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -32080,7 +32368,7 @@ func ParseListOidcConnectorsResponse(rsp *http.Response) (*ListOidcConnectorsRes
 		var dest struct {
 			Data *[]OidcConnector `json:"data,omitempty"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -32734,9 +33022,9 @@ func ParseListSecretsResponse(rsp *http.Response) (*ListSecretsResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest struct {
-			Data *[]Secret `json:"data,omitempty"`
+			Data *[]SecretListItem `json:"data,omitempty"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -33020,6 +33308,67 @@ func ParseUpdateSecretResponse(rsp *http.Response) (*UpdateSecretResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ServiceUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSecretAppsResponse parses an HTTP response from a ListSecretAppsWithResponse call
+func ParseListSecretAppsResponse(rsp *http.Response) (*ListSecretAppsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSecretAppsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SecretApps
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationError
@@ -33471,7 +33820,7 @@ func ParseListSourcesResponse(rsp *http.Response) (*ListSourcesResponse, error) 
 		var dest struct {
 			Data *[]Source `json:"data,omitempty"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -33598,7 +33947,7 @@ func ParseListUsageEventsResponse(rsp *http.Response) (*ListUsageEventsResponse,
 		var dest struct {
 			Data *[]UsageEvent `json:"data,omitempty"`
 
-			// NextCursor Cursor for the next page. Null when there are no more items.
+			// NextCursor Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
 			NextCursor *string `json:"nextCursor,omitempty"`
 		}
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -34200,6 +34549,13 @@ func ParseUpdateVolumeResponse(rsp *http.Response) (*UpdateVolumeResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 409:
+		var dest VolumeNameConflict
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON409 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
 		var dest PayloadTooLarge

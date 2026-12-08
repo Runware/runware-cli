@@ -18,8 +18,8 @@ type Volume = gen.Volume
 // VolumeCreate is the request body for createVolume.
 type VolumeCreate = gen.VolumeCreate
 
-// VolumeUpdate is the request body for updateVolume. An omitted description
-// is left unchanged; a null one is cleared.
+// VolumeUpdate is the request body for updateVolume. An omitted field is left
+// unchanged; a null description is cleared. A new name needs the Volume's id.
 type VolumeUpdate = gen.VolumeUpdate
 
 // VolumeDescription is a Volume's free-text description.
@@ -160,15 +160,19 @@ func (c *Client) GetVolume(ctx context.Context, name string) (*Volume, error) {
 	return resp.JSON200, nil
 }
 
-// UpdateVolume changes the description of one Volume of the client's
-// environment.
-func (c *Client) UpdateVolume(ctx context.Context, name string, body VolumeUpdate) (*Volume, error) {
+// UpdateVolume changes the name or the description of one Volume of the
+// client's environment. id is the Volume's immutable id from a read, which a
+// rename requires, so it cannot reach a new Volume that took the name after a
+// delete; nil sends none. A name another Volume of the environment holds is a
+// 409 typed ProblemVolumeNameTaken.
+func (c *Client) UpdateVolume(ctx context.Context, name string, body VolumeUpdate, id *VolumeID) (*Volume, error) {
 	if c.apiKey == "" {
 		return nil, transport.ErrNoAPIKey
 	}
 
 	params := gen.UpdateVolumeParams{
 		Environment: c.environmentParam(),
+		VolumeId:    id,
 	}
 	resp, err := c.inner.UpdateVolumeWithResponse(ctx, name, &params, body)
 	if err != nil {

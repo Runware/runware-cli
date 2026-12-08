@@ -21,12 +21,17 @@ import (
 const (
 	descriptionFlag  = "description"
 	descriptionField = "description"
+	// volumeNameFlag renames the Volume 'volumes update' addresses.
+	volumeNameFlag = "name"
 	// volumeSettingsCommand is the command that shows the organization's
 	// access and limits.
 	volumeSettingsCommand = "runware serverless volumes settings"
 )
 
-var errNothingToUpdateOnVolume = errors.New("nothing to update; pass --description <text> or --clear description")
+var (
+	errNothingToUpdateOnVolume = errors.New("nothing to update; pass --name <new-name>, --description <text> or --clear description")
+	errRenameToSameName        = errors.New("the new name is the Volume's current name; nothing to rename")
+)
 
 // volumeUsageNote says why the Volume sizes 'volumes list' shows do not add up
 // to Stored, and why an upload that fits in Free can still be refused. The
@@ -181,28 +186,45 @@ app versions that use it.`,
 
 func newVolumesUpdateCmd(logger *log.Logger) *cobra.Command {
 	var (
+		newName     string
 		description string
 		clears      []string
 	)
 
 	cmd := &cobra.Command{
-		Use:     "update <name>",
-		Short:   "Update a Volume's description",
-		Long:    `Change a Volume's description, or remove it with --clear description.`,
-		Example: `  runware serverless volumes update model-weights --description "SDXL weights, fp16"`,
-		Args:    volumeNameArg,
+		Use:   "update <name>",
+		Short: "Rename a Volume or change its description",
+		Long: `Rename a Volume with --name, change its description with --description, or
+remove the description with --clear description. One command can do both.
+
+A renamed Volume keeps its id and its files, and the app versions that mount it
+keep it: their running workers and rollbacks to them are not affected, and
+apps show the new name. The old name is free at once. Update every
+'deploy --mount', runware.yaml file and script that names it: a deploy that
+names the old name fails, or mounts a different Volume if one is created under
+that name. An upload in progress under the old name fails; run put again with
+the new name.`,
+		Example: `  # change the description
+  runware serverless volumes update model-weights --description "SDXL weights, fp16"
+
+  # rename the Volume, and change its description too
+  runware serverless volumes update model-weights --name sdxl-weights --description "SDXL weights, fp16"`,
+		Args: volumeNameArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]
-			body, err := volumeUpdateBody(cmd, description, clears)
+			body, err := volumeUpdateBody(cmd, name, newName, description, clears)
 			if err != nil {
 				return err
+			}
+			if body.Name != nil {
+				return renameVolume(cmd, logger, name, body)
 			}
 
 			spin := cmdutil.NewSpinner(fmt.Sprintf("Updating Volume %s...", name))
 			spin.Start()
 
 			client := newServerlessClient(cmd, logger)
-			volume, err := client.UpdateVolume(cmd.Context(), name, body)
+			volume, err := client.UpdateVolume(cmd.Context(), name, body, nil)
 			spin.Stop()
 			if err != nil {
 				return volumeError(cmd, client, err, volumeOperation{
@@ -217,26 +239,143 @@ func newVolumesUpdateCmd(logger *log.Logger) *cobra.Command {
 			})
 		},
 	}
+	cmd.Flags().StringVar(&newName, volumeNameFlag, "", "New name for the Volume; the old name is free at once")
 	cmd.Flags().StringVar(&description, descriptionFlag, "", "New description, at most 1024 characters")
 	addClearFlag(cmd, &clears, []string{descriptionField})
 	addVolumeEnvironmentFlag(cmd, logger)
 	return cmd
 }
 
-// volumeUpdateBody is the patch the update flags ask for: a description that
-// replaces the current one, or null to clear it.
-func volumeUpdateBody(cmd *cobra.Command, description string, clears []string) (serverlessapi.VolumeUpdate, error) {
+// renameVolume sends an update that renames the Volume. It reads the Volume
+// first and sends the id it read, which the API requires, so a Volume that
+// takes the name between the read and the rename is never renamed.
+func renameVolume(cmd *cobra.Command, logger *log.Logger, name string, body serverlessapi.VolumeUpdate) error {
+	if config.GetAPIKey() == "" {
+		return transport.ErrNoAPIKey
+	}
+	newName := *body.Name
+	client := newServerlessClient(cmd, logger)
+	spin := cmdutil.NewSpinner(fmt.Sprintf("Renaming Volume %s...", name))
+	spin.Start()
+	env := volumeEnvironment(cmd)
+	showNew := serverlessCommand(env, defaultEnvironment(cmd), "volumes", "show", newName)
+	volume, err := client.GetVolume(cmd.Context(), name)
+	if err != nil {
+		spin.Stop()
+		// A rename whose answer was lost leaves the old name free and the
+		// new one taken, so running the command again finds no Volume to
+		// read. Only a 404 for the new name too means nothing was renamed.
+		if re, ok := errors.AsType[*transport.RunwareError](err); ok && re.StatusCode == http.StatusNotFound {
+			_, newErr := client.GetVolume(cmd.Context(), newName)
+			newRE, answered := errors.AsType[*transport.RunwareError](newErr)
+			switch {
+			case newErr == nil:
+				return withMessage(re, fmt.Sprintf("no Volume named %s in environment %s, and one named %s exists: an earlier rename may already have taken effect, or the name is wrong; check with '%s'", name, env, newName, showNew))
+			case !answered || newRE.StatusCode != http.StatusNotFound:
+				return withMessage(re, fmt.Sprintf("no Volume named %s in environment %s, and reading %s failed (%v): an earlier rename may already have taken effect; check with '%s'", name, env, newName, newErr, showNew))
+			}
+		}
+		return volumeError(cmd, client, err, volumeOperation{
+			action:    "Reading the Volume to rename",
+			name:      name,
+			unchanged: "nothing was renamed",
+		})
+	}
+	renamed, err := client.UpdateVolume(cmd.Context(), name, body, &volume.Id)
+	spin.Stop()
+	if err != nil {
+		// Without an API answer the rename may have taken effect.
+		if _, ok := errors.AsType[*transport.RunwareError](err); !ok {
+			return fmt.Errorf("%w; the rename may have taken effect: check with '%s' before running it again", err, showNew)
+		}
+		op := volumeOperation{
+			action:    "Renaming a Volume",
+			name:      name,
+			unchanged: "nothing was renamed",
+		}
+		re, _ := errors.AsType[*transport.RunwareError](err)
+		switch re.StatusCode {
+		case http.StatusConflict:
+			// A conflict is about the name asked for, not the Volume's own.
+			op.name = newName
+		case http.StatusNotFound:
+			// The rename names the Volume by the id read, so a 404 with
+			// access says that Volume was renamed or deleted since; a Volume
+			// under the old name now is another one. Settings that cannot
+			// be read leave the API's own answer.
+			switch explainVolumeNotFound(cmd.Context(), client, env, false) {
+			case notFoundNoAccess:
+				return withMessage(re, volumesNotEnabled("; "+op.unchanged))
+			case notFoundUnexplained:
+				return err
+			}
+			return withMessage(re, fmt.Sprintf("the Volume named %s (id %s) in environment %s was renamed or deleted after it was read, so nothing was renamed; find it by its id with '%s'",
+				name, volume.Id, env, serverlessCommand(env, defaultEnvironment(cmd), "volumes", "list")))
+		}
+		return volumeError(cmd, client, err, op)
+	}
+
+	// The rename took effect, so the Volume is printed whatever follows.
+	if err := output.Print(cmdutil.FormatFor(cmd), volumeResult{
+		volume: *renamed,
+	}); err != nil {
+		return err
+	}
+	note := fmt.Sprintf("Volume %s is now %s. Update every 'deploy --mount', runware.yaml file and script that names %s: a deploy that names it fails, or mounts a different Volume if one is created under that name.\n",
+		name, newName, name)
+	_, _ = fmt.Fprint(cmd.ErrOrStderr(), note)
+	// A Volume another caller renamed to the same name between the read and
+	// the rename comes back unchanged, without the description this update
+	// sent.
+	if !descriptionApplied(body, renamed.Description) {
+		return fmt.Errorf("volume %s is now %s, but its description was not changed: it already had that name when this update arrived, so the API changed nothing; run '%s' with --description or --clear description to change it",
+			name, newName, serverlessCommand(env, defaultEnvironment(cmd), "volumes", "update", newName))
+	}
+	return nil
+}
+
+// descriptionApplied reports whether the Volume an update returned has the
+// description the update sent: the text, or none for a cleared one. An update
+// that sent none applied nothing to check.
+func descriptionApplied(body serverlessapi.VolumeUpdate, got *serverlessapi.VolumeDescription) bool {
+	switch {
+	case !body.Description.IsSpecified():
+		return true
+	case body.Description.IsNull():
+		return got == nil
+	}
+	want, err := body.Description.Get()
+	return err == nil && got != nil && *got == want
+}
+
+// volumeUpdateBody is the patch the update flags ask for: a new name, and a
+// description that replaces the current one or null to clear it.
+func volumeUpdateBody(cmd *cobra.Command, name, newName, description string, clears []string) (serverlessapi.VolumeUpdate, error) {
 	cleared, err := clearedFields(cmd.Flags(), clears, []string{descriptionField})
 	if err != nil {
 		return serverlessapi.VolumeUpdate{}, err
 	}
 	var body serverlessapi.VolumeUpdate
+	sameName := false
+	if cmd.Flags().Changed(volumeNameFlag) {
+		if !volumeNamePattern.MatchString(newName) {
+			return serverlessapi.VolumeUpdate{}, fmt.Errorf("--%s: %w", volumeNameFlag, errVolumeName)
+		}
+		// The Volume's own name is no rename, so a command that repeats it
+		// still applies its description.
+		sameName = newName == name
+		if !sameName {
+			body.Name = &newName
+		}
+	}
 	switch {
 	case len(cleared) > 0:
 		body.Description = nullable.NewNullNullable[serverlessapi.VolumeDescription]()
 	case cmd.Flags().Changed(descriptionFlag):
 		body.Description = nullable.NewNullableWithValue(description)
-	default:
+	case sameName:
+		return serverlessapi.VolumeUpdate{}, errRenameToSameName
+	case body.Name == nil:
 		return serverlessapi.VolumeUpdate{}, errNothingToUpdateOnVolume
 	}
 	return body, nil

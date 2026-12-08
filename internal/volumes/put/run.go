@@ -418,6 +418,7 @@ func (r *runner) abort(ctx context.Context, cause error) error {
 			ExpiresAt: r.expiresAt,
 		}
 	}
+	cause = &UploadStartedError{Err: cause}
 	if r.journal != nil {
 		if err := r.journal.remove(); err != nil {
 			return errors.Join(cause, err)

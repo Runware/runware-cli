@@ -58,7 +58,7 @@ func (c *Client) ListSecrets(ctx context.Context, params ListSecretsParams) (Pag
 		if resp.JSON200 == nil {
 			return pageOf[Secret](nil, nil), nil
 		}
-		return pageOf(resp.JSON200.Data, resp.JSON200.NextCursor), nil
+		return pageOf(listedSecrets(resp.JSON200.Data), resp.JSON200.NextCursor), nil
 	case http.StatusBadRequest:
 		return Page[Secret]{}, problemToError(resp.ApplicationproblemJSON400, http.StatusBadRequest)
 	case http.StatusUnauthorized:
@@ -70,6 +70,28 @@ func (c *Client) ListSecrets(ctx context.Context, params ListSecretsParams) (Pag
 	default:
 		return Page[Secret]{}, problemFromBody(resp.Body, resp.StatusCode())
 	}
+}
+
+// listedSecrets reads the items of a secret list as Secret, the metadata every
+// other secret call returns. It drops the item's appCount, which the CLI does
+// not show.
+func listedSecrets(items *[]gen.SecretListItem) *[]Secret {
+	if items == nil {
+		return nil
+	}
+	secrets := make([]Secret, 0, len(*items))
+	for _, item := range *items {
+		secrets = append(secrets, Secret{
+			CreatedAt:   item.CreatedAt,
+			Environment: item.Environment,
+			Id:          item.Id,
+			Metadata:    item.Metadata,
+			Name:        item.Name,
+			Type:        item.Type,
+			UpdatedAt:   item.UpdatedAt,
+		})
+	}
+	return &secrets
 }
 
 // CreateSecret creates a secret in the client's environment. The value is

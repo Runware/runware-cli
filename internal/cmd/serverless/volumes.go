@@ -197,7 +197,8 @@ func printPutSummary(w io.Writer, format output.Format, s put.Summary) error {
 // abort, which stays only as text in the line. Only a Volumes API answer maps
 // on its status: a refused part comes from the upload endpoint, where a 404
 // says nothing about the Volume. A 404 about one file (its completion, its
-// part tokens) is about that file or session, not the Volume. A Volumes API
+// part tokens) is about that file or session, unless the Volume no longer
+// answers under its name, when it went away during the upload. A Volumes API
 // answer that caused the failure also reaches cmdutil.PrintError as a
 // *transport.RunwareError, which prints it like any other serverless error:
 // JSON and YAML get the API's code and problem type, and the text format the
@@ -247,20 +248,38 @@ func explainPutError(ctx context.Context, client *serverlessapi.Client, volume p
 	if !ok || a.Problem.Status != http.StatusNotFound {
 		return err
 	}
-	if _, perFile := errors.AsType[*put.FileError](cause); perFile {
+	env := cmp.Or(volume.Environment, serverlessapi.ProductionEnvironment)
+	// A Volume that answers 404 after the upload started went away during it;
+	// one still there makes the 404 about a file or the session.
+	_, started := errors.AsType[*put.UploadStartedError](err)
+	gone := started && volumeGone(ctx, client, volume.Name)
+	if _, perFile := errors.AsType[*put.FileError](cause); perFile && !gone {
 		return err
 	}
-	env := cmp.Or(volume.Environment, serverlessapi.ProductionEnvironment)
 	switch explainVolumeNotFound(ctx, client, env, true) {
 	case notFoundNoAccess:
 		return fmt.Errorf("%s (%w)", volumesNotEnabled(""), err)
 	case notFoundVolume:
-		return fmt.Errorf("volume %q was not found in environment %s; check the name and --env, or create it first with '%s', since put does not create one (%w)",
-			volume.Name, env, serverlessCommand(volume.Environment, defaultEnv, "volumes", "create", volume.Name), err)
+		if gone {
+			return fmt.Errorf("volume %q was not found in environment %s after the upload started; it may have been renamed with 'volumes update --name', or deleted: check with '%s', which lists them, and run put again with the new name, or create it again with '%s' (%w)",
+				volume.Name, env, serverlessCommand(volume.Environment, defaultEnv, "volumes", "list"),
+				serverlessCommand(volume.Environment, defaultEnv, "volumes", "create", volume.Name), err)
+		}
+		return fmt.Errorf("volume %q was not found in environment %s; check the name and --env, and whether it was renamed with 'volumes update --name' ('%s' lists them), or create it first with '%s', since put does not create one (%w)",
+			volume.Name, env, serverlessCommand(volume.Environment, defaultEnv, "volumes", "list"),
+			serverlessCommand(volume.Environment, defaultEnv, "volumes", "create", volume.Name), err)
 	case notFoundVolumeOrEnvironment:
 		return fmt.Errorf("volume %q was not found in environment %s, or that environment does not exist; check the name and --env (%w)", volume.Name, env, err)
 	}
 	return fmt.Errorf("volume %q was not found in environment %s, or Shared Volumes is not enabled for the organization; check the name and --env (%w)", volume.Name, env, err)
+}
+
+// volumeGone reports whether the Volume named name answers 404 now, so a 404
+// during an upload is told apart from one about the session or a file.
+func volumeGone(ctx context.Context, client *serverlessapi.Client, name string) bool {
+	_, err := client.GetVolume(ctx, name)
+	re, ok := errors.AsType[*transport.RunwareError](err)
+	return ok && re.StatusCode == http.StatusNotFound
 }
 
 // putFailedError is the whole line put prints, unwrapping only to the

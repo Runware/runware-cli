@@ -154,7 +154,7 @@ paths:
         - Volumes
       summary: Create a Volume
       description: |
-        Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed, and it never changes. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
+        Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed. A rename (`PATCH /v1/volumes/{volumeName}`) changes it and keeps the id. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
       operationId: createVolume
       parameters:
         - $ref: '#/components/parameters/VolumeEnvironment'
@@ -256,13 +256,16 @@ paths:
     patch:
       tags:
         - Volumes
-      summary: Update a Volume's description
+      summary: Rename a Volume or change its description
       description: |
-        Changes the description, the only mutable field. A null description clears it. The name and the environment never change.
+        Changes the name, the description, or both. A null description clears it. The environment never changes.
+
+        A rename requires the immutable `volumeId` returned by a read, so it cannot rename a different Volume that took the name after a delete. It keeps the Volume's id, files and usage. App versions mount a Volume by id, so running workers, deploys and rollbacks keep it, and app reads show the new name. The old name is free at once: an app create or update, or a `runware.yaml`, that still mounts it by name gets `422` for a missing Volume, or mounts a new Volume created under that name, and a call to the Volume's routes under the old name gets `404` until a new Volume takes that name. An upload session open on the Volume goes on only under the new name: its calls under the old name get `404`. Retrying a rename that already took effect returns the renamed Volume and changes nothing: a description sent with the retry is not applied, so compare the returned description. A name reserved by another live or deleting Volume of the environment returns `409`.
       operationId: updateVolume
       parameters:
         - $ref: '#/components/parameters/VolumeName'
         - $ref: '#/components/parameters/VolumeEnvironment'
+        - $ref: '#/components/parameters/VolumeUpdateId'
       requestBody:
         required: true
         content:
@@ -274,6 +277,10 @@ paths:
                 summary: Replace the description
                 value:
                   description: SDXL base and refiner weights, fp16
+              rename:
+                summary: Rename the Volume (`?volumeId=` required)
+                value:
+                  name: sdxl-weights
       responses:
         '200':
           description: The updated Volume
@@ -287,6 +294,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
+        '409':
+          $ref: '#/components/responses/VolumeNameConflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -404,7 +413,7 @@ paths:
                 $ref: '#/components/schemas/VolumeFilePage'
               examples:
                 first-page:
-                  summary: The first page of the latest files
+                  summary: The latest files, all on one page
                   value:
                     manifestSha256: 9f2c4e1a7b3d5f8e0c6a2b4d1e3f5a7c9b0d2e4f6a8c1b3d5e7f9a0c2e4b6d8f
                     data:
@@ -416,7 +425,6 @@ paths:
                         mode: 292
                         size: 334643268
                         sha256: 0e1d2c3b4a5f6e7d8c9b0a1f2e3d4c5b6a7f8e9d0c1b2a3f4e5d6c7b8a9f0e1d
-                    nextCursor: null
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -1241,7 +1249,7 @@ paths:
         - Tasks
       summary: List tasks for an app
       description: |
-        Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is null. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
+        Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
       operationId: listTasks
       parameters:
         - $ref: '#/components/parameters/AppId'
@@ -2412,7 +2420,8 @@ paths:
       tags:
         - Secrets
       summary: List secrets
-      description: Returns secret metadata only. Encrypted values are never returned.
+      description: |
+        Returns secret metadata only. Encrypted values are never returned. Each item's `appCount` is how many non-deleted apps in this environment attach the secret.
       operationId: listSecrets
       parameters:
         - $ref: '#/components/parameters/SecretEnvironment'
@@ -2431,7 +2440,7 @@ paths:
                       data:
                         type: array
                         items:
-                          $ref: '#/components/schemas/Secret'
+                          $ref: '#/components/schemas/SecretListItem'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2595,6 +2604,34 @@ paths:
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/secrets/{secretName}/apps:
+    get:
+      tags:
+        - Secrets
+      summary: List the apps that use a secret
+      description: |
+        Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
+      operationId: listSecretApps
+      parameters:
+        - $ref: '#/components/parameters/SecretName'
+        - $ref: '#/components/parameters/SecretEnvironment'
+      responses:
+        '200':
+          description: The apps that attach the secret, and whether a running worker holds it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretApps'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationError'
         '500':
@@ -4085,6 +4122,14 @@ components:
       description: Immutable Volume identity returned by a read, including on deletion retries.
       schema:
         $ref: '#/components/schemas/VolumeId'
+    VolumeUpdateId:
+      name: volumeId
+      in: query
+      required: false
+      description: |
+        Immutable Volume identity returned by a read. Required when the body sets `name`; when it is sent, an update of any other Volume returns `404`, except a retried rename that already gave this Volume the body's `name`, which returns it unchanged.
+      schema:
+        $ref: '#/components/schemas/VolumeId'
     VolumeUploadId:
       name: uploadId
       in: path
@@ -5111,7 +5156,7 @@ components:
                 requested: 268435456001
                 requestedIsIncrement: false
             mounts-unavailable:
-              summary: The version would keep Shared Volume mounts the organization cannot use now. While Shared Volumes are off, a create or a source update answers it when it records the version, before its build, and the build's rollout does not check again; any other write answers it only when it makes a version with mounts current. A write that records a version without making it current, such as a rename or a change copied onto a build that is not ready, is not refused, and the deploy that makes it current is. An environment variable write also answers it when a mounted Volume was deleted (a deploy, rollback or app update answers that case with `422`). An app update with an empty mounts list removes the mounts.
+              summary: The version would keep Shared Volume mounts the organization cannot use now. While Shared Volumes are off, a create or a source update answers it when it records the version, before its build, and the build's rollout does not check again; any other write answers it only when it makes a version with mounts current. A write that records a version without making it current, such as a rename or a change copied onto a build that is not ready, is not refused, and the deploy that makes it current is. An environment variable write also answers it when a mounted Volume was deleted (a deploy, rollback or app update answers that case with `422`). An app update with an empty mounts list removes the mounts; the detail of an app update or an environment variable write adds `; an app update with an empty mounts list removes them`.
               value:
                 type: https://docs.runware.ai/serverless/errors#conflict
                 title: Conflict
@@ -5779,6 +5824,10 @@ components:
       description: |
         Every field is optional. An omitted field is left unchanged. A nullable field sent as `null` is cleared.
       properties:
+        name:
+          allOf:
+            - $ref: '#/components/schemas/VolumeName'
+          description: The new name, unique among the environment's live and deleting Volumes. Requires `?volumeId=`.
         description:
           type: string
           allOf:
@@ -7099,8 +7148,8 @@ components:
       properties:
         nextCursor:
           type: string
-          nullable: true
-          description: Cursor for the next page. Null when there are no more items.
+          description: |
+            Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
     ListSummary:
       type: object
       additionalProperties: false
@@ -7707,7 +7756,7 @@ components:
           maxLength: 2048
           pattern: ^/[A-Za-z0-9._/+@-]+$
           description: |
-            Absolute path exposed inside the sandboxed application. The path is the cache's stable identity and is mirrored below the app's node-local data directory. Root, duplicate, and overlapping paths are rejected. Each path component (the text between `/` separators) is at most 255 bytes, the filesystem NAME_MAX the mirrored node directory must satisfy. `/data/liquid-components`, `/data/liquid-large-data` and `/var/run/secrets/runware/oidc` are reserved by the platform: a path on one, under one (`/data/liquid-components/models`) or over one (`/data`) is rejected with `422`. A path that only shares a string prefix with one, such as `/data/liquid-components-x`, is accepted.
+            Absolute path exposed inside the sandboxed application. The path is the cache's stable identity and is mirrored below the app's node-local data directory. Root, duplicate, and overlapping paths are rejected. Each path component (the text between `/` separators) is at most 255 bytes, the filesystem NAME_MAX the mirrored node directory must satisfy. `/data/liquid-components`, `/data/liquid-large-data`, `/var/run/secrets/runware/oidc` and `/wheels` are reserved by the platform: a path on one, under one (`/data/liquid-components/models`) or over one (`/data`) is rejected with `422`. A path that only shares a string prefix with one, such as `/data/liquid-components-x`, is accepted.
     AppCreate:
       type: object
       additionalProperties: false
@@ -8331,7 +8380,7 @@ components:
           maxLength: 64
           pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
           description: |
-            Class of a failed build, when the platform classified it. Null while the build is running, on success, on `superseded`, and on a failure that was not classified. `error` stays the failure reason either way.
+            Class of a failed build, when the platform classified it. Null while the build is running, on success, on `superseded`, and on a failure that was not classified. `error` stays the failure reason either way. A container image can be up to 96 GiB compressed. A build whose image is larger than that is `image-too-large`. A build stores each layer and its compressed copy on a 256 GiB disk, and a layer copied from another stage is stored again. A build whose layers fill that disk while the build stores, copies or compresses them is `build-disk-full`; downloading large files in the stage that keeps them, instead of copying them from another, saves a copy. For both, `logTail` ends with a line that names the cause. A `RUN` step whose own command fills the disk fails as that step, with no slug.
         exitCode:
           type: integer
           format: int32
@@ -8484,6 +8533,7 @@ components:
         - volume.upload.complete
         - volume.upload.abort
         - volume.files.remove
+        - volume.update
       x-enum-varnames:
         - AuditLogActionAppCreate
         - AuditLogActionAppUpdate
@@ -8520,6 +8570,7 @@ components:
         - AuditLogActionVolumeUploadComplete
         - AuditLogActionVolumeUploadAbort
         - AuditLogActionVolumeFilesRemove
+        - AuditLogActionVolumeUpdate
     AuditLogStatus:
       type: string
       description: |
@@ -8592,7 +8643,8 @@ components:
     AuditLogTargetType:
       type: string
       description: |
-        `volume` names a Volume by its name. `volumeUpload` names an upload session by its id; on a
+        `volume` names a Volume by its name; a `volume.update` that renames it names both the old and
+        the new name. `volumeUpload` names an upload session by its id; on a
         `volume.files.remove` row it is the request's `removalId`, which
         `GET /v1/volumes/{volumeName}/uploads/{uploadId}` does not find (`404`).
       enum:
@@ -8911,6 +8963,66 @@ components:
         updatedAt:
           type: string
           format: date-time
+    SecretListItem:
+      description: |
+        One secret on `GET /v1/secrets`. `appCount` is not part of `Secret`, so create and update responses stay metadata only.
+      allOf:
+        - $ref: '#/components/schemas/Secret'
+        - type: object
+          required:
+            - appCount
+          properties:
+            appCount:
+              type: integer
+              format: int32
+              minimum: 0
+              maximum: 25
+              description: |
+                How many non-deleted apps in this environment attach the secret. A registry secret is not attachable, so its count is 0.
+    SecretApp:
+      type: object
+      description: One app that attaches a secret.
+      required:
+        - appId
+        - appName
+        - environment
+        - envVarName
+      properties:
+        appId:
+          $ref: '#/components/schemas/AppId'
+        appName:
+          $ref: '#/components/schemas/AppName'
+        environment:
+          allOf:
+            - $ref: '#/components/schemas/EnvironmentName'
+          description: |
+            The environment this app and the secret share. A secret cannot be attached in another environment.
+        envVarName:
+          allOf:
+            - $ref: '#/components/schemas/EnvironmentVariableName'
+          description: |
+            The environment variable the worker receives. Equals the secret name when no alias was set.
+    SecretApps:
+      type: object
+      required:
+        - inUse
+        - data
+      properties:
+        inUse:
+          type: boolean
+          description: |
+            True when a worker that is not stopped was created from a pod spec that included this secret. False when no such worker is running.
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            The newest creation time among workers, stopped or not, created from a pod spec that included this secret. It remains after that worker's history is removed. Null when no such worker exists.
+        data:
+          type: array
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/SecretApp'
     SecretAttachment:
       description: |
         A secret attached to an app. The encrypted value is never returned. The database always stores the injected env var name. This response omits `envVarName` when it equals the secret `name` (no override).
