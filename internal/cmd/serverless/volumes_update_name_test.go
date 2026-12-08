@@ -131,6 +131,18 @@ func TestVolumesUpdateNameRefusals(t *testing.T) {
 			avoid: []string{testNothingRenamed},
 		},
 		{
+			// A failed read of the new name proves nothing: the earlier
+			// rename may still have taken effect.
+			name: "rename may have taken effect, new name unreadable",
+			args: []string{testUpdateCommand, testVolume, testNameFlag, testNewVolume},
+			responses: map[string][]stubResponse{
+				"GET " + testSharedVolumePath: answer(http.StatusNotFound, testVolumeNotFound),
+				"GET " + testNewVolumePath:    answer(http.StatusInternalServerError, `{"title":"Internal Server Error","status":500}`),
+			},
+			want:  []string{"no Volume named " + testVolume, "reading " + testNewVolume + " failed", "an earlier rename may already have taken effect", "'runware serverless volumes show " + testNewVolume + "'"},
+			avoid: []string{testNothingRenamed},
+		},
+		{
 			// Only a 404 on the old name can mean an earlier rename; any
 			// other failed read is the API's answer, and the new name is
 			// not read.

@@ -264,10 +264,15 @@ func renameVolume(cmd *cobra.Command, logger *log.Logger, name string, body serv
 		spin.Stop()
 		// A rename whose answer was lost leaves the old name free and the
 		// new one taken, so running the command again finds no Volume to
-		// read. Say so rather than that nothing was renamed.
+		// read. Only a 404 for the new name too means nothing was renamed.
 		if re, ok := errors.AsType[*transport.RunwareError](err); ok && re.StatusCode == http.StatusNotFound {
-			if _, newErr := client.GetVolume(cmd.Context(), newName); newErr == nil {
+			_, newErr := client.GetVolume(cmd.Context(), newName)
+			newRE, answered := errors.AsType[*transport.RunwareError](newErr)
+			switch {
+			case newErr == nil:
 				return withMessage(re, fmt.Sprintf("no Volume named %s in environment %s, and one named %s exists: an earlier rename may already have taken effect, or the name is wrong; check with '%s'", name, env, newName, showNew))
+			case !answered || newRE.StatusCode != http.StatusNotFound:
+				return withMessage(re, fmt.Sprintf("no Volume named %s in environment %s, and reading %s failed (%v): an earlier rename may already have taken effect; check with '%s'", name, env, newName, newErr, showNew))
 			}
 		}
 		return volumeError(cmd, client, err, volumeOperation{
