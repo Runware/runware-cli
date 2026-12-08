@@ -57,7 +57,7 @@ func environmentScopedCalls() []environmentCall {
 		{
 			operation: "UpdateVolume",
 			call: func(ctx context.Context, c *Client) error {
-				_, err := c.UpdateVolume(ctx, testVolume, VolumeUpdate{})
+				_, err := c.UpdateVolume(ctx, testVolume, VolumeUpdate{}, nil)
 				return err
 			},
 		},

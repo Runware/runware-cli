@@ -1,10 +1,19 @@
 ## runware serverless volumes update
 
-Update a Volume's description
+Rename a Volume or change its description
 
 ### Synopsis
 
-Change a Volume's description, or remove it with --clear description.
+Rename a Volume with --name, change its description with --description, or
+remove the description with --clear description. One command can do both.
+
+A renamed Volume keeps its id and its files, and the app versions that mount it
+keep it: their running workers, deploys and rollbacks are not affected, and
+apps show the new name. The old name is free at once. Update every
+'deploy --mount', runware.yaml file and script that names it: a deploy that
+names the old name fails, or mounts a different Volume if one is created under
+that name. An upload in progress under the old name fails; run put again with
+the new name.
 
 ```
 runware serverless volumes update <name> [flags]
@@ -13,7 +22,11 @@ runware serverless volumes update <name> [flags]
 ### Examples
 
 ```
+  # change the description
   runware serverless volumes update model-weights --description "SDXL weights, fp16"
+
+  # rename the Volume, and change its description too
+  runware serverless volumes update model-weights --name sdxl-weights --description "SDXL weights, fp16"
 ```
 
 ### Options
@@ -24,6 +37,7 @@ runware serverless volumes update <name> [flags]
   -e, --env name             Environment the Volume belongs to (default RUNWARE_ENV, else the config's environment, else production)
       --environment name     Alias for --env
   -h, --help                 help for update
+      --name string          New name for the Volume; the old name is free at once
 ```
 
 ### Options inherited from parent commands

@@ -1298,13 +1298,14 @@ func TestVolumesUsageTakesNoEnvironment(t *testing.T) {
 // environment, with the requests they send.
 func volumeEnvironmentCommands() map[string][]string {
 	return map[string][]string{
-		appHealthListCommand:  {appHealthListCommand},
-		testCreateCommand:     {testCreateCommand, testVolume},
-		appHealthShowCommand:  {appHealthShowCommand, testVolume},
-		testUpdateCommand:     {testUpdateCommand, testVolume, "--description", "x"},
-		testDeleteCommand:     {testDeleteCommand, testVolume, testYesFlag},
-		testReferencesCommand: {testReferencesCommand, testVolume},
-		testFilesCommand:      {testFilesCommand, testVolume},
+		appHealthListCommand:                   {appHealthListCommand},
+		testCreateCommand:                      {testCreateCommand, testVolume},
+		appHealthShowCommand:                   {appHealthShowCommand, testVolume},
+		testUpdateCommand:                      {testUpdateCommand, testVolume, "--description", "x"},
+		testUpdateCommand + " " + testNameFlag: {testUpdateCommand, testVolume, testNameFlag, testNewVolume},
+		testDeleteCommand:                      {testDeleteCommand, testVolume, testYesFlag},
+		testReferencesCommand:                  {testReferencesCommand, testVolume},
+		testFilesCommand:                       {testFilesCommand, testVolume},
 	}
 }
 
