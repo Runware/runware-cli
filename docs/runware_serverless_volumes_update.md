@@ -23,10 +23,10 @@ runware serverless volumes update <name> [flags]
 
 ```
   # change the description
-  runware serverless volumes update model-weights --description "SDXL weights, fp16"
+  runware serverless volumes update model-weights --description "Model weights, fp16"
 
   # rename the Volume, and change its description too
-  runware serverless volumes update model-weights --name sdxl-weights --description "SDXL weights, fp16"
+  runware serverless volumes update model-weights --name model-weights-v2 --description "Model weights, fp16"
 ```
 
 ### Options

@@ -103,7 +103,7 @@ func newVolumesCreateCmd(logger *log.Logger) *cobra.Command {
 		Use:     "create <name>",
 		Short:   "Create a Volume",
 		Long:    `Create an empty Volume. Upload files to it with 'volumes put'.`,
-		Example: `  runware serverless volumes create model-weights --description "SDXL weights"`,
+		Example: `  runware serverless volumes create model-weights --description "Model weights"`,
 		Args:    volumeNameArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			body := serverlessapi.VolumeCreate{
@@ -205,10 +205,10 @@ names the old name fails, or mounts a different Volume if one is created under
 that name. An upload in progress under the old name fails; run put again with
 the new name.`,
 		Example: `  # change the description
-  runware serverless volumes update model-weights --description "SDXL weights, fp16"
+  runware serverless volumes update model-weights --description "Model weights, fp16"
 
   # rename the Volume, and change its description too
-  runware serverless volumes update model-weights --name sdxl-weights --description "SDXL weights, fp16"`,
+  runware serverless volumes update model-weights --name model-weights-v2 --description "Model weights, fp16"`,
 		Args: volumeNameArg,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			name := args[0]

@@ -13,7 +13,7 @@ runware serverless volumes create <name> [flags]
 ### Examples
 
 ```
-  runware serverless volumes create model-weights --description "SDXL weights"
+  runware serverless volumes create model-weights --description "Model weights"
 ```
 
 ### Options
