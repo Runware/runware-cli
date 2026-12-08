@@ -204,11 +204,11 @@ func (r deployResult) MarshalJSON() ([]byte, error) {
 }
 
 // noMounts is the table value of a mount list the CLI knows is empty: one a
-// deploy sent. A read omits the list both when there are no mounts and when
-// Shared Volumes are not available to the organization, so a read with no
-// list prints no mounts row, and a list column prints noValue for it. The
-// column itself appears only when a listed item has mounts, so an organization
-// without Shared Volumes never sees one.
+// deploy sent. A read omits the list when there are no mounts, and drops the
+// Shared Volume entries when Shared Volumes are not available to the
+// organization, so a read with no list prints no mounts row, and a list column
+// prints noValue for it. The column itself appears only when a listed item has
+// mounts.
 const noMounts = "none"
 
 // deletedMountSuffix marks a mount whose Volume has been deleted since. It
@@ -217,8 +217,9 @@ const noMounts = "none"
 const deletedMountSuffix = " (deleted)"
 
 // formatMounts renders mounts as the --mount flags that would ask for them, so
-// a table value can be pasted back into a deploy. A mount of a deleted Volume
-// gets deletedMountSuffix.
+// a table value can be pasted back into a deploy: <volume>:<path> for a Shared
+// Volume and kind=cache,mountPath=<path> for a cache. A mount of a deleted
+// Volume gets deletedMountSuffix.
 func formatMounts(mounts *[]serverlessapi.VolumeMount) string {
 	if mounts == nil {
 		return noValue
@@ -228,6 +229,10 @@ func formatMounts(mounts *[]serverlessapi.VolumeMount) string {
 	}
 	parts := make([]string, 0, len(*mounts))
 	for _, m := range *mounts {
+		if isCacheMount(m) {
+			parts = append(parts, "kind=cache,mountPath="+m.MountPath)
+			continue
+		}
 		part := m.Name + ":" + m.MountPath
 		if m.Deleted != nil && bool(*m.Deleted) {
 			part += deletedMountSuffix

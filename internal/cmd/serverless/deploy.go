@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -42,8 +43,10 @@ const shmSizeHelp = "Size of the worker's /dev/shm in MiB (server default 2048, 
 // createOnlyDeployFlags apply to CreateApp only. On an existing app a flag is
 // accepted when its value matches the app, and a changed value is rejected, so
 // a leftover create invocation cannot wipe environment variables or silently
-// no-op. --volume never matches: the app read does not return caches. --mount
-// is not here: it replaces the mounts of the version an update records.
+// no-op. --volume matches when the app already has every cache it names
+// (requestedCachesHeld). --mount is not here: its Shared Volume entries replace
+// the mounts of the version an update records, and its caches are checked as
+// --volume's are.
 var createOnlyDeployFlags = []string{
 	"gpu-type",
 	"region",
@@ -225,9 +228,9 @@ On an existing copy, a create-only flag is accepted when its value matches the
 app, and a changed value is rejected; one error names every changed flag.
 Change workers with 'apps scale', attach a secret later with 'secrets attach',
 change environment variables with 'apps env-vars', and the display name with
-'apps rename'. --volume is still always rejected on an existing app, because
-the app read does not return its caches, so a repeated path cannot be told from
-a changed one.
+'apps rename'. A cache, from --mount kind=cache or --volume, is accepted on an
+existing copy when the app already has it, and a new one is rejected: caches
+are set at create.
 
 --region selects one region on create; omitted means global, where the
 platform picks where the app runs. See 'regions list' for allowed regions.
@@ -263,8 +266,9 @@ reads that file, and deploys what it describes, so a published example deploys
 in one command instead of a clone and a command. Flags still win over the
 file, so the same archive goes to another GPU type or another --id without
 being edited first. An --env-var or --env-file sets one key over the
-manifest's and leaves the rest, while --volume, --requirement and --secret
-replace the manifest's whole list, and --extra-index-url adds to the manifest
+manifest's and leaves the rest, a cache from --mount or --volume replaces the
+manifest's caches and a Shared Volume --mount its Shared Volume mounts, while
+--requirement and --secret replace the manifest's whole list, and --extra-index-url adds to the manifest
 requirements. The archive supplies the source directory,
 so --from cannot be combined with an entry file, --container, or --src-dir.
 
@@ -295,10 +299,17 @@ during an in-flight rollout returns 409 and does not store the value. Prefer
 --env-file for anything secret: a value passed as --env-var is visible in the
 process list and recorded in shell history.
 
+--mount takes one entry of the app's mounts, in the API's own fields.
+kind=cache,mountPath=<path> declares a cache. kind=volume,name=<volume>,
+mountPath=<path>, or the short <volume>:<path>, mounts a Shared Volume of the
+same environment read-only; Shared Volume mounts are in beta. On an update the
+Shared Volume entries replace the app's, and --no-mounts removes them.
+
 Anything the app downloads at runtime belongs in a cache, a node-local
-directory declared with --volume <path>. Caches are set at create and cannot be
-changed afterwards: a later deploy that passes --volume is rejected. The app
-runs in a sandbox whose filesystem is part of the checkpointed state, so a
+directory declared with --mount kind=cache,mountPath=<path>; --volume <path> is
+its deprecated older form. Caches are set at create: a later deploy may repeat
+a cache the app has, and one that adds a cache is rejected. The app runs in a
+sandbox whose filesystem is part of the checkpointed state, so a
 download outside a cache is copied into every checkpoint and fetched again on
 every cold start. A cache keeps it out of every checkpoint, and a cold start on
 the same node finds it there. A cache lives on one node: the app's workers on
@@ -344,7 +355,13 @@ paths and an invoke example once the application is active.`,
 
   # keep downloaded model weights in a node-local cache
   runware serverless deploy model.py --id my-app --gpu-type l40s \
-    --volume /root/.cache/huggingface
+    --mount kind=cache,mountPath=/root/.cache/huggingface
+
+  # mount a Shared Volume read-only, in the long or the short form
+  runware serverless deploy model.py --id my-app --gpu-type l40s \
+    --mount kind=volume,name=model-weights,mountPath=/models
+  runware serverless deploy model.py --id my-app --gpu-type l40s \
+    --mount model-weights:/models
 
   # attach an existing secret and keep one idle worker warm
   runware serverless deploy ./app.py --id my-app --gpu-type h100 \
@@ -380,10 +397,19 @@ paths and an invoke example once the application is active.`,
 			if err := validateDeployArgs(cmd, args, containerDir, from); err != nil {
 				return err
 			}
+			// --no-mounts conflicts only with the Shared Volume entries of
+			// --mount. A cache is not one: the app keeps its caches, and a
+			// deploy may repeat one beside --no-mounts, as with --volume.
+			if _, flagVolumes := mountKindsOf(mounts); removeMounts && flagVolumes {
+				return fmt.Errorf("--%s removes every Shared Volume mount, so it takes no Shared Volume --%s; pass one or the other", noMountsFlag, mountFlag)
+			}
 
 			var (
 				manifest    deployManifest
 				manifestEnv map[string]string
+				// manifestSources are the mounts a --from deploy keeps from
+				// its runware.yaml, named by their key in an error.
+				manifestSources []mountSource
 			)
 			if from != "" {
 				dir, cleanup, err := fetchSourceArchive(cmd.Context(), from)
@@ -421,9 +447,32 @@ paths and an invoke example once the application is active.`,
 				if !cmd.Flags().Changed("requirement") {
 					requirements = manifest.Build.Requirements
 				}
-				if !cmd.Flags().Changed("volume") {
-					volumes = manifest.Volumes
+				// Flags replace the manifest's entries of their own kind:
+				// caches replace its caches, from volumes and mounts alike,
+				// and Shared Volume mounts its Shared Volume mounts. Adding a
+				// Shared Volume to an example then keeps the example's cache,
+				// which could not be added once the app exists.
+				flagCaches, flagVolumes := mountKindsOf(mounts)
+				flagCaches = flagCaches || cmd.Flags().Changed(volumeFlag)
+				var manifestMounts []string
+				if !flagCaches {
+					manifestSources = append(manifestSources, mountSource{
+						label: manifestFile + " volumes",
+						paths: true,
+						specs: manifest.Volumes,
+					})
+					if len(manifest.Volumes) > 0 {
+						_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "%s: volumes is deprecated; declare each cache under mounts with kind: cache\n", manifestFile)
+					}
+					manifestMounts = append(manifestMounts, manifest.mountFlagsOfKind(true)...)
 				}
+				if !flagVolumes {
+					manifestMounts = append(manifestMounts, manifest.mountFlagsOfKind(false)...)
+				}
+				manifestSources = append(manifestSources, mountSource{
+					label: manifestFile + " mounts",
+					specs: manifestMounts,
+				})
 				// The map itself, not rendered as KEY=VALUE: a value that
 				// legitimately carries quotes would be unquoted a second time
 				// on the way back in.
@@ -481,13 +530,9 @@ paths and an invoke example once the application is active.`,
 
 			// Before the archive and the upload: a path mistake should cost
 			// nothing.
-			appVolumes, appMounts, err := buildSandboxPaths(volumes, mounts)
+			requested, err := buildSandboxPaths(volumes, mounts, manifestSources...)
 			if err != nil {
 				return err
-			}
-			if removeMounts {
-				empty := []serverlessapi.VolumeMount{}
-				appMounts = &empty
 			}
 
 			var (
@@ -510,7 +555,17 @@ paths and an invoke example once the application is active.`,
 			if !update && removeMounts {
 				return fmt.Errorf("--%s applies to an existing application; %s does not exist yet", noMountsFlag, id)
 			}
-			if appMounts != nil && len(*appMounts) > 0 {
+			// A create sends every entry. An update sends only the Shared Volume
+			// entries, which replace the app's; its caches were checked against the
+			// app's own (validateUpdateDeployFlags), and sending them changes nothing.
+			appMounts := requested.all()
+			if update {
+				appMounts = requested.updateMounts(removeMounts)
+				if sourceless && appMounts == nil {
+					return fmt.Errorf("caches are set at create, so a deploy without a source has nothing to change; pass a Shared Volume --%s or --%s to change the mounts", mountFlag, noMountsFlag)
+				}
+			}
+			if requested.hasVolumes() {
 				if err := requireVolumesAvailable(cmd.Context(), client); err != nil {
 					return err
 				}
@@ -579,7 +634,6 @@ paths and an invoke example once the application is active.`,
 					AppName:              name,
 					Regions:              createRegions(region),
 					AppSource:            *appSource,
-					Volumes:              appVolumes,
 					Mounts:               appMounts,
 					EnvironmentVariables: appEnv,
 					Secrets:              appSecrets,
@@ -678,10 +732,10 @@ paths and an invoke example once the application is active.`,
 	cmd.Flags().StringVar(&region, "region", "", "Region for a new app (default: global; see 'serverless regions list'); create only")
 	cmd.Flags().StringVar(&containerDir, "container", "", "Directory whose root contains Dockerfile and container.yaml")
 	cmd.Flags().StringVar(&from, "from", "", "URL of a packaged source to fetch and deploy as a new application, reading its "+manifestFile)
-	cmd.Flags().StringArrayVar(&volumes, volumeFlag, nil, "Absolute path inside the app for a node-local cache directory; immutable after create (repeatable)")
-	cmd.Flags().StringArrayVar(&mounts, mountFlag, nil, "Shared Volume of the same environment to mount read-only, as <volume>:<path>; replaces the mounts on an update (repeatable; beta)")
+	cmd.Flags().StringArrayVar(&volumes, volumeFlag, nil, "Absolute path inside the app for a node-local cache directory; set at create (repeatable)")
+	_ = cmd.Flags().MarkDeprecated(volumeFlag, "declare a cache with --mount kind=cache,mountPath=<path>")
+	cmd.Flags().StringArrayVar(&mounts, mountFlag, nil, "One entry of the app's mounts: kind=cache,mountPath=<path> declares a node-local cache, set at create; kind=volume,name=<volume>,mountPath=<path>, or <volume>:<path>, mounts a Shared Volume of the same environment read-only (beta), and on an update these replace the app's (repeatable)")
 	cmd.Flags().BoolVar(&removeMounts, noMountsFlag, false, "Remove every Shared Volume mount of an existing application (beta)")
-	cmd.MarkFlagsMutuallyExclusive(mountFlag, noMountsFlag)
 	cmd.Flags().StringArrayVar(&secrets, "secret", nil, "Secret of the same environment to attach at create, as NAME or NAME=ENV_VAR (repeatable)")
 	cmd.Flags().StringArrayVar(&envVars, envVarFlag, nil, "Environment variable as KEY=VALUE (repeatable)")
 	cmd.Flags().StringArrayVar(&envFiles, "env-file", nil, "File of KEY=VALUE lines to read environment variables from (repeatable)")
@@ -909,6 +963,20 @@ func validateUpdateDeployFlags(cmd *cobra.Command, app *serverlessapi.App) error
 			hints = append(hints, hint)
 		}
 	}
+	// --mount's caches are judged as --volume's are, once, under --volume's name
+	// when both were passed.
+	if cmd.Flags().Changed(mountFlag) && !cmd.Flags().Changed(volumeFlag) {
+		held, err := requestedCachesHeld(cmd, app)
+		if err != nil {
+			return err
+		}
+		if !held {
+			names = append(names, "--"+mountFlag+" kind=cache")
+			if _, ok := seen[cachesSetAtCreate]; !ok {
+				hints = append(hints, cachesSetAtCreate)
+			}
+		}
+	}
 	if len(names) == 0 {
 		return nil
 	}
@@ -955,8 +1023,8 @@ func createOnlyFlagMatches(cmd *cobra.Command, app *serverlessapi.App, name stri
 		return sameOptionalInt32Flag(cmd, name, cfg.AvailableWorkersPct)
 	case shmSizeFlag:
 		return sameInt32Flag(cmd, name, cfg.ShmSizeMib)
-	case "volume":
-		return false, nil
+	case volumeFlag:
+		return requestedCachesHeld(cmd, app)
 	case "secret":
 		return secretsMatchApp(cmd, app)
 	default:
@@ -1071,8 +1139,8 @@ func createOnlyDeployHint(name, environment, defaultEnvironment string) string {
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", envVarsGroup) + "' to change environment variables"
 	case "secret":
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "secrets", "attach") + "' to attach a secret"
-	case "volume":
-		return "caches are immutable after create"
+	case volumeFlag, mountFlag:
+		return cachesSetAtCreate
 	case appNameFlag:
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", "rename") + "' to change the display name"
 	default:
@@ -1235,8 +1303,8 @@ func latestBuildError(ctx context.Context, client *serverlessapi.Client, appID s
 	return ""
 }
 
-// requireVolumesAvailable refuses a deploy with mounts before the source is
-// uploaded when the settings say the organization has no Shared Volumes, which
+// requireVolumesAvailable refuses a deploy with Shared Volume mounts before the
+// source is uploaded when the settings say the organization has no Shared Volumes, which
 // the API would answer only after the upload, with a 422 at /mounts. A failed
 // read leaves the answer to the API.
 func requireVolumesAvailable(ctx context.Context, client *serverlessapi.Client) error {
@@ -1245,4 +1313,56 @@ func requireVolumesAvailable(ctx context.Context, client *serverlessapi.Client) 
 		return serverlessapi.FieldRefusal("/mounts", volumesNotEnabled("; nothing was deployed"))
 	}
 	return nil
+}
+
+// cachesSetAtCreate is the hint for a cache an existing app does not have.
+const cachesSetAtCreate = "caches are set at create: a deploy may repeat a cache the app has, not add one"
+
+// requestedCachesHeld reports whether the app already has every cache that
+// --volume and --mount ask for. The app read returns its caches as kind cache
+// entries of mounts, whichever list declared them.
+func requestedCachesHeld(cmd *cobra.Command, app *serverlessapi.App) (bool, error) {
+	volumePaths, err := cmd.Flags().GetStringArray(volumeFlag)
+	if err != nil {
+		return false, err
+	}
+	mountSpecs, err := cmd.Flags().GetStringArray(mountFlag)
+	if err != nil {
+		return false, err
+	}
+	requested, err := buildSandboxPaths(volumePaths, mountSpecs)
+	if err != nil {
+		return false, err
+	}
+	held := make(map[string]struct{})
+	if app.Mounts != nil {
+		for _, mount := range *app.Mounts {
+			if isCacheMount(mount) {
+				held[path.Clean(mount.MountPath)] = struct{}{}
+			}
+		}
+	}
+	for _, cache := range requested.cachePaths() {
+		if _, ok := held[cache]; !ok {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// mountKindsOf reports which kinds of entry the --mount values ask for. A value
+// that does not parse counts as neither; buildSandboxPaths refuses it later.
+func mountKindsOf(specs []string) (caches, volumes bool) {
+	for _, spec := range specs {
+		entry, err := parseMountSpec(spec)
+		if err != nil {
+			continue
+		}
+		if isCacheMount(entry) {
+			caches = true
+		} else {
+			volumes = true
+		}
+	}
+	return caches, volumes
 }

@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	serverlessapi "github.com/runware/runware-cli/internal/api/serverless"
@@ -38,15 +39,17 @@ var manifestAppIDPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{4,28}[a-z0-9]$`)
 // It holds no secret values. `secrets` names what the app needs, and the
 // secret has to already exist in the environment.
 type deployManifest struct {
-	ConfigVersion int               `yaml:"configVersion"`
-	ID            string            `yaml:"id"`
-	Name          string            `yaml:"name"`
-	Source        manifestSource    `yaml:"source"`
-	Compute       manifestCompute   `yaml:"compute"`
-	Build         manifestBuild     `yaml:"build"`
-	Volumes       []string          `yaml:"volumes"`
-	EnvVars       map[string]string `yaml:"envVars"`
-	Secrets       []manifestSecret  `yaml:"secrets"`
+	ConfigVersion int             `yaml:"configVersion"`
+	ID            string          `yaml:"id"`
+	Name          string          `yaml:"name"`
+	Source        manifestSource  `yaml:"source"`
+	Compute       manifestCompute `yaml:"compute"`
+	Build         manifestBuild   `yaml:"build"`
+	Mounts        []manifestMount `yaml:"mounts"`
+	// Volumes is the deprecated list of cache paths, the manifest's --volume.
+	Volumes []string          `yaml:"volumes"`
+	EnvVars map[string]string `yaml:"envVars"`
+	Secrets []manifestSecret  `yaml:"secrets"`
 }
 
 type manifestSource struct {
@@ -70,6 +73,34 @@ type manifestCompute struct {
 type manifestBuild struct {
 	BaseImage    string   `yaml:"baseImage"`
 	Requirements []string `yaml:"requirements"`
+}
+
+// manifestMount is one entry of mounts, in the API's own fields, the
+// manifest's --mount.
+type manifestMount struct {
+	Kind      string `yaml:"kind"`
+	Name      string `yaml:"name"`
+	MountPath string `yaml:"mountPath"`
+	ReadOnly  *bool  `yaml:"readOnly"`
+}
+
+// flag renders the entry the way --mount takes it, so the manifest and the
+// command line are read by one parser. A key the entry leaves out is left out
+// of the flag, so the parser still refuses what the entry gets wrong.
+func (m manifestMount) flag() string {
+	var parts []string
+	add := func(key, value string) {
+		if value != "" {
+			parts = append(parts, key+"="+value)
+		}
+	}
+	add(mountKeyKind, m.Kind)
+	add(mountKeyName, m.Name)
+	add(mountKeyMountPath, m.MountPath)
+	if m.ReadOnly != nil {
+		add(mountKeyReadOnly, strconv.FormatBool(*m.ReadOnly))
+	}
+	return strings.Join(parts, ",")
 }
 
 type manifestSecret struct {
@@ -182,6 +213,18 @@ func (m deployManifest) validate() error {
 			return err
 		}
 	}
+	for i, mount := range m.Mounts {
+		// A value that holds a comma or an equals sign would read as more than
+		// one key, and no valid kind, name or path holds either.
+		for _, value := range []string{mount.Kind, mount.Name, mount.MountPath} {
+			if strings.ContainsAny(value, ",=") {
+				return fmt.Errorf("mounts[%d]: %q holds a comma or an equals sign", i, value)
+			}
+		}
+		if _, err := parseMountSpec(mount.flag()); err != nil {
+			return fmt.Errorf("mounts[%d]: %w", i, err)
+		}
+	}
 	if m.Compute.GpusPerWorker != nil {
 		if err := validateGPUsPerWorker(*m.Compute.GpusPerWorker); err != nil {
 			return fmt.Errorf("compute.gpusPerWorker: %w", err)
@@ -230,6 +273,18 @@ func (m deployManifest) localSource(dir string) (args []string, srcDir, containe
 		return nil, "", dir
 	}
 	return []string{m.Source.Entry}, dir, ""
+}
+
+// mountFlagsOfKind renders the caches, or else the Shared Volume mounts, the
+// way --mount takes them.
+func (m deployManifest) mountFlagsOfKind(caches bool) []string {
+	var out []string
+	for _, mount := range m.Mounts {
+		if (mount.Kind == string(serverlessapi.VolumeMountKindCache)) == caches {
+			out = append(out, mount.flag())
+		}
+	}
+	return out
 }
 
 // secretFlags renders the secrets the way --secret takes them.

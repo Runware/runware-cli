@@ -25,9 +25,9 @@ On an existing copy, a create-only flag is accepted when its value matches the
 app, and a changed value is rejected; one error names every changed flag.
 Change workers with 'apps scale', attach a secret later with 'secrets attach',
 change environment variables with 'apps env-vars', and the display name with
-'apps rename'. --volume is still always rejected on an existing app, because
-the app read does not return its caches, so a repeated path cannot be told from
-a changed one.
+'apps rename'. A cache, from --mount kind=cache or --volume, is accepted on an
+existing copy when the app already has it, and a new one is rejected: caches
+are set at create.
 
 --region selects one region on create; omitted means global, where the
 platform picks where the app runs. See 'regions list' for allowed regions.
@@ -63,8 +63,9 @@ reads that file, and deploys what it describes, so a published example deploys
 in one command instead of a clone and a command. Flags still win over the
 file, so the same archive goes to another GPU type or another --id without
 being edited first. An --env-var or --env-file sets one key over the
-manifest's and leaves the rest, while --volume, --requirement and --secret
-replace the manifest's whole list, and --extra-index-url adds to the manifest
+manifest's and leaves the rest, a cache from --mount or --volume replaces the
+manifest's caches and a Shared Volume --mount its Shared Volume mounts, while
+--requirement and --secret replace the manifest's whole list, and --extra-index-url adds to the manifest
 requirements. The archive supplies the source directory,
 so --from cannot be combined with an entry file, --container, or --src-dir.
 
@@ -95,10 +96,17 @@ during an in-flight rollout returns 409 and does not store the value. Prefer
 --env-file for anything secret: a value passed as --env-var is visible in the
 process list and recorded in shell history.
 
+--mount takes one entry of the app's mounts, in the API's own fields.
+kind=cache,mountPath=<path> declares a cache. kind=volume,name=<volume>,
+mountPath=<path>, or the short <volume>:<path>, mounts a Shared Volume of the
+same environment read-only; Shared Volume mounts are in beta. On an update the
+Shared Volume entries replace the app's, and --no-mounts removes them.
+
 Anything the app downloads at runtime belongs in a cache, a node-local
-directory declared with --volume <path>. Caches are set at create and cannot be
-changed afterwards: a later deploy that passes --volume is rejected. The app
-runs in a sandbox whose filesystem is part of the checkpointed state, so a
+directory declared with --mount kind=cache,mountPath=<path>; --volume <path> is
+its deprecated older form. Caches are set at create: a later deploy may repeat
+a cache the app has, and one that adds a cache is rejected. The app runs in a
+sandbox whose filesystem is part of the checkpointed state, so a
 download outside a cache is copied into every checkpoint and fetched again on
 every cold start. A cache keeps it out of every checkpoint, and a cold start on
 the same node finds it there. A cache lives on one node: the app's workers on
@@ -152,7 +160,13 @@ runware serverless deploy [file] [flags]
 
   # keep downloaded model weights in a node-local cache
   runware serverless deploy model.py --id my-app --gpu-type l40s \
-    --volume /root/.cache/huggingface
+    --mount kind=cache,mountPath=/root/.cache/huggingface
+
+  # mount a Shared Volume read-only, in the long or the short form
+  runware serverless deploy model.py --id my-app --gpu-type l40s \
+    --mount kind=volume,name=model-weights,mountPath=/models
+  runware serverless deploy model.py --id my-app --gpu-type l40s \
+    --mount model-weights:/models
 
   # attach an existing secret and keep one idle worker warm
   runware serverless deploy ./app.py --id my-app --gpu-type h100 \
@@ -198,7 +212,7 @@ runware serverless deploy [file] [flags]
       --max-workers int32             Maximum number of workers (default 1)
       --min-available-workers int32   Minimum idle workers kept as a buffer
       --min-workers int32             Minimum number of workers
-      --mount stringArray             Shared Volume of the same environment to mount read-only, as <volume>:<path>; replaces the mounts on an update (repeatable; beta)
+      --mount stringArray             One entry of the app's mounts: kind=cache,mountPath=<path> declares a node-local cache, set at create; kind=volume,name=<volume>,mountPath=<path>, or <volume>:<path>, mounts a Shared Volume of the same environment read-only (beta), and on an update these replace the app's (repeatable)
       --name string                   Display name (defaults to --id)
       --no-mounts                     Remove every Shared Volume mount of an existing application (beta)
       --poll-interval duration        Polling interval when waiting for the application (default 2s)
@@ -209,7 +223,6 @@ runware serverless deploy [file] [flags]
       --shm-size int32                Size of the worker's /dev/shm in MiB (server default 2048, or the worker's memory when smaller; at least 64, at most the worker's memory, which --gpu-type and --gpus-per-worker set). /dev/shm in use counts against the worker's memory, and a change makes the next worker start cold
       --src-dir string                Directory to package as the application source (default: the working directory; code deploys only)
       --timeout duration              Maximum time to wait (0 = no limit)
-      --volume stringArray            Absolute path inside the app for a node-local cache directory; immutable after create (repeatable)
       --wait                          Poll until the application is active or failed
 ```
 

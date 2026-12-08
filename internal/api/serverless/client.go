@@ -62,14 +62,19 @@ type CodebaseSource = gen.CodebaseSource
 // ContainerSource is a Dockerfile + container.yaml archive identified by sourceId.
 type ContainerSource = gen.ContainerSource
 
-// AppVolume is a cache: a node-local directory mounted into the application.
+// AppVolume is a cache in the deprecated volumes list of an app create: a
+// node-local directory mounted into the application.
 type AppVolume = gen.AppVolume
 
-// VolumeMount is a Shared Volume mounted read-only into the application's workers.
+// VolumeMount is one entry of an app's mounts: a Shared Volume mounted
+// read-only into the application's workers, or a node-local cache.
 type VolumeMount = gen.VolumeMount
 
-// VolumeMountKindVolume is the only VolumeMount kind.
+// VolumeMountKindVolume is a mounts entry that mounts a Shared Volume.
 const VolumeMountKindVolume = gen.VolumeMountKindVolume
+
+// VolumeMountKindCache is a mounts entry that declares a node-local cache.
+const VolumeMountKindCache = gen.VolumeMountKindCache
 
 // VolumeWorkerMount is one Shared Volume as a worker mounted it, with the
 // digest of the files it prepared.
