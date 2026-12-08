@@ -55,7 +55,7 @@ const (
 		"id":"` + testVolumeID + `",
 		"name":"model-weights",
 		"environment":"production",
-		"description":"SDXL weights",
+		"description":"Model weights",
 		"status":"live",
 		"logicalBytes":10604643268,
 		"fileCount":2,
@@ -544,7 +544,7 @@ func TestVolumesCreateSendsNameAndDescription(t *testing.T) {
 		"POST " + testVolumesPath: answer(http.StatusCreated, testVolumeBody),
 	})
 
-	run := runVolumesTable(t, api, testCreateCommand, testVolume, "--description", "SDXL weights", testEnvFlag, testEnvironment)
+	run := runVolumesTable(t, api, testCreateCommand, testVolume, "--description", "Model weights", testEnvFlag, testEnvironment)
 
 	if run.err != nil {
 		t.Fatal(run.err)
@@ -554,7 +554,7 @@ func TestVolumesCreateSendsNameAndDescription(t *testing.T) {
 		t.Fatalf("requests = %+v", sent)
 	}
 	body := decodeJSONObject(t, sent[0].body)
-	if body["name"] != testVolume || body["description"] != "SDXL weights" {
+	if body["name"] != testVolume || body["description"] != "Model weights" {
 		t.Fatalf("body = %v", body)
 	}
 	if sent[0].query.Get(testEnvironmentParam) != testEnvironment {

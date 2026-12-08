@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	testNewVolume      = "sdxl-weights"
+	testNewVolume      = "fp16-weights"
 	testNewVolumePath  = testVolumesPath + "/" + testNewVolume
 	testNothingRenamed = "nothing was renamed"
 	testRenamedBody    = `{
@@ -231,7 +231,7 @@ func TestVolumesUpdateNameRefusals(t *testing.T) {
 		},
 		{
 			name: "invalid new name",
-			args: []string{testUpdateCommand, testVolume, testNameFlag, "SDXL"},
+			args: []string{testUpdateCommand, testVolume, testNameFlag, "Weights"},
 			want: []string{testNameFlag + ": volume name must be"},
 		},
 		{
