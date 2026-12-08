@@ -8,7 +8,7 @@ Rename a Volume with --name, change its description with --description, or
 remove the description with --clear description. One command can do both.
 
 A renamed Volume keeps its id and its files, and the app versions that mount it
-keep it: their running workers, deploys and rollbacks are not affected, and
+keep it: their running workers and rollbacks to them are not affected, and
 apps show the new name. The old name is free at once. Update every
 'deploy --mount', runware.yaml file and script that names it: a deploy that
 names the old name fails, or mounts a different Volume if one is created under
