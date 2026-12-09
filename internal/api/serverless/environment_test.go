@@ -57,7 +57,7 @@ func environmentScopedCalls() []environmentCall {
 		{
 			operation: "UpdateVolume",
 			call: func(ctx context.Context, c *Client) error {
-				_, err := c.UpdateVolume(ctx, testVolume, VolumeUpdate{})
+				_, err := c.UpdateVolume(ctx, testVolume, VolumeUpdate{}, nil)
 				return err
 			},
 		},
@@ -78,6 +78,13 @@ func environmentScopedCalls() []environmentCall {
 			operation: "ListVolumeFiles",
 			call: func(ctx context.Context, c *Client) error {
 				_, err := c.ListVolumeFiles(ctx, testVolume, ListVolumeFilesParams{})
+				return err
+			},
+		},
+		{
+			operation: "RemoveVolumeFiles",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.RemoveVolumeFiles(ctx, testVolume, VolumeFileRemoval{})
 				return err
 			},
 		},
@@ -625,6 +632,7 @@ var unwrappedOperations = []string{
 	"GetAppSummary",
 	"GetMetricSeries",
 	"GetVolumeUpload",
+	"ListSecretApps",
 	"RenewVolumeUploadFileParts",
 	"StartDefaultAsyncTask",
 	"StartDefaultSyncTask",

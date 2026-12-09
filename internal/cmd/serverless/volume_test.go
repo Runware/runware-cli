@@ -10,10 +10,11 @@ import (
 // A representative mount path, repeated across the cases below.
 const testMountPath = "/data/weights"
 
-// buildVolumes is buildSandboxPaths with --volume alone.
-func buildVolumes(paths []string) (*[]serverlessapi.AppVolume, error) {
-	volumes, _, err := buildSandboxPaths(paths, nil)
-	return volumes, err
+// buildVolumes is buildSandboxPaths with --volume alone: the cache entries it
+// sends.
+func buildVolumes(paths []string) (*[]serverlessapi.VolumeMount, error) {
+	requested, err := buildSandboxPaths(paths, nil)
+	return requested.all(), err
 }
 
 func TestBuildVolumes(t *testing.T) {
@@ -76,10 +77,10 @@ func TestBuildVolumes_Rejects(t *testing.T) {
 			want:  "unsupported character",
 		},
 		{
-			// The same path twice is a mistake, not a request for one volume.
+			// The same path twice is a mistake, not a request for one cache.
 			name:  "duplicate",
 			paths: []string{testMountPath, testMountPath},
-			want:  "listed twice",
+			want:  "declares the same cache",
 		},
 		{
 			// The pair that motivates the whole check: one contains the other,
@@ -145,21 +146,22 @@ func TestBuildSandboxPaths_LimitCountsBothFlags(t *testing.T) {
 	for i := range mounts {
 		mounts[i] = "w:/models/m" + string(rune('a'+i))
 	}
-	_, _, err := buildSandboxPaths(volumes, mounts)
+	_, err := buildSandboxPaths(volumes, mounts)
 	if err == nil || !strings.Contains(err.Error(), "--volume and --mount entries together") {
 		t.Fatalf("err = %v, want the shared limit", err)
 	}
-	if _, _, err := buildSandboxPaths(volumes, mounts[1:]); err != nil {
+	if _, err := buildSandboxPaths(volumes, mounts[1:]); err != nil {
 		t.Fatalf("at the limit: %v", err)
 	}
 }
 
 // The server counts a Volume mounted at two paths once, and allows it.
 func TestBuildSandboxPaths_OneVolumeAtTwoPaths(t *testing.T) {
-	_, mounts, err := buildSandboxPaths(nil, []string{"w:/models", "w:/cache/models"})
+	requested, err := buildSandboxPaths(nil, []string{"w:/models", "w:/cache/models"})
 	if err != nil {
 		t.Fatalf("buildSandboxPaths: %v", err)
 	}
+	mounts := requested.all()
 	if len(*mounts) != 2 {
 		t.Fatalf("mounts = %v, want both", *mounts)
 	}
