@@ -16,10 +16,12 @@ submitted, in the command that collects it.
 
 It waits for every result of a task that asked for several.
 
-Only an async task can be read back, or a sync one that came back still
-processing, which the API continues as async. It keeps no record of any other
-sync task, so for one, as for a taskUUID it never received, the command fails
-once the API has answered for 30 seconds that it has no record of it.
+Only an async task can be read back, or a sync one the API continued as async
+after its 120 s sync wait: one that came back still processing, or one sent
+over HTTP that ran past the wait after its connection dropped. It keeps no
+record of any other sync task, so for one, as for a taskUUID it never
+received, the command fails once the API has answered for 30 seconds that it
+has no record of it.
 
 ```
 runware result <taskUUID> [flags]

@@ -232,10 +232,9 @@ type GetTaskDetailsRequest struct {
 }
 
 // taskDetailsItem is the part of a getTaskDetails item that carries the task's
-// outcome: its results, or the errors it failed with. Both are empty while the
-// task runs.
+// outcome, a taskDetailsResponse. It is null while the task runs.
 type taskDetailsItem struct {
-	Response taskDetailsResponse `json:"response"`
+	Response json.RawMessage `json:"response"`
 }
 
 type taskDetailsResponse struct {
