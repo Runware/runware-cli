@@ -277,12 +277,12 @@ func TestCheckTarget(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := checkTarget(tc.target)
+			got := CheckPath(tc.target)
 			if tc.reason == "" && got != "" {
-				t.Errorf("checkTarget(%q) refused: %s", tc.target, got)
+				t.Errorf("CheckPath(%q) refused: %s", tc.target, got)
 			}
 			if tc.reason != "" && !strings.Contains(got, tc.reason) {
-				t.Errorf("checkTarget(%q) = %q, want it to say %q", tc.target, got, tc.reason)
+				t.Errorf("CheckPath(%q) = %q, want it to say %q", tc.target, got, tc.reason)
 			}
 		})
 	}

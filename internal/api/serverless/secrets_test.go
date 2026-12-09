@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -55,6 +56,39 @@ func TestListSecrets(t *testing.T) {
 	}
 	if page.NextCursor == nil || *page.NextCursor != testCursorPage3 {
 		t.Fatalf("unexpected nextCursor: %+v", page.NextCursor)
+	}
+}
+
+// A listed secret carries every field of Secret, as the other secret calls
+// return it, and only the list's appCount is left out.
+func TestListSecretsKeepsEverySecretField(t *testing.T) {
+	const item = `{
+		"id":"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",
+		"name":"FOO",
+		"type":"generic",
+		"environment":"staging",
+		"metadata":{"owner":"ml"},
+		"createdAt":"2026-07-30T12:00:00Z",
+		"updatedAt":"2026-08-01T09:30:00Z",
+		"appCount":3
+	}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[` + item + `]}`))
+	}))
+	defer srv.Close()
+
+	c := newClient("test-key", srv.URL, slog.Default(), srv.Client())
+	page, err := c.ListSecrets(context.Background(), ListSecretsParams{})
+	if err != nil {
+		t.Fatalf("ListSecrets: %v", err)
+	}
+	var want Secret
+	if err := json.Unmarshal([]byte(item), &want); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Data) != 1 || !reflect.DeepEqual(page.Data[0], want) {
+		t.Fatalf("secrets = %+v, want [%+v]", page.Data, want)
 	}
 }
 

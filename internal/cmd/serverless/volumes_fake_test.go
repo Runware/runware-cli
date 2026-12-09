@@ -29,6 +29,7 @@ import (
 
 	"github.com/charmbracelet/log"
 	"github.com/google/uuid"
+	serverlessapi "github.com/runware/runware-cli/internal/api/serverless"
 	"github.com/runware/runware-cli/internal/config"
 	"github.com/runware/runware-cli/internal/coredump"
 	"github.com/runware/runware-cli/internal/volumes/put"
@@ -135,13 +136,19 @@ type putFake struct {
 	refusePart         bool
 	partRefusalStatus  int // the status of a refused part; 403 when zero
 	refuseComplete     bool
-	closeOnComplete    bool // file completion answers that the session is not open
-	missingOnDeclare   bool // declaration answers that the Volume is not found
-	missingOnComplete  bool // file completion answers that the file is not found
-	refuseOpenStatus   int  // opening the session answers this status when set
-	refuseAbortStatus  int  // aborting the session answers this status when set
-	keyRevoked         bool // every Volumes API call answers 401, as for a revoked key
-	shortDeclaration   bool // the declaration answers one file fewer than declared
+	closeOnComplete    bool     // file completion answers that the session is not open
+	missingOnDeclare   bool     // declaration answers that the Volume is not found
+	renamedOnDeclare   bool     // the Volume is renamed as the declaration arrives, so its old name answers 404 from then on
+	noAccessOnDeclare  bool     // the organization loses Shared Volumes as the declaration arrives
+	renamedOnComplete  bool     // the Volume is renamed as a file completion arrives, so its old name answers 404 from then on
+	missingOnComplete  bool     // file completion answers that the file is not found
+	refuseOpenStatus   int      // opening the session answers this status when set
+	refuseAbortStatus  int      // aborting the session answers this status when set
+	keyRevoked         bool     // every Volumes API call answers 401, as for a revoked key
+	noAccess           bool     // the organization has no Shared Volumes access: the settings say so, and every other Volumes route answers 404
+	settingsStatus     int      // the settings answer this status when set
+	environments       []string // the non-production environments the environment read finds; any other answers 404
+	shortDeclaration   bool     // the declaration answers one file fewer than declared
 	changeBetweenPages bool
 	pagesChanged       bool
 	onDeclare          func()
@@ -361,6 +368,21 @@ func pointerTo(pointer string) map[string]any {
 	}
 }
 
+// serveSettings answers the organization's Shared Volume settings, which the
+// API answers for every organization.
+func (f *putFake) serveSettings(w http.ResponseWriter) {
+	if f.settingsStatus != 0 {
+		writeProblem(w, f.settingsStatus, "internal-server-error", "settings unavailable", nil)
+		return
+	}
+	body := testSettingsEnabled
+	if f.noAccess {
+		body = testSettingsDisabled
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = io.WriteString(w, body)
+}
+
 func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -387,13 +409,25 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	seg := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/"), "/")
+	if len(seg) == 1 && seg[0] == "volumes-settings" && r.Method == http.MethodGet {
+		f.serveSettings(w)
+		return
+	}
+	if f.noAccess {
+		writeProblem(w, http.StatusNotFound, slugNotFound, "no route", nil)
+		return
+	}
+	if len(seg) == 2 && seg[0] == "environments" && r.Method == http.MethodGet && slices.Contains(f.environments, seg[1]) {
+		writeJSON(w, http.StatusOK, serverlessapi.Environment{Name: seg[1]})
+		return
+	}
 	if len(seg) == 1 && seg[0] == "volumes-key-pair" && r.Method == http.MethodGet {
 		off, err := coredump.Disabled()
 		f.coreDumpsOff = append(f.coreDumpsOff, off && err == nil)
 		writeJSON(w, http.StatusOK, f.statement())
 		return
 	}
-	if len(seg) < 3 || seg[0] != segVolumes {
+	if len(seg) < 2 || seg[0] != segVolumes {
 		writeProblem(w, http.StatusNotFound, slugNotFound, "no route", nil)
 		return
 	}
@@ -404,6 +438,14 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case len(seg) == 2 && r.Method == http.MethodGet:
+		writeJSON(w, http.StatusOK, serverlessapi.Volume{
+			Id:          uuid.NewSHA1(uuid.Nil, []byte(volKey)),
+			Name:        seg[1],
+			Environment: cmp.Or(env, serverlessapi.ProductionEnvironment),
+			Status:      "live",
+			FileCount:   int64(len(vol.files)),
+		})
 	case len(seg) == 3 && seg[2] == segFiles && r.Method == http.MethodGet:
 		f.listFiles(w, r, vol)
 	case len(seg) == 3 && seg[2] == "uploads" && r.Method == http.MethodPost:
@@ -544,6 +586,16 @@ func (f *putFake) declare(w http.ResponseWriter, r *http.Request, vol *fakeVolum
 		return
 	}
 	if f.missingOnDeclare {
+		writeProblem(w, http.StatusNotFound, slugNotFound, "volume not found", nil)
+		return
+	}
+	if f.noAccessOnDeclare {
+		f.noAccess = true
+		writeProblem(w, http.StatusNotFound, slugNotFound, "no route", nil)
+		return
+	}
+	if f.renamedOnDeclare {
+		delete(f.volumes, up.volume)
 		writeProblem(w, http.StatusNotFound, slugNotFound, "volume not found", nil)
 		return
 	}
@@ -691,6 +743,11 @@ func (f *putFake) servePart(w http.ResponseWriter, r *http.Request) {
 func (f *putFake) completeFile(w http.ResponseWriter, r *http.Request, up *fakeUpload, fileID string) {
 	if f.onCompleteFile != nil {
 		f.onCompleteFile()
+	}
+	if f.renamedOnComplete {
+		delete(f.volumes, up.volume)
+		writeProblem(w, http.StatusNotFound, slugNotFound, "volume not found", nil)
+		return
 	}
 	file, ok := up.files[fileID]
 	if !ok {

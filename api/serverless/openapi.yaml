@@ -154,7 +154,7 @@ paths:
         - Volumes
       summary: Create a Volume
       description: |
-        Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed, and it never changes. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
+        Creates an empty Volume in the environment `environment` names, `production` by default. The name is unique among the environment's live Volumes and the deleted ones whose logical deletion has not yet committed. A rename (`PATCH /v1/volumes/{volumeName}`) changes it and keeps the id. A taken name returns `409`. A new Volume has no files: fill it with an upload session.
       operationId: createVolume
       parameters:
         - $ref: '#/components/parameters/VolumeEnvironment'
@@ -256,13 +256,16 @@ paths:
     patch:
       tags:
         - Volumes
-      summary: Update a Volume's description
+      summary: Rename a Volume or change its description
       description: |
-        Changes the description, the only mutable field. A null description clears it. The name and the environment never change.
+        Changes the name, the description, or both. A null description clears it. The environment never changes.
+
+        A rename requires the immutable `volumeId` returned by a read, so it cannot rename a different Volume that took the name after a delete. It keeps the Volume's id, files and usage. App versions mount a Volume by id, so running workers, deploys and rollbacks keep it, and app reads show the new name. The old name is free at once: an app create or update, or a `runware.yaml`, that still mounts it by name gets `422` for a missing Volume, or mounts a new Volume created under that name, and a call to the Volume's routes under the old name gets `404` until a new Volume takes that name. An upload session open on the Volume goes on only under the new name: its calls under the old name get `404`. Retrying a rename that already took effect returns the renamed Volume and changes nothing: a description sent with the retry is not applied, so compare the returned description. A name reserved by another live or deleting Volume of the environment returns `409`.
       operationId: updateVolume
       parameters:
         - $ref: '#/components/parameters/VolumeName'
         - $ref: '#/components/parameters/VolumeEnvironment'
+        - $ref: '#/components/parameters/VolumeUpdateId'
       requestBody:
         required: true
         content:
@@ -274,6 +277,10 @@ paths:
                 summary: Replace the description
                 value:
                   description: SDXL base and refiner weights, fp16
+              rename:
+                summary: Rename the Volume (`?volumeId=` required)
+                value:
+                  name: sdxl-weights
       responses:
         '200':
           description: The updated Volume
@@ -287,6 +294,8 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
+        '409':
+          $ref: '#/components/responses/VolumeNameConflict'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -304,11 +313,11 @@ paths:
         - Volumes
       summary: Delete a Volume
       description: |
-        Logically deletes the whole Volume: its latest files and every upload session still open on it. Individual files cannot be deleted. Requires the immutable `volumeId` returned by a read, so a retry cannot delete a replacement Volume with the same name. Retrying an already-deleted matching identity returns 204. Currently a delete succeeds only for a Volume that has never had files published and that no app references; any other delete that passes the conflicts below answers `501` for now.
+        Logically deletes the whole Volume: its latest files and every upload session still open on it. To remove individual files, use `POST /v1/volumes/{volumeName}/files/remove`. Requires the immutable `volumeId` returned by a read, so a retry cannot delete a replacement Volume with the same name. Retrying an already-deleted matching identity returns 204.
 
-        A delete returns `409` typed `volume-in-use` while a current app version, a deploy in progress or a running worker uses it. When only older app versions use it, the delete returns `409` typed `volume-rollback-confirmation-required` unless `confirmRollbackLoss=true`. Confirmed deletion currently returns 501; when implemented, those app versions lose their rollback. Both conflicts carry a plain `detail`; `GET /v1/volumes/{volumeName}/references` lists the uses. Reading the references does not authorize the delete: the delete is checked again against concurrent mounts when it commits.
+        A delete returns `409` typed `volume-in-use` while a current app version, a deploy in progress or a running worker uses it. When only older app versions use it, the delete returns `409` typed `volume-rollback-confirmation-required` unless `confirmRollbackLoss=true`. Confirmed deletion makes those app versions ineligible for rollback with this Volume. Both conflicts carry a plain `detail`; `GET /v1/volumes/{volumeName}/references` lists the uses. Reading the references does not authorize the delete: the delete is checked again against concurrent mounts, deployments, worker starts and checkpoint restores when it commits.
 
-        A successful empty delete commits its deleted identity before it answers. It is then excluded from listings, and new mounts and uploads of it are refused. Deletion does not promise immediate erasure: encrypted objects may be retained and reclaimed later, and content another Volume's latest files or an open upload session still reference stays usable. The name is reserved until the logical deletion commits, not until physical reclamation. A new Volume with the same name gets a new id and never satisfies a mount of the old one. Organization purge is a separate operation. Deleting an app never deletes its Volumes.
+        A successful delete commits its deleted identity before it answers. It is then excluded from listings and cannot be selected for new mounts, uploads or restores. Deletion does not promise immediate erasure: encrypted objects may be retained and reclaimed later, and content referenced by another Volume's latest files, an open upload session or an active preparation stays usable. The name is reserved until the logical deletion commits, not until physical reclamation. A new Volume with the same name gets a new id and never satisfies a mount of the old one. Organization purge is a separate operation. Deleting an app never deletes its Volumes.
       operationId: deleteVolume
       parameters:
         - $ref: '#/components/parameters/VolumeName'
@@ -330,8 +339,6 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '500':
           $ref: '#/components/responses/InternalServerError'
-        '501':
-          $ref: '#/components/responses/VolumeNotImplemented'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
   /v1/volumes/{volumeName}/references:
@@ -388,7 +395,7 @@ paths:
       description: |
         Returns a page of the Volume's latest files, in byte-wise lexicographic order by path (UTF-8), read from its latest manifest. The API reads file metadata only and never decrypts file contents; there is no download route. File paths never appear in a query parameter, so this route has no path filter.
 
-        Each page names the `manifestSha256` it was read from. An upload that completes between two pages changes the latest files, and a cursor issued before it answers `400`: the client starts again from the first page, whose different `manifestSha256` names the new file list. A Volume with no files yet answers an empty page without `manifestSha256`.
+        Each page names the `manifestSha256` it was read from. An upload that completes between two pages changes the latest files, and a cursor issued before it answers `400`: the client starts again from the first page, whose different `manifestSha256` names the new file list. A Volume that has never published files answers an empty page without `manifestSha256`; one whose files were all removed answers an empty page with it.
 
         The file list is served only after its digest and the organization and Volume it names are verified. A latest file list that is missing or fails that check answers `500`, and storage that fails or cannot be read in time answers `503`; neither falls back to another list. Until manifest storage is deployed, a Volume with files answers `501`.
       operationId: listVolumeFiles
@@ -406,7 +413,7 @@ paths:
                 $ref: '#/components/schemas/VolumeFilePage'
               examples:
                 first-page:
-                  summary: The first page of the latest files
+                  summary: The latest files, all on one page
                   value:
                     manifestSha256: 9f2c4e1a7b3d5f8e0c6a2b4d1e3f5a7c9b0d2e4f6a8c1b3d5e7f9a0c2e4b6d8f
                     data:
@@ -418,13 +425,88 @@ paths:
                         mode: 292
                         size: 334643268
                         sha256: 0e1d2c3b4a5f6e7d8c9b0a1f2e3d4c5b6a7f8e9d0c1b2a3f4e5d6c7b8a9f0e1d
-                    nextCursor: null
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '501':
+          $ref: '#/components/responses/VolumeNotImplemented'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/volumes/{volumeName}/files/remove:
+    post:
+      tags:
+        - Volumes
+      summary: Remove files from the latest files
+      description: |
+        Removes paths from the Volume's latest files and makes the result the latest files, in one step. A path names a file; with `recursive` it may also name a folder, which removes every file under it. Paths and folders are matched against the latest files when the removal is applied, so a folder means what it holds at that moment. A path that matches nothing changes nothing and is listed in `missingPaths`; it is not an error. Without `recursive`, a path that names a folder and no file returns `409` typed `volume-removal-path-is-folder` and nothing is removed. Removing every file leaves the Volume with an empty file list: apps that mount it get an empty folder.
+
+        The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
+
+        A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+      operationId: removeVolumeFiles
+      parameters:
+        - $ref: '#/components/parameters/VolumeName'
+        - $ref: '#/components/parameters/VolumeEnvironment'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VolumeFileRemoval'
+            examples:
+              files-and-folder:
+                summary: Remove one file and one folder
+                value:
+                  removalId: 7d9f1b3c-5e7a-4c9e-8b1d-3f5a7c9e1b55
+                  paths:
+                    - vae/diffusion_pytorch_model.safetensors
+                    - text_encoder
+                  recursive: true
+      responses:
+        '200':
+          description: What the removal did to the latest files
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VolumeFileRemovalResult'
+              examples:
+                changed:
+                  summary: Files were removed; one path matched nothing
+                  value:
+                    removalId: 7d9f1b3c-5e7a-4c9e-8b1d-3f5a7c9e1b55
+                    volumeId: 6a1f0d6e-5c1b-4f69-9a39-0f4c1c8b2d11
+                    changed: true
+                    manifestSha256: 1b3d5f7a9c0e2a4c6e8b0d2f4a6c8e1b3d5f7a9c0e2a4c6e8b0d2f4a6c8e0a2c
+                    missingPaths:
+                      - text_encoder
+                no-op:
+                  summary: Nothing matched; the latest files stay as they were
+                  value:
+                    removalId: 8e0a2c4d-6f8b-4dab-9c2e-4a6b8d0f2c66
+                    volumeId: 6a1f0d6e-5c1b-4f69-9a39-0f4c1c8b2d11
+                    changed: false
+                    manifestSha256: 9f2c4e1a7b3d5f8e0c6a2b4d1e3f5a7c9b0d2e4f6a8c1b3d5e7f9a0c2e4b6d8f
+                    missingPaths:
+                      - old/model.bin
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/VolumeNotFound'
+        '409':
+          $ref: '#/components/responses/VolumeFileRemovalConflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationError'
         '500':
@@ -585,7 +667,7 @@ paths:
 
         Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 
-        Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither can replace the other. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+        Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 
         Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 
@@ -838,9 +920,9 @@ paths:
         - Volumes
       summary: Apply the upload to the latest files
       description: |
-        Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: no upload removes a file, so neither replaces the other. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
+        Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
 
-        Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. No upload removes a file: to start from an empty file set, create a new Volume. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
+        Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. An upload removes no file: `POST /v1/volumes/{volumeName}/files/remove` does. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
 
         A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Turning beta access off, organization disablement and purge all stop completion, and a part token never authorizes it. With beta access off this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
       operationId: completeVolumeUpload
@@ -1167,7 +1249,7 @@ paths:
         - Tasks
       summary: List tasks for an app
       description: |
-        Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is null. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
+        Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
       operationId: listTasks
       parameters:
         - $ref: '#/components/parameters/AppId'
@@ -1444,7 +1526,7 @@ paths:
       summary: Update an app
       description: |
         Patches one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Valid in any non-`deleted` status, including `stopped` (changes apply on `resume`). Lifecycle transitions use the dedicated `deploy`, `stop`, `resume`, and `delete` operations. The `environment` parameter selects the copy, and the update changes that copy only. An `appSource` change builds and rolls out that copy alone; the same `sourceId` sent to the copy in another environment is a separate build.
-        A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and volumes are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, `activeVersionId` is restored and the previous configuration keeps serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
+        A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, `activeVersionId` is restored and the previous configuration keeps serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
         `appSource` starts a build and records version N+1 with a new image tag. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue carries the build-then-deploy tail. `activeVersionId` moves only when that rollout completes. A builder rejection (400 where a container document's parser refused it, 422 where it parsed and broke a rule) leaves the app on its current version and writes no version row and no build row. After the builder accepts, version N+1 is recorded even if a concurrent secret deactivation, an env/secret collision, or the 25-deployment attachment ceiling below prevents this request's env/secrets overlay. In that case the previous environmentVariables and attachment set stay in place and are what the new version snapshots, and the `422` the standalone case below returns does not apply here. The request still succeeds.
         `environmentVariables` replaces the whole set: a key absent from the map is deleted, and a null value omits that key from the new set. The resolved map is snapshotted onto the new version. On a code source, the build `appSource` starts imports the model file with that map, or with the app's current set when the request carries none, so a variable read at import is there at build time too. Secrets never reach a build.
         `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
@@ -1719,7 +1801,7 @@ paths:
       description: |
         Activates a `ready` version by number, setting `activeVersionId` and returning `202` once that intent is persisted. Worker rollout is performed asynchronously by the deploy queue and the deployer. A deploy cancels no build: while a build's rollout is still in flight, it returns `409 Conflict`. The `202` records the pin. It does not mean a worker of the version is answering tasks. `version N deployed; app is active` is activation, defined on `AppEvent`. Permitted in any addressable status, including `initializing` and `failed`.
         To roll back, supply an older `versionNumber`. The operation is identical to a forward deploy. No new version is created and no rebuild happens: the version's existing image is re-applied. Re-deploying the currently active version is permitted and re-applies it.
-        A successful deploy, including a rollback, does not change `configuration` or `environmentVariables`. They stay on the latest write, so `GET /v1/apps/{appId}` can show values the deployed version does not have. The next configuration or environment-variable change records a new version whose configuration and environment variables come from those stored values, and carries forward the image, endpoints, and volumes of the version `activeVersionId` names. So after a rollback, that version keeps the latest stored values, not the deployed version's snapshot, unless the request replaces them. `PATCH /v1/apps/{appId}` overwrites the configuration fields it sends, and replaces the whole environment set when `environmentVariables` is present. One environment-variable write changes only that key. Secrets stay on the app. `changes` diffs the new version against the previous version number, not against the version that was deployed.
+        A successful deploy, including a rollback, does not change `configuration` or `environmentVariables`. They stay on the latest write, so `GET /v1/apps/{appId}` can show values the deployed version does not have. The next configuration or environment-variable change records a new version whose configuration and environment variables come from those stored values, and carries forward the image, endpoints, and caches of the version `activeVersionId` names. So after a rollback, that version keeps the latest stored values, not the deployed version's snapshot, unless the request replaces them. `PATCH /v1/apps/{appId}` overwrites the configuration fields it sends, and replaces the whole environment set when `environmentVariables` is present. One environment-variable write changes only that key. Secrets stay on the app. `changes` diffs the new version against the previous version number, not against the version that was deployed.
         A deploy to a `stopped` or `stopping` app records the version and rolls no workload, because no workers are running: the `202` does not imply a rollout there. The recorded version is the one applied when the app resumes.
         If the roll of a live app fails, `activeVersionId` is restored to the version that kept serving, so the field keeps naming the running image, and `configuration` and `environmentVariables` are put back to that version's snapshot. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
         **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, the app continues on the previous version.
@@ -1733,7 +1815,8 @@ paths:
         - A deploy that would take the environment past its worker or GPU cap returns `409 Conflict`
           typed `environment-cap-reached`, and one that rolls out in an environment its budget pauses
           `409 Conflict` typed `environment-paused`.
-        - Deploy to a non-existent or `deleted` app returns `404 Not Found`
+        - Deploy to a non-existent or `deleted` app returns `404 Not Found` - A version whose `gpuType` has no pool in the region the app runs in returns `422`, with `errors[]`
+          pointing at `/versionNumber` and detail `GPU type "<id>" has no pool in region "<region>"`.
       operationId: deployVersion
       parameters:
         - $ref: '#/components/parameters/AppId'
@@ -2337,7 +2420,8 @@ paths:
       tags:
         - Secrets
       summary: List secrets
-      description: Returns secret metadata only. Encrypted values are never returned.
+      description: |
+        Returns secret metadata only. Encrypted values are never returned. Each item's `appCount` is how many non-deleted apps in this environment attach the secret.
       operationId: listSecrets
       parameters:
         - $ref: '#/components/parameters/SecretEnvironment'
@@ -2356,7 +2440,7 @@ paths:
                       data:
                         type: array
                         items:
-                          $ref: '#/components/schemas/Secret'
+                          $ref: '#/components/schemas/SecretListItem'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -2520,6 +2604,34 @@ paths:
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/secrets/{secretName}/apps:
+    get:
+      tags:
+        - Secrets
+      summary: List the apps that use a secret
+      description: |
+        Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
+      operationId: listSecretApps
+      parameters:
+        - $ref: '#/components/parameters/SecretName'
+        - $ref: '#/components/parameters/SecretEnvironment'
+      responses:
+        '200':
+          description: The apps that attach the secret, and whether a running worker holds it
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SecretApps'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationError'
         '500':
@@ -4010,6 +4122,14 @@ components:
       description: Immutable Volume identity returned by a read, including on deletion retries.
       schema:
         $ref: '#/components/schemas/VolumeId'
+    VolumeUpdateId:
+      name: volumeId
+      in: query
+      required: false
+      description: |
+        Immutable Volume identity returned by a read. Required when the body sets `name`; when it is sent, an update of any other Volume returns `404`, except a retried rename that already gave this Volume the body's `name`, which returns it unchanged.
+      schema:
+        $ref: '#/components/schemas/VolumeId'
     VolumeUploadId:
       name: uploadId
       in: path
@@ -4027,7 +4147,7 @@ components:
       in: query
       required: false
       description: |
-        Accepts losing rollback for older app versions. Confirmed older-app-only deletion currently returns 501. This flag never overrides a current app version, a deploy in progress or a running worker.
+        Confirms that older app versions can no longer roll back with this Volume after deletion. This flag never overrides a current app version, a deploy in progress or a running worker.
       schema:
         type: boolean
         default: false
@@ -4409,7 +4529,7 @@ components:
                 type: https://docs.runware.ai/serverless/errors#volume-rollback-confirmation-required
                 title: Conflict
                 status: 409
-                detail: older app versions would lose their rollback; confirmed deletion is not available yet
+                detail: older app versions would lose their rollback; confirm the deletion to proceed
     VolumeKeyPairNotReady:
       description: |
         The organization has no Volumes key pair yet. Turning its beta access on creates the first key pair; until it exists the key-pair route answers this. Retry with backoff; there is nothing to fix in the request. Clients switch on `type`; `detail` is plain text.
@@ -4507,9 +4627,9 @@ components:
                 type: https://docs.runware.ai/serverless/errors#volume-upload-path-conflict
                 title: Conflict
                 status: 409
-                detail: the path and a path in the latest files or this session are a file and a directory; no upload removes a file
+                detail: the path and a path in the latest files or this session are a file and a directory; abort the session if the other path is in it, otherwise remove it from the latest files first
                 errors:
-                  - detail: the path and a path in the latest files or this session are a file and a directory; no upload removes a file
+                  - detail: the path and a path in the latest files or this session are a file and a directory; abort the session if the other path is in it, otherwise remove it from the latest files first
                     pointer: /files/0/path
             volume-upload-path-declared:
               summary: A path already declared in this session was declared differently
@@ -4644,6 +4764,34 @@ components:
                 title: Conflict
                 status: 409
                 detail: part 12 has no valid acknowledgement for this file; send it again and complete the file
+    VolumeFileRemovalConflict:
+      description: |
+        The removal cannot be applied: its `removalId` is already used for another request, or without `recursive` a path names a folder. Retrying a removal is not a conflict: it returns the original `200`. Clients switch on `type`.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetails'
+          examples:
+            volume-removal-id-reused:
+              summary: The removal id was used for other paths, another Volume or an upload
+              value:
+                type: https://docs.runware.ai/serverless/errors#volume-removal-id-reused
+                title: Conflict
+                status: 409
+                detail: the removal id is already used for another request; choose a new removalId
+                errors:
+                  - pointer: /removalId
+                    detail: the removal id is already used for another request; choose a new removalId
+            volume-removal-path-is-folder:
+              summary: Without recursive, a path names a folder
+              value:
+                type: https://docs.runware.ai/serverless/errors#volume-removal-path-is-folder
+                title: Conflict
+                status: 409
+                detail: the path names a folder of the latest files; set recursive to remove it
+                errors:
+                  - pointer: /paths/1
+                    detail: the path names a folder of the latest files; set recursive to remove it
     VolumeUploadPublishConflict:
       description: |
         The session cannot be completed: it was aborted or has expired, a declared file is not verified, a session path is a file where the latest files hold a directory (or the reverse), the resulting file set is over `maxFilesPerVolume`, or the grown Volume would take a current app version mounting it past `maxMountedBytesPerAppVersion`. Retrying a completed session is not a conflict: it returns the original `200`. `GET` on the session names the files still pending or failed. Clients switch on `type`.
@@ -4672,7 +4820,7 @@ components:
                 type: https://docs.runware.ai/serverless/errors#volume-upload-path-conflict
                 title: Conflict
                 status: 409
-                detail: a session path and a path in the latest files are a file and a directory; no upload removes a file
+                detail: a session path and a path in the latest files are a file and a directory; abort the session and upload its other files in a new session
             volume-limit-exceeded:
               summary: The resulting file set has too many files
               value:
@@ -5008,7 +5156,7 @@ components:
                 requested: 268435456001
                 requestedIsIncrement: false
             mounts-unavailable:
-              summary: The version would keep Shared Volume mounts the organization cannot use now. While Shared Volumes are off, a create or a source update answers it when it records the version, before its build, and the build's rollout does not check again; any other write answers it only when it makes a version with mounts current. A write that records a version without making it current, such as a rename or a change copied onto a build that is not ready, is not refused, and the deploy that makes it current is. An environment variable write also answers it when a mounted Volume was deleted (a deploy, rollback or app update answers that case with `422`). An app update with an empty mounts list removes the mounts.
+              summary: The version would keep Shared Volume mounts the organization cannot use now. While Shared Volumes are off, a create or a source update answers it when it records the version, before its build, and the build's rollout does not check again; any other write answers it only when it makes a version with mounts current. A write that records a version without making it current, such as a rename or a change copied onto a build that is not ready, is not refused, and the deploy that makes it current is. An environment variable write also answers it when a mounted Volume was deleted (a deploy, rollback or app update answers that case with `422`). An app update with an empty mounts list removes the mounts; the detail of an app update or an environment variable write adds `; an app update with an empty mounts list removes them`.
               value:
                 type: https://docs.runware.ai/serverless/errors#conflict
                 title: Conflict
@@ -5220,7 +5368,7 @@ components:
                     configPointer: /endpoints/0
     AppSourceValidationError:
       description: |
-        The request was well-formed but invalid. A field of the request body that broke the schema or a rule is `unprocessable-entity`. An app that the organization's settings do not allow is `unprocessable-entity` too; the detail says why. So is a create's `regions` that names a region the organization may not use, more than one region, or a region with no pool of the GPU type; `errors[]` points at the entry or at `gpuType`. So is an update's `regions` that is not the one change allowed, pinning a global app to the region it runs in; `errors[]` points at the entry and the detail says why. A container source whose archive or `container.yaml` broke a contract rule carries the rule's own type and `errors[]`. A source whose base image the registry would not serve, or which names the platform's own image registry, is `base-image-unreadable`. A private base the credential covers is accepted here, and a refused pull the build classifies after it starts is that build's `failureSlug`. The detail names the registry host and the image reference. For a code source, one `errors[]` entry points at `baseImage`. An entry about a field of `container.yaml` has a `configPointer` to that field and a `pointer` to the archive in the request body. An entry about the archive has neither. A code source's archive rejection is `unprocessable-entity`. A secret attachment that names a secret the environment does not hold as active is `secret-not-found`, with one `errors[]` entry per attachment pointing at `secretName`. A request that could not be parsed returns `400`.
+        The request was well-formed but invalid. A field of the request body that broke the schema or a rule is `unprocessable-entity`. An app that the organization's settings do not allow is `unprocessable-entity` too; the detail says why. So is a create's `regions` that names a region the organization may not use, more than one region, or a region with no pool of the GPU type; `errors[]` points at the entry or at `gpuType`. So is an update's `regions` that is not the one change allowed, pinning a global app to the region it runs in; `errors[]` points at the entry and the detail says why. So is a `gpuType` or `fallbackGpuType`, on create or update, with no pool in the region the app runs in, `global` apps included; `errors[]` points at that field and the detail names the type and the region. A container source whose archive or `container.yaml` broke a contract rule carries the rule's own type and `errors[]`. A source whose base image the registry would not serve, or which names the platform's own image registry, is `base-image-unreadable`. A private base the credential covers is accepted here, and a refused pull the build classifies after it starts is that build's `failureSlug`. The detail names the registry host and the image reference. For a code source, one `errors[]` entry points at `baseImage`. An entry about a field of `container.yaml` has a `configPointer` to that field and a `pointer` to the archive in the request body. An entry about the archive has neither. A code source's archive rejection is `unprocessable-entity`. A secret attachment that names a secret the environment does not hold as active is `secret-not-found`, with one `errors[]` entry per attachment pointing at `secretName`. A request that could not be parsed returns `400`.
       content:
         application/problem+json:
           schema:
@@ -5237,14 +5385,14 @@ components:
                   - detail: value is not one of the allowed values [true]
                     pointer: /mounts/0/readOnly
             mount-volume-empty:
-              summary: A Shared Volume mount names a Volume with no files yet
+              summary: A Shared Volume mount names a Volume that has never published files
               value:
                 type: https://docs.runware.ai/serverless/errors#unprocessable-entity
                 title: Unprocessable Entity
                 status: 422
-                detail: '/mounts/0/name: Volume ''model-weights'' has no files yet; upload files before mounting it'
+                detail: '/mounts/0/name: Volume ''model-weights'' has never published files; upload files before mounting it'
                 errors:
-                  - detail: Volume 'model-weights' has no files yet; upload files before mounting it
+                  - detail: Volume 'model-weights' has never published files; upload files before mounting it
                     pointer: /mounts/0/name
             unprocessable-entity:
               summary: A field broke the schema
@@ -5676,6 +5824,10 @@ components:
       description: |
         Every field is optional. An omitted field is left unchanged. A nullable field sent as `null` is cleared.
       properties:
+        name:
+          allOf:
+            - $ref: '#/components/schemas/VolumeName'
+          description: The new name, unique among the environment's live and deleting Volumes. Requires `?volumeId=`.
         description:
           type: string
           allOf:
@@ -5782,7 +5934,7 @@ components:
               allOf:
                 - $ref: '#/components/schemas/VolumeSha256'
               description: |
-                Digest of the file list this page was read from. Absent when the Volume has no files yet.
+                Digest of the file list this page was read from. Absent when the Volume has never published files.
             data:
               type: array
               items:
@@ -6237,6 +6389,64 @@ components:
                 maxLength: 1024
                 description: |
                   The upload endpoint's acknowledgement of the part, as it returned it, opaque to the client. It is not a storage ETag; this API maps it to the stored part at completion.
+    VolumeFileRemoval:
+      type: object
+      description: |
+        Draft: this part of the upload contract may still change before it is final.
+      additionalProperties: false
+      required:
+        - removalId
+        - paths
+      properties:
+        removalId:
+          type: string
+          format: uuid
+          description: |
+            Chosen by the client, a fresh UUID for each removal and unique within the organization. A retry sends the same one.
+        paths:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          description: |
+            Files to remove, or with `recursive` folders, at most 1000 per removal; a path listed twice counts once. The request body is also bounded at 1 MiB, which a list of long paths can reach first (`413`).
+          items:
+            $ref: '#/components/schemas/VolumeFilePath'
+        recursive:
+          type: boolean
+          default: false
+          description: |
+            Lets a path name a folder, removing every file under it.
+    VolumeFileRemovalResult:
+      type: object
+      description: |
+        Draft: this part of the upload contract may still change before it is final.
+      additionalProperties: false
+      required:
+        - removalId
+        - volumeId
+        - changed
+        - missingPaths
+      properties:
+        removalId:
+          type: string
+          format: uuid
+        volumeId:
+          $ref: '#/components/schemas/VolumeId'
+        changed:
+          type: boolean
+          description: |
+            True when the removal dropped files from the latest file set; false when no path matched a file.
+        manifestSha256:
+          allOf:
+            - $ref: '#/components/schemas/VolumeSha256'
+          description: |
+            Digest of the latest file list this removal produced, or found when nothing changed. A retry returns the original removal's digest, which a later upload or removal may since have replaced. Absent only when nothing changed on a Volume that has never published files.
+        missingPaths:
+          type: array
+          description: |
+            The requested paths that matched no file when the removal was applied, sorted; empty when every path matched. A retry returns the original list.
+          items:
+            $ref: '#/components/schemas/VolumeFilePath'
     VolumeUploadResult:
       type: object
       description: |
@@ -6256,23 +6466,32 @@ components:
           allOf:
             - $ref: '#/components/schemas/VolumeSha256'
           description: |
-            Digest of the latest file list this completion produced, or found when nothing changed. A retry returns the original completion's digest, which a later upload may since have replaced. Absent only when nothing changed on a Volume that has no files yet.
+            Digest of the latest file list this completion produced, or found when nothing changed. A retry returns the original completion's digest, which a later upload may since have replaced. Absent only when nothing changed on a Volume that has never published files.
     VolumeMount:
       type: object
       additionalProperties: false
       description: |
-        A Shared Volume of the app's own environment, mounted read-only into every worker of the app version. The app version saves the Volume id, not its files: each worker mounts the Volume's latest files as of its creation, so workers created after an upload get the new files while running workers keep theirs until they stop. A rollback restores the app version's image and settings, not earlier Volume files. A missing or deleted Volume, or one that has never had files, refuses the create, update, deploy or rollback with `422`, and a worker never starts with an empty folder in its place. A Volume emptied by removing every file is still mounted: an empty folder is its latest state. Each app version's mounted Volumes must fit `maxMountedBytesPerAppVersion` at their sizes when an update, an environment variable write, a deploy or a rollback makes the version current, or when a create or a source update records it before its build; otherwise `409` with type `volume-limit-exceeded`. The build's rollout does not check again. A version recorded without being made current, such as a rename's, is checked when it is deployed. A Volume mounted at two paths is counted once. Mounts need a GPU type whose workers can mount Shared Volumes; otherwise `422` pointing at `/mounts`. A checkpoint is restored only over the same files: its identity covers each mounted Volume's `manifestSha256`, mount path and mode, so a worker whose mounts differ cold-starts, and a restore never pairs weights held in memory with different files. Mounts share the app's 30-entry limit and its path rules with node-local `volumes`: a mount path may not equal or overlap a node-local one or another mount.
+        One entry of an app's `mounts`: a Shared Volume (`kind: volume`) or a cache (`kind: cache`).
+        A cache is a node-local directory, as `AppVolume` describes it, declared by its `mountPath` alone: `name` and `readOnly` are refused on it with `422` pointing at that field. Caches are set when the app is created, whichever of `mounts` and the deprecated `volumes` declares them, and an app version holds them as one set. An update that leaves them out of `mounts` keeps them, one that repeats a cache the version has is accepted, and one that sends a cache the version does not have is refused with `422` pointing at that entry's `mountPath`. Cache entries are generally available.
+        A `kind: volume` entry is a Shared Volume of the app's own environment, mounted read-only into every worker of the app version. Beta: Shared Volumes must be enabled for the organization, and these entries may change before general availability. The app version saves the Volume id, not its files: each worker mounts the Volume's latest files as of its creation, so workers created after an upload get the new files while running workers keep theirs until they stop. A rollback restores the app version's image and settings, not earlier Volume files. A missing or deleted Volume, or one that has never had files, refuses the create, update, deploy or rollback with `422`, and a worker never starts with an empty folder in its place. A Volume emptied by removing every file is still mounted: an empty folder is its latest state. Each app version's mounted Volumes must fit `maxMountedBytesPerAppVersion` at their sizes when an update, an environment variable write, a deploy or a rollback makes the version current, or when a create or a source update records it before its build; otherwise `409` with type `volume-limit-exceeded`. The build's rollout does not check again. A version recorded without being made current, such as a rename's, is checked when it is deployed. A Volume mounted at two paths is counted once. Shared Volume entries need a GPU type whose workers can mount Shared Volumes. A create, or an update that sends one or changes the GPU type or `gpusPerWorker`, is refused with `422` pointing at `/mounts` or at the GPU field it changes, and a deploy or rollback with `422` pointing at `/versionNumber`. Any other update that changes the configuration, the environment variables or `appSource`, a resume and an environment variable write are refused with `409`. Shared Volume entries are refused on a GPU type with no pool at the app's worker shape only when the request sends them or changes the GPU type or `gpusPerWorker`; any other request is judged as for an app without mounts. A checkpoint is restored only over the same files: its identity covers each mounted Volume's `manifestSha256`, mount path and mode, so a worker whose mounts differ cold-starts, and a restore never pairs weights held in memory with different files. Caches do not join that identity.
+        The entries of `mounts` and the deprecated `volumes` share the app's 30-entry limit and its path rules: no path may equal or overlap another, whichever list each comes from. A path in both lists is refused with `422` pointing at the `mounts` entry's `mountPath`.
       required:
         - kind
-        - name
         - mountPath
       properties:
         kind:
           type: string
           enum:
             - volume
+            - cache
+          description: |
+            `volume` mounts the Shared Volume `name` names; `cache` declares a cache at `mountPath`.
         name:
-          $ref: '#/components/schemas/VolumeName'
+          allOf:
+            - $ref: '#/components/schemas/VolumeName'
+          x-go-type-skip-optional-pointer: true
+          description: |
+            The Shared Volume to mount. Required for `kind: volume`, refused for `kind: cache`.
         mountPath:
           type: string
           minLength: 2
@@ -6282,10 +6501,10 @@ components:
             Absolute path inside the sandboxed application. It is normalized: segments of `A-Z`, `a-z`, `0-9`, `.`, `_`, `+`, `@` and `-` separated by single `/`, with no empty, `.` or `..` segment and no trailing `/`. The reserved paths and the per-segment limit of `AppVolume.mountPath` apply as well.
         readOnly:
           type: boolean
-          default: true
           enum:
             - true
-          description: Always true in v1; false is refused with `422`.
+          description: |
+            For `kind: volume` only, where it is always true in v1 and omitting it means true; false is refused with `422`. A cache is writable, so `readOnly` on a cache is refused with `422`.
         deleted:
           type: boolean
           readOnly: true
@@ -6929,8 +7148,8 @@ components:
       properties:
         nextCursor:
           type: string
-          nullable: true
-          description: Cursor for the next page. Null when there are no more items.
+          description: |
+            Opaque cursor for the next page, absent on the last page. Pass it back unchanged as `cursor`.
     ListSummary:
       type: object
       additionalProperties: false
@@ -7516,7 +7735,7 @@ components:
           items:
             $ref: '#/components/schemas/VolumeMount'
           description: |
-            The Shared Volumes of the version an update copies, in byte order of `mountPath`, as that version's `mounts` lists them: the version `activeVersionId` names, or the latest version while it is null, such as after a create whose first rollout failed. Populated on the app reads only: `GET /v1/apps/{appId}` and `GET /v1/apps`. Every other response that carries an app omits it; read the app again after a mutation. Within those two reads it is omitted when that version mounts no Shared Volume, the app is deleted, or Shared Volumes are not available to the organization. Beta: Shared Volumes must be enabled for the organization, and this field may change before general availability.
+            The caches and Shared Volumes of the version an update copies, in byte order of `mountPath`: the version `activeVersionId` names, or the latest version while it is null, such as after a create whose first rollout failed. Every cache is a `kind: cache` entry, whether `mounts` or the deprecated `volumes` declared it. Populated on the app reads only: `GET /v1/apps/{appId}` and `GET /v1/apps`. Every other response that carries an app omits it; read the app again after a mutation. Within those two reads it is omitted when that version has no cache and mounts no Shared Volume, or the app is deleted. Without Shared Volume access the `kind: volume` entries are left out, and the field is omitted when no cache remains.
         createdAt:
           type: string
           format: date-time
@@ -7526,6 +7745,8 @@ components:
     AppVolume:
       type: object
       additionalProperties: false
+      description: |
+        A cache: a node-local directory, not a Shared Volume. The app's workers on one node share it, so two of them can write to it at the same time, and a worker that restarts on that node finds it again. No other node sees it, and it is not durable: the platform can clear it, so the application must be able to fill it again.
       required:
         - mountPath
       properties:
@@ -7535,7 +7756,7 @@ components:
           maxLength: 2048
           pattern: ^/[A-Za-z0-9._/+@-]+$
           description: |
-            Absolute path exposed inside the sandboxed application. The path is the volume's stable identity and is mirrored below the app's node-local data directory. Root, duplicate, and overlapping paths are rejected. Each path component (the text between `/` separators) is at most 255 bytes, the filesystem NAME_MAX the mirrored node directory must satisfy. `/data/liquid-components`, `/data/liquid-large-data` and `/var/run/secrets/runware/oidc` are reserved by the platform: a path on one, under one (`/data/liquid-components/models`) or over one (`/data`) is rejected with `422`. A path that only shares a string prefix with one, such as `/data/liquid-components-x`, is accepted.
+            Absolute path exposed inside the sandboxed application. The path is the cache's stable identity and is mirrored below the app's node-local data directory. Root, duplicate, and overlapping paths are rejected. Each path component (the text between `/` separators) is at most 255 bytes, the filesystem NAME_MAX the mirrored node directory must satisfy. `/data/liquid-components`, `/data/liquid-large-data`, `/var/run/secrets/runware/oidc` and `/wheels` are reserved by the platform: a path on one, under one (`/data/liquid-components/models`) or over one (`/data`) is rejected with `422`. A path that only shares a string prefix with one, such as `/data/liquid-components-x`, is accepted.
     AppCreate:
       type: object
       additionalProperties: false
@@ -7555,7 +7776,7 @@ components:
           allOf:
             - $ref: '#/components/schemas/AppRegions'
           description: |
-            Where the app runs. Omitted is `["global"]`. A named region places every worker there, on a pool of `configuration.gpuType` in that region. A code the organization may not use returns `422` pointing at `/regions/0`, and a GPU type with no pool in the region returns `422` that names both.
+            Where the app runs. Omitted is `["global"]`. A named region places every worker there, on a pool of `configuration.gpuType` in that region. A code the organization may not use returns `422` pointing at `/regions/0`, and a GPU type with no pool in the region returns `422` that names both. A `global` app runs in the region of the pool `configuration.gpuType` resolves to at create: among the admitted pools of the type that can run `configuration.gpusPerWorker`, a pool pinned to that count comes first, then the pool's priority, then its name. So the region can depend on `gpusPerWorker` as well as the type. `configuration.fallbackGpuType` does not take part in that choice. The app stays in that region: its fallback GPU type, and a later change of GPU type, resolve there. A pool can belong to no region; a `global` app placed on one runs in no region, and only types with a pool in no region resolve for it, the detail then reading `has no pool outside every region`.
         appSource:
           allOf:
             - $ref: '#/components/schemas/AppSourceUpsert'
@@ -7589,24 +7810,27 @@ components:
           maxItems: 30
           items:
             $ref: '#/components/schemas/AppVolume'
+          deprecated: true
           description: |
-            Persistent node-local directories bind-mounted through the checkpointer into the sandboxed application. Use these for downloaded weights and caches that must stay outside the checkpointed root filesystem. Paths must be unique and non-overlapping. The set is frozen into each immutable app version.
+            Deprecated: declare caches in `mounts` with `kind: cache` instead. This list declares the same caches and keeps working: its entries and the `mounts` entries are judged as one set, its refusals keep pointing at `/volumes/<n>`, and the reads return its caches as `kind: cache` entries of `mounts`. Caches: node-local directories bind-mounted through the checkpointer into the sandboxed application. Use them for weights and other files the application downloads at runtime and that must stay outside the checkpointed root filesystem. A cache belongs to one node; `AppVolume` says what it keeps. For files uploaded ahead of time that every worker reads, mount a Shared Volume instead. Paths must be unique and non-overlapping. The set is frozen into each immutable app version.
         mounts:
           type: array
           maxItems: 30
           items:
             $ref: '#/components/schemas/VolumeMount'
           description: |
-            Shared Volumes of the app's environment, mounted read-only into the app's workers. Each worker mounts a Volume's latest files as of its creation. Node-local `volumes` and mounts share the 30-entry limit and path rules. Beta: Shared Volumes must be enabled for the organization, and this field may change before general availability. Without Shared Volume beta access, a non-empty array is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`; an empty array mounts nothing and is accepted. A mount with `readOnly: false` is refused with `422` pointing at `/mounts/<n>/readOnly`; a mount of a missing or deleted Volume, or of one that has never had files, with `422` pointing at `/mounts/<n>/name`; a mount path that conflicts with another entry with `422` pointing at `/mounts/<n>/mountPath`; mounts on a GPU type whose workers cannot mount Shared Volumes with `422` pointing at `/mounts`. Mounts whose Volumes' latest files exceed `maxMountedBytesPerAppVersion` are refused with `409` type `volume-limit-exceeded`. A checkpoint is restored only on the same mounted files, paths and modes; otherwise the worker cold-starts.
+            The app's caches (`kind: cache`) and the Shared Volumes of its environment mounted read-only into its workers (`kind: volume`). Each worker mounts a Volume's latest files as of its creation. These entries and the deprecated `volumes` share the 30-entry limit and path rules. Cache entries are generally available. Beta: `kind: volume` entries need Shared Volumes enabled for the organization, and may change before general availability. Without Shared Volume beta access, an array with a `kind: volume` entry is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`; an array of caches, or an empty one, is accepted. A `kind: volume` entry without `name` is refused with `422` pointing at `/mounts/<n>/name`, and a cache with `name` or `readOnly` with `422` pointing at that field. A mount with `readOnly: false` is refused with `422` pointing at `/mounts/<n>/readOnly`; a mount of a missing or deleted Volume, or of one that has never had files, with `422` pointing at `/mounts/<n>/name`; a mount path that conflicts with another entry with `422` pointing at `/mounts/<n>/mountPath`; Shared Volume entries on a GPU type whose workers cannot mount Shared Volumes with `422` pointing at `/mounts`. Mounts whose Volumes' latest files exceed `maxMountedBytesPerAppVersion` are refused with `409` type `volume-limit-exceeded`. A checkpoint is restored only on the same mounted files, paths and modes; otherwise the worker cold-starts.
           example:
             - kind: volume
               name: model-weights
               mountPath: /mnt/models
+            - kind: cache
+              mountPath: /root/.cache/huggingface
     AppUpdate:
       type: object
       description: |
         Updates one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Lifecycle transitions (stop/resume/delete/deploy) use their dedicated operations.
-        A successful configuration or `environmentVariables` update records a new version carrying the updated values and the same image. Those values are the stored configuration and environment variables, which a successful deploy does not replace with the deployed snapshot. The image, endpoints, and volumes are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app can take one (`active`, `initializing`, or `failed` which becomes `initializing`). If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. A name-only update records a version and does not pin. If the roll of a live app fails, `activeVersionId` is restored so the field keeps naming the running configuration. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`.
+        A successful configuration or `environmentVariables` update records a new version carrying the updated values and the same image. Those values are the stored configuration and environment variables, which a successful deploy does not replace with the deployed snapshot. The image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app can take one (`active`, `initializing`, or `failed` which becomes `initializing`). If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. A name-only update records a version and does not pin. If the roll of a live app fails, `activeVersionId` is restored so the field keeps naming the running configuration. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`.
         `appSource` starts a build and records version N+1 with a new image. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue rolls that version once the build is ready. `activeVersionId` moves only then. A builder rejection leaves the app on its current version. After accept, a late overlay race leaves the new version recorded and the previous attachments in place.
         `secrets` replaces the attachment set. A secrets-only change records a version and does not pin it, and this field does not roll the workload. The set is stored on the app. A rollout unseals each attached value into the worker environment. Endpoints are not a field of this contract at all: the set belongs to the app source, so it changes only when a new version with a new source builds and deploys, and an unknown `endpoints` field is rejected like any other.
       additionalProperties: false
@@ -7649,7 +7873,7 @@ components:
           items:
             $ref: '#/components/schemas/VolumeMount'
           description: |
-            Replaces the app's Shared Volume mounts in the version this update records, which then rolls out as a configuration change does. An empty array removes them; omitted keeps the mounts of the version the update copies. Beta: Shared Volumes must be enabled for the organization, and this field may change before general availability. Without Shared Volume beta access, a non-empty array is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`. An empty array is accepted without access, so an app whose organization lost access can remove its mounts. Refusals are those of `AppCreate.mounts`, judged against the node-local `volumes` the new version keeps, except that the `409` for `maxMountedBytesPerAppVersion` answers only an update that makes its version current, or a source update when it records the version before its build; an update copied onto a build that is not ready is checked by the deploy that makes it current. An update that keeps mounts of a Volume deleted since is refused with `422` pointing at `/mounts`; send `mounts` to replace them. An update without `mounts` that moves `gpuType` or `gpusPerWorker` to one whose workers cannot mount Shared Volumes, while the app keeps mounts, is refused with `422` pointing at that field. An update that makes a version with mounts current while Shared Volumes are not available to the organization is refused with `409`.
+            Replaces the app's Shared Volume mounts (`kind: volume`) in the version this update records, which then rolls out as a configuration change does. Omitted keeps the mounts of the version the update copies; with Shared Volume access, an array without a `kind: volume` entry, such as an empty one, removes them. Caches are set at create: the version keeps its caches whatever this array holds, a `kind: cache` entry it already has is accepted, and one it does not have is refused with `422` pointing at `/mounts/<n>/mountPath`. Leaving out a cache the version has does not remove it: the update succeeds, and every worker of the new version still mounts that cache. Beta: `kind: volume` entries need Shared Volumes enabled for the organization, and may change before general availability. Without Shared Volume beta access, an array with a `kind: volume` entry is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`. An empty array is accepted without access, so an app whose organization lost access can remove its mounts. Without access, an array of caches alone, such as the `mounts` an app read returns then, keeps the Shared Volume mounts instead: the update, its checks before a build included, is judged as one without `mounts`, so one that rolls them out is refused with `409`. Refusals are those of `AppCreate.mounts`, judged against the caches (`volumes`) the new version keeps, except that the `409` for `maxMountedBytesPerAppVersion` answers only an update that makes its version current, or a source update when it records the version before its build; an update copied onto a build that is not ready is checked by the deploy that makes it current. An update that keeps mounts of a Volume deleted since is refused with `422` pointing at `/mounts`; send `mounts` to replace them. An update without `mounts` that moves `gpuType` or `gpusPerWorker` to one whose workers cannot mount Shared Volumes, while the app keeps mounts, is refused with `422` pointing at that field; one that changes neither but changes other configuration, the environment variables or `appSource`, while the app keeps mounts its GPU type's workers cannot mount, is refused with `409`. An update that makes a version with mounts current while Shared Volumes are not available to the organization is refused with `409`.
     WorkerConfig:
       type: object
       required:
@@ -7779,7 +8003,7 @@ components:
             - $ref: '#/components/schemas/GpuTypeIdOrEmpty'
           nullable: true
           description: |
-            Substitute GPU type used when the preferred pool has no recorded inventory, or no complete block is free. It is not used when placement contends, a scan reaches its limit, or credit does not cover `gpuType`. A kubernetes preferred pool that names a substitute is admitted by the coordinator webhook, which fails closed, so those pods are not created while the coordinator is down. It must differ from `gpuType` and resolve to admitted capacity in the same cluster and runtime class. It must grant `gpusPerWorker`, and declare memory, ephemeral-storage, and CPU limits that can hold the preferred pool's requests. A kubernetes preferred pool cannot name a coordinator substitute. Charged at the substitute's catalog rate, including when that rate is higher than `gpuType`. A commitment covers only its own GPU type. Omit, send JSON null, or send an empty string for no substitute. Forms bind an unselected dropdown as `""`, which is not a `GpuTypeId`.
+            Substitute GPU type used when the preferred pool has no recorded inventory, or no complete block is free. It is not used when placement contends, a scan reaches its limit, or credit does not cover `gpuType`. A kubernetes preferred pool that names a substitute is admitted by the coordinator webhook, which fails closed, so those pods are not created while the coordinator is down. It must differ from `gpuType` and resolve to admitted capacity in the same cluster and runtime class. It must have a pool in the region the app runs in, for a `global` app and for one that names a region: otherwise a 422 pointing at `/configuration/fallbackGpuType` with detail `fallback GPU type "<id>" has no pool in region "<region>"` (`has no pool outside every region` for an app that runs in no region). It must grant `gpusPerWorker`, and declare memory, ephemeral-storage, and CPU limits that can hold the preferred pool's requests. A kubernetes preferred pool cannot name a coordinator substitute. Charged at the substitute's catalog rate, including when that rate is higher than `gpuType`. A commitment covers only its own GPU type. Omit, send JSON null, or send an empty string for no substitute. Forms bind an unselected dropdown as `""`, which is not a `GpuTypeId`.
         gpusPerWorker:
           type: integer
           format: int32
@@ -7857,13 +8081,13 @@ components:
           allOf:
             - $ref: '#/components/schemas/GpuTypeId'
           description: |
-            Preferred GPU type. Omit to leave unchanged. Rejected with a 422 when no capacity is currently offered for the type (it does not appear in `GET /v1/gpu-types`).
+            Preferred GPU type. Omit to leave unchanged. Rejected with a 422 when no capacity is currently offered for the type (it does not appear in `GET /v1/gpu-types`). The app does not change region, so the type must also have a pool in the region the app runs in, for a `global` app and for one that names a region. A type listed by `GET /v1/gpu-types` with no pool there is a 422 pointing at `/configuration/gpuType` with detail `GPU type "<id>" has no pool in region "<region>"` (`has no pool outside every region` for an app that runs in no region). To run on such a type, create a new app. A change of `gpuType` or `gpusPerWorker` checks the stored `fallbackGpuType` again, in the app's region, so this patch can return a 422 pointing at `/configuration/fallbackGpuType` even when it does not send it; send `fallbackGpuType: ""` in the same patch to clear it.
         fallbackGpuType:
           type: string
           allOf:
             - $ref: '#/components/schemas/GpuTypeIdOrEmpty'
           description: |
-            Substitute GPU type, used when the preferred pool has no recorded inventory or no complete block is free. It is not used when placement contends, a scan reaches its limit, or credit does not cover `gpuType`. Omit to leave unchanged. Send an empty string to clear. Forms bind an unselected dropdown as `""`. JSON null is rejected: this field is not nullable, so a client that meant to clear must send `""` rather than null. A non-empty value must differ from `gpuType` and resolve to admitted capacity in the same cluster and runtime class. It must grant `gpusPerWorker`, and declare memory, ephemeral-storage, and CPU limits that can hold the preferred pool's requests. A kubernetes preferred pool cannot name a coordinator substitute. A kubernetes preferred pool that names a substitute is admitted by the coordinator webhook, which fails closed, so those pods are not created while the coordinator is down. Charged at the substitute's catalog rate, including when that rate is higher than `gpuType`. A commitment covers only its own GPU type.
+            Substitute GPU type, used when the preferred pool has no recorded inventory or no complete block is free. It is not used when placement contends, a scan reaches its limit, or credit does not cover `gpuType`. Omit to leave unchanged. Send an empty string to clear. Forms bind an unselected dropdown as `""`. JSON null is rejected: this field is not nullable, so a client that meant to clear must send `""` rather than null. A non-empty value must differ from `gpuType` and resolve to admitted capacity in the same cluster and runtime class. It must have a pool in the region the app runs in, for a `global` app and for one that names a region: otherwise a 422 pointing at `/configuration/fallbackGpuType` with detail `fallback GPU type "<id>" has no pool in region "<region>"` (`has no pool outside every region` for an app that runs in no region). It must grant `gpusPerWorker`, and declare memory, ephemeral-storage, and CPU limits that can hold the preferred pool's requests. A kubernetes preferred pool cannot name a coordinator substitute. A kubernetes preferred pool that names a substitute is admitted by the coordinator webhook, which fails closed, so those pods are not created while the coordinator is down. Charged at the substitute's catalog rate, including when that rate is higher than `gpuType`. A commitment covers only its own GPU type.
         gpusPerWorker:
           type: integer
           format: int32
@@ -7993,7 +8217,7 @@ components:
           items:
             $ref: '#/components/schemas/VolumeMount'
           description: |
-            The Shared Volumes this version mounts, in byte order of `mountPath`. Each `name` is the Volume's current name; a Volume deleted since keeps its last name and is marked `deleted`, and a deploy or rollback of this version is then refused. The version saves the Volume, not its files: each worker mounts the Volume's latest files as of its creation, so a rollback to this version does not restore earlier files. Omitted when the version mounts no Shared Volume, or when Shared Volumes are not available to the organization. Beta: Shared Volumes must be enabled for the organization, and this field may change before general availability.
+            The caches and Shared Volumes of this version, in byte order of `mountPath`. Every cache is a `kind: cache` entry, whether `mounts` or the deprecated `volumes` declared it. Each `name` is the Volume's current name; a Volume deleted since keeps its last name and is marked `deleted`, and a deploy or rollback of this version is then refused. The version saves the Volume, not its files: each worker mounts the Volume's latest files as of its creation, so a rollback to this version does not restore earlier files. Omitted when the version has no cache and mounts no Shared Volume. Without Shared Volume access the `kind: volume` entries are left out, and the field is omitted when no cache remains.
     VersionChanges:
       type: object
       additionalProperties: false
@@ -8014,8 +8238,14 @@ components:
           $ref: '#/components/schemas/VersionKeySetDiff'
         endpoints:
           $ref: '#/components/schemas/VersionKeySetDiff'
-        volumes:
+        caches:
           $ref: '#/components/schemas/VersionKeySetDiff'
+        volumes:
+          allOf:
+            - $ref: '#/components/schemas/VersionKeySetDiff'
+          deprecated: true
+          description: |
+            Deprecated: the same diff as `caches`, which replaces it.
     VersionConfigChange:
       type: object
       additionalProperties: false
@@ -8038,7 +8268,7 @@ components:
       type: object
       additionalProperties: false
       description: |
-        Keys added, removed, or changed between consecutive versions. For environment variables, `changed` is keys whose *value* changed (the value itself is never returned). For endpoints the key is the path. For volumes it is `mountPath`. `changed` is omitted on those two (a path either exists or does not).
+        Keys added, removed, or changed between consecutive versions. For environment variables, `changed` is keys whose *value* changed (the value itself is never returned). For endpoints the key is the path. For `caches` (and the deprecated `volumes`) it is `mountPath`. `changed` is omitted on those two (a path either exists or does not).
       properties:
         added:
           type: array
@@ -8150,7 +8380,7 @@ components:
           maxLength: 64
           pattern: ^[a-z0-9]+(-[a-z0-9]+)*$
           description: |
-            Class of a failed build, when the platform classified it. Null while the build is running, on success, on `superseded`, and on a failure that was not classified. `error` stays the failure reason either way.
+            Class of a failed build, when the platform classified it. Null while the build is running, on success, on `superseded`, and on a failure that was not classified. `error` stays the failure reason either way. A container image can be up to 96 GiB compressed. A build whose image is larger than that is `image-too-large`. A build stores each layer and its compressed copy on a 256 GiB disk, and a layer copied from another stage is stored again. A build whose layers fill that disk while the build stores, copies or compresses them is `build-disk-full`; downloading large files in the stage that keeps them, instead of copying them from another, saves a copy. For both, `logTail` ends with a line that names the cause. A `RUN` step whose own command fills the disk fails as that step, with no slug.
         exitCode:
           type: integer
           format: int32
@@ -8302,6 +8532,8 @@ components:
         - volume.upload.open
         - volume.upload.complete
         - volume.upload.abort
+        - volume.files.remove
+        - volume.update
       x-enum-varnames:
         - AuditLogActionAppCreate
         - AuditLogActionAppUpdate
@@ -8337,6 +8569,8 @@ components:
         - AuditLogActionVolumeUploadOpen
         - AuditLogActionVolumeUploadComplete
         - AuditLogActionVolumeUploadAbort
+        - AuditLogActionVolumeFilesRemove
+        - AuditLogActionVolumeUpdate
     AuditLogStatus:
       type: string
       description: |
@@ -8408,6 +8642,11 @@ components:
           type: string
     AuditLogTargetType:
       type: string
+      description: |
+        `volume` names a Volume by its name; a `volume.update` that renames it names both the old and
+        the new name. `volumeUpload` names an upload session by its id; on a
+        `volume.files.remove` row it is the request's `removalId`, which
+        `GET /v1/volumes/{volumeName}/uploads/{uploadId}` does not find (`404`).
       enum:
         - app
         - version
@@ -8513,7 +8752,7 @@ components:
           maxLength: 512
           pattern: ^(([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*:[0-9]+|[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+(:[0-9]+)?|\[(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:(:[0-9a-fA-F]{1,4}){1,6}|:((:[0-9a-fA-F]{1,4}){1,7}|:))\](:[0-9]+)?)/)?[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*(\/[a-z0-9]+((\.|_|__|-+)[a-z0-9]+)*)*(:[a-zA-Z0-9_][a-zA-Z0-9._-]{0,127})?(@sha256:[a-f0-9]{64})?$
           description: |
-            Base image of the served image, as an image reference `[host[:port]/]name[:tag][@sha256:digest]`, e.g. `python:3.12-slim`. The repository name must be 2 to 255 characters, excluding the host, tag and digest. It must provide `python` 3.12 or newer on its PATH, and the build fails if it does not. The build imports the model file under Python 3.12. If the `.python-version` or the `requires-python` of `pyproject.toml` in the codebase excludes 3.12, the build uses a version that it permits. The Python of the base image must then also be one that they permit, and a `.python-version` sets the oldest one. A port other than 443, or an image with no linux/amd64 child, is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
+            Base image of the served image, as an image reference `[host[:port]/]name[:tag][@sha256:digest]`, e.g. `python:3.12-slim`. The repository name must be 2 to 255 characters, excluding the host, tag and digest. It must provide `python` 3.12 on its PATH and use glibc, and the build fails if it does not. The build imports the model file under Python 3.12. If the `.python-version` or the `requires-python` of `pyproject.toml` in the codebase excludes 3.12, the build fails. A port other than 443, or an image with no linux/amd64 child, is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
         requirements:
           type: array
           items:
@@ -8724,6 +8963,66 @@ components:
         updatedAt:
           type: string
           format: date-time
+    SecretListItem:
+      description: |
+        One secret on `GET /v1/secrets`. `appCount` is not part of `Secret`, so create and update responses stay metadata only.
+      allOf:
+        - $ref: '#/components/schemas/Secret'
+        - type: object
+          required:
+            - appCount
+          properties:
+            appCount:
+              type: integer
+              format: int32
+              minimum: 0
+              maximum: 25
+              description: |
+                How many non-deleted apps in this environment attach the secret. A registry secret is not attachable, so its count is 0.
+    SecretApp:
+      type: object
+      description: One app that attaches a secret.
+      required:
+        - appId
+        - appName
+        - environment
+        - envVarName
+      properties:
+        appId:
+          $ref: '#/components/schemas/AppId'
+        appName:
+          $ref: '#/components/schemas/AppName'
+        environment:
+          allOf:
+            - $ref: '#/components/schemas/EnvironmentName'
+          description: |
+            The environment this app and the secret share. A secret cannot be attached in another environment.
+        envVarName:
+          allOf:
+            - $ref: '#/components/schemas/EnvironmentVariableName'
+          description: |
+            The environment variable the worker receives. Equals the secret name when no alias was set.
+    SecretApps:
+      type: object
+      required:
+        - inUse
+        - data
+      properties:
+        inUse:
+          type: boolean
+          description: |
+            True when a worker that is not stopped was created from a pod spec that included this secret. False when no such worker is running.
+        lastUsedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: |
+            The newest creation time among workers, stopped or not, created from a pod spec that included this secret. It remains after that worker's history is removed. Null when no such worker exists.
+        data:
+          type: array
+          maxItems: 25
+          items:
+            $ref: '#/components/schemas/SecretApp'
     SecretAttachment:
       description: |
         A secret attached to an app. The encrypted value is never returned. The database always stores the injected env var name. This response omits `envVarName` when it equals the secret `name` (no override).

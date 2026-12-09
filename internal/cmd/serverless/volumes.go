@@ -1,6 +1,7 @@
 package serverless
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -87,13 +88,11 @@ func newVerifiedVolumeKeys(serverlessBaseURL, stateDir string) (put.Keys, error)
 }
 
 // newVolumesCmd returns the "serverless volumes" command group for Shared
-// Volumes. It is hidden, and every command in it inherits that.
-// TestVisibleVolumesNeedProductionKeys in internal/volumes/keypair fails if
-// it is shown in a release without production verification keys (see
-// newVerifiedVolumeKeys).
+// Volumes. TestVisibleVolumesNeedProductionKeys in internal/volumes/keypair
+// fails if it is shown in a release without production verification keys
+// (see newVerifiedVolumeKeys).
 func newVolumesCmd(logger *log.Logger) *cobra.Command {
 	cmd := stubGroup("volumes", "Manage Shared Volumes (beta)")
-	cmd.Hidden = true
 	cmd.Long = volumesHelpLong
 	cmd.AddCommand(
 		newVolumesListCmd(logger),
@@ -104,6 +103,7 @@ func newVolumesCmd(logger *log.Logger) *cobra.Command {
 		newVolumesReferencesCmd(logger),
 		newVolumesFilesCmd(logger),
 		newVolumesPutCmd(logger),
+		newVolumesRmCmd(logger),
 		newVolumesSettingsCmd(logger),
 		newVolumesUsageCmd(logger),
 	)
@@ -164,7 +164,7 @@ func newVolumesPutCmd(logger *log.Logger) *cobra.Command {
 				LookupOrganization: keyOrganization,
 			})
 			if err != nil {
-				return putError(volume, err)
+				return putError(cmd.Context(), client, volume, defaultEnvironment(cmd), err)
 			}
 			return printPutSummary(cmd.OutOrStdout(), cmdutil.FormatFor(cmd), summary)
 		},
@@ -197,15 +197,16 @@ func printPutSummary(w io.Writer, format output.Format, s put.Summary) error {
 // abort, which stays only as text in the line. Only a Volumes API answer maps
 // on its status: a refused part comes from the upload endpoint, where a 404
 // says nothing about the Volume. A 404 about one file (its completion, its
-// part tokens) is about that file or session, not the Volume. A Volumes API
+// part tokens) is about that file or session, unless the Volume no longer
+// answers under its name, when it went away during the upload. A Volumes API
 // answer that caused the failure also reaches cmdutil.PrintError as a
 // *transport.RunwareError, which prints it like any other serverless error:
 // JSON and YAML get the API's code and problem type, and the text format the
 // code, and for a 401 or 403 the CLI's auth hint after the line.
-func putError(volume put.VolumeRef, err error) error {
+func putError(ctx context.Context, client *serverlessapi.Client, volume put.VolumeRef, defaultEnv string, err error) error {
 	cause := putCause(err)
 	_, abortFailed := errors.AsType[*put.AbortFailedError](err)
-	explained := explainPutError(volume, err)
+	explained := explainPutError(ctx, client, volume, defaultEnv, err)
 	a, ok := errors.AsType[*serverlessapi.VolumeAPIError](cause)
 	if (!ok || a.API == nil) && !abortFailed {
 		return explained
@@ -235,7 +236,10 @@ func putCause(err error) error {
 	return err
 }
 
-func explainPutError(volume put.VolumeRef, err error) error {
+// explainPutError names the cause of a Volume's 404 that
+// explainVolumeNotFound finds. When the settings cannot be read, the line
+// keeps both causes.
+func explainPutError(ctx context.Context, client *serverlessapi.Client, volume put.VolumeRef, defaultEnv string, err error) error {
 	cause := putCause(err)
 	if p, ok := errors.AsType[*put.ProblemError](cause); ok && p.Slug == volumeSlugUploadNotOpen {
 		return fmt.Errorf("the upload session is no longer open: it was completed, aborted or reached its deadline; run put again (%w)", err)
@@ -244,14 +248,38 @@ func explainPutError(volume put.VolumeRef, err error) error {
 	if !ok || a.Problem.Status != http.StatusNotFound {
 		return err
 	}
-	if _, perFile := errors.AsType[*put.FileError](cause); perFile {
+	env := cmp.Or(volume.Environment, serverlessapi.ProductionEnvironment)
+	// A Volume that answers 404 after the upload started went away during it;
+	// one still there makes the 404 about a file or the session.
+	_, started := errors.AsType[*put.UploadStartedError](err)
+	gone := started && volumeGone(ctx, client, volume.Name)
+	if _, perFile := errors.AsType[*put.FileError](cause); perFile && !gone {
 		return err
 	}
-	env := volume.Environment
-	if env == "" {
-		env = "production"
+	switch explainVolumeNotFound(ctx, client, env, true) {
+	case notFoundNoAccess:
+		return fmt.Errorf("%s (%w)", volumesNotEnabled(""), err)
+	case notFoundVolume:
+		if gone {
+			return fmt.Errorf("volume %q was not found in environment %s after the upload started; it may have been renamed with 'volumes update --name', or deleted: check with '%s', which lists them, and run put again with the new name, or create it again with '%s' (%w)",
+				volume.Name, env, serverlessCommand(volume.Environment, defaultEnv, "volumes", "list"),
+				serverlessCommand(volume.Environment, defaultEnv, "volumes", "create", volume.Name), err)
+		}
+		return fmt.Errorf("volume %q was not found in environment %s; check the name and --env, and whether it was renamed with 'volumes update --name' ('%s' lists them), or create it first with '%s', since put does not create one (%w)",
+			volume.Name, env, serverlessCommand(volume.Environment, defaultEnv, "volumes", "list"),
+			serverlessCommand(volume.Environment, defaultEnv, "volumes", "create", volume.Name), err)
+	case notFoundVolumeOrEnvironment:
+		return fmt.Errorf("volume %q was not found in environment %s, or that environment does not exist; check the name and --env (%w)", volume.Name, env, err)
 	}
 	return fmt.Errorf("volume %q was not found in environment %s, or Shared Volumes is not enabled for the organization; check the name and --env (%w)", volume.Name, env, err)
+}
+
+// volumeGone reports whether the Volume named name answers 404 now, so a 404
+// during an upload is told apart from one about the session or a file.
+func volumeGone(ctx context.Context, client *serverlessapi.Client, name string) bool {
+	_, err := client.GetVolume(ctx, name)
+	re, ok := errors.AsType[*transport.RunwareError](err)
+	return ok && re.StatusCode == http.StatusNotFound
 }
 
 // putFailedError is the whole line put prints, unwrapping only to the

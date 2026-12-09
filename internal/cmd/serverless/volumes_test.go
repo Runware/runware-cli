@@ -31,6 +31,11 @@ import (
 const (
 	testVolume  = "model-weights"
 	testVolume2 = "model-weights-copy"
+	// testMissingVolume is a Volume the fake API does not hold.
+	testMissingVolume = "no-such-volume"
+	testNotFound      = "not found"
+	// testNotEnabled is what a line says when Shared Volumes are not enabled.
+	testNotEnabled = "not enabled"
 )
 
 var testTree = map[string]string{
@@ -85,14 +90,14 @@ func hasCall(calls []string, prefix, contains string) bool {
 	return false
 }
 
-func TestVolumesPutIsRegisteredInTheHiddenVolumesGroup(t *testing.T) {
+func TestVolumesPutIsRegisteredInTheVolumesGroup(t *testing.T) {
 	root := NewCmd(log.New(io.Discard))
 	put, _, err := root.Find([]string{segVolumes, putUse})
 	if err != nil || put.Name() != "put" {
 		t.Fatalf("volumes put is not registered: %v", err)
 	}
-	if !put.Parent().Hidden {
-		t.Error("the volumes group is not hidden")
+	if put.Parent().Hidden {
+		t.Error("the volumes group is hidden")
 	}
 	for _, flag := range []string{toFlag, concurrencyFlag, environmentFlag} {
 		if put.Flags().Lookup(flag) == nil {
@@ -821,20 +826,72 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 		avoid []string
 	}{
 		{
-			name:  "Volume not found or not enabled",
-			args:  []string{"no-such-volume"},
-			wants: []string{"no-such-volume", "not found", "not enabled", testEnvFlag},
+			name:  "Volume not found",
+			args:  []string{testMissingVolume},
+			wants: []string{testMissingVolume, testNotFound, testEnvFlag, "whether it was renamed with 'volumes update --name' ('runware serverless volumes list' lists them)", "volumes create " + testMissingVolume},
+			avoid: []string{testNotEnabled, "does not exist"},
+		},
+		{
+			name:  "Volumes not enabled for the organization",
+			setup: func(f *putFake, _ string) { f.noAccess = true },
+			wants: []string{"in beta", "not enabled for this organization", "volumes settings"},
+			avoid: []string{"was not found"},
+		},
+		{
+			name:  "Volume not found and settings unreadable",
+			args:  []string{testMissingVolume},
+			setup: func(f *putFake, _ string) { f.settingsStatus = http.StatusInternalServerError },
+			wants: []string{testMissingVolume, testNotFound, "or Shared Volumes is not enabled", testEnvFlag},
+		},
+		{
+			// An unknown environment answers 404 too, so the line does not
+			// say the environment exists and only the Volume is missing.
+			name:  "Volume not found in an unknown environment",
+			args:  []string{testMissingVolume, testEnvFlag, "no-such-env"},
+			wants: []string{testMissingVolume, testNotFound, "that environment does not exist", testEnvFlag},
+			avoid: []string{testNotEnabled},
+		},
+		{
+			name:  "Volume not found in a known environment",
+			args:  []string{testMissingVolume, testEnvFlag, testEnvironment},
+			setup: func(f *putFake, _ string) { f.environments = []string{testEnvironment} },
+			wants: []string{testMissingVolume, testNotFound, "environment " + testEnvironment, testEnvFlag, "volumes create " + testMissingVolume + " --env " + testEnvironment},
+			avoid: []string{testNotEnabled, "does not exist"},
 		},
 		{
 			name:  "Volume gone by the declaration",
 			setup: func(f *putFake, _ string) { f.missingOnDeclare = true },
-			wants: []string{testVolume, "not found", "not enabled"},
+			wants: []string{testVolume, testNotFound},
+			avoid: []string{testNotEnabled, "may have been renamed"},
+		},
+		{
+			// The Volume answers 404 by its old name once renamed, so the
+			// upload's next call and its abort both fail; the line says why.
+			name:  "Volume renamed during the upload",
+			setup: func(f *putFake, _ string) { f.renamedOnDeclare = true },
+			wants: []string{testVolume, "after the upload started", "may have been renamed with 'volumes update --name'", "check with 'runware serverless volumes list'", "run put again with the new name"},
+			avoid: []string{testNotEnabled, "create it first"},
+		},
+		{
+			// A file's own call is usually the first to meet the rename.
+			name:  "Volume renamed during a file's completion",
+			setup: func(f *putFake, _ string) { f.renamedOnComplete = true },
+			wants: []string{testVolume, "after the upload started", "may have been renamed with 'volumes update --name'"},
+			avoid: []string{testNotEnabled},
+		},
+		{
+			// Access turned off during the upload answers 404 too; the line
+			// names that cause, not a rename.
+			name:  "Volumes turned off during the upload",
+			setup: func(f *putFake, _ string) { f.noAccessOnDeclare = true },
+			wants: []string{testNotEnabled, "volumes settings"},
+			avoid: []string{"renamed"},
 		},
 		{
 			name:  "file unknown at its completion",
 			setup: func(f *putFake, _ string) { f.missingOnComplete = true },
 			wants: []string{"complete the file", "file not found"},
-			avoid: []string{"not enabled"},
+			avoid: []string{testNotEnabled, "was not found"},
 		},
 		{
 			name:  "file over maxFileBytes",
@@ -1021,13 +1078,20 @@ func TestVolumesPutResumesAnInterruptedUpload(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	// The first file completion means that file's parts are all acknowledged.
-	f.onCompleteFile = cancel
+	// The interrupt also revokes the first run's part tokens: a part request
+	// still in flight would otherwise be acknowledged after the count below
+	// and be counted as sent by the resume, which renews its targets.
+	sentBefore := 0
+	f.onCompleteFile = func() {
+		cancel()
+		clear(f.tokens)
+		sentBefore = len(f.acks)
+		f.onCompleteFile = nil
+	}
 
 	first := f.runContext(ctx, formatJSON, false, testVolume, dir)
 
 	f.mu.Lock()
-	f.onCompleteFile = nil
-	sentBefore := len(f.acks)
 	var states []string
 	for _, up := range f.uploads {
 		states = append(states, up.state)
