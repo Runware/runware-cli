@@ -13,8 +13,8 @@ const (
 	workerStatusBusy      = "busy"
 	// reasonVolumeDiskShort is a worker waiting for disk for its Shared Volumes'
 	// files. It is `pulling` while the wait may still end, so it is trouble
-	// before the worker turns unhealthy. The published spec does not list
-	// statusReason values yet; this is the API's value for that wait.
+	// before the worker turns unhealthy. The API documents this value on
+	// Worker.statusReason.
 	reasonVolumeDiskShort = "volume-disk-short"
 )
 

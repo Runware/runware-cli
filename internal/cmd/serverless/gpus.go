@@ -9,11 +9,13 @@ import (
 )
 
 // gpuTypesResult wraps the GPU catalog for display. JSON and YAML output the
-// raw GpuType structs; the table renderer flattens them into columns.
+// raw GpuType structs; the table renderer flattens them into columns. A type
+// listed in no named region shows the empty-value marker in Regions, and may
+// still serve a global app.
 type gpuTypesResult []serverlessapi.GpuType
 
 func (r gpuTypesResult) Headers() []string {
-	return []string{colID, colName, "Memory", "Availability", "Price ($/GPU/s)"}
+	return []string{colID, colName, "Memory", "Availability", colRegions, "Price ($/GPU/s)"}
 }
 
 func (r gpuTypesResult) Rows() [][]any {
@@ -25,6 +27,7 @@ func (r gpuTypesResult) Rows() [][]any {
 			g.Name,
 			g.Memory,
 			string(g.Availability),
+			formatRegions(g.Regions),
 			g.Pricing.PerSecond,
 		}
 	}
@@ -34,8 +37,14 @@ func (r gpuTypesResult) Rows() [][]any {
 func newGPUsCmd(logger *log.Logger) *cobra.Command {
 	return &cobra.Command{
 		Use:   "gpus",
-		Short: "List available GPU types and pricing",
-		Example: `  # list GPU types and per-second pricing
+		Short: "List available GPU types, their regions and pricing",
+		Long: `List available GPU types, their regions and pricing.
+
+Regions lists the named regions that have pools for each GPU type. It does
+not show free capacity or the regions your organization may choose; see
+'runware serverless regions list'. A "-" means no named region has a pool
+for the type, and an app placed in the global region may still run on it.`,
+		Example: `  # list GPU types, their regions and per-second pricing
   runware serverless gpus`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
