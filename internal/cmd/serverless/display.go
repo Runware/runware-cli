@@ -36,6 +36,7 @@ const (
 	colCanceled       = "Canceled"
 	colEnvironment    = "Environment"
 	colRegion         = "Region"
+	colRegions        = "Regions"
 	colKey            = "Key"
 	colEnvVar         = "Env var"
 	colError          = "Error"

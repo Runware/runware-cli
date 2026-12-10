@@ -1,6 +1,16 @@
 ## runware serverless gpus
 
-List available GPU types and pricing
+List available GPU types, their regions and pricing
+
+### Synopsis
+
+List available GPU types, their regions and pricing.
+
+Regions lists the named regions that have pools for each GPU type. It does
+not show free capacity or the regions your organization may choose; see
+'runware serverless regions list'. A "-" means no named region has a pool
+for the type, and an app placed in the global region may still run on it.
+"unknown" means the API did not list the type's regions.
 
 ```
 runware serverless gpus [flags]
@@ -9,7 +19,7 @@ runware serverless gpus [flags]
 ### Examples
 
 ```
-  # list GPU types and per-second pricing
+  # list GPU types, their regions and per-second pricing
   runware serverless gpus
 ```
 
