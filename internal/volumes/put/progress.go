@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -40,11 +41,15 @@ type sendWindow struct {
 
 // progress reports files and bytes done: a rewritten line on a terminal, a line per interval otherwise.
 type progress struct {
-	w     io.Writer
-	tty   bool
-	every time.Duration
-	now   func() time.Time
-	tick  <-chan time.Time
+	w       io.Writer
+	tty     bool
+	columns func(io.Writer) int
+	every   time.Duration
+	now     func() time.Time
+	tick    <-chan time.Time
+
+	resolveInterface func(netip.Addr) (uploadInterface, bool)
+	readInterfaceTX  func(uploadInterface) (uint64, bool)
 
 	files atomic.Int64
 	bytes atomic.Int64
@@ -65,6 +70,7 @@ type progress struct {
 	accepted             int64
 	lastVisibleDelivered int64
 	seenSocket           bool
+	socketRateGap        bool
 	route                uploadRoute
 	routeChanged         chan struct{}
 	interfaceLine        string
@@ -85,11 +91,14 @@ func newProgress(w io.Writer, tty bool, every time.Duration, now func() time.Tim
 		every = min(every, time.Second)
 	}
 	return &progress{
-		w:     w,
-		tty:   tty,
-		every: every,
-		now:   now,
-		tick:  tick,
+		w:                w,
+		tty:              tty,
+		columns:          terminalColumns,
+		every:            every,
+		now:              now,
+		tick:             tick,
+		resolveInterface: interfaceForLocal,
+		readInterfaceTX:  interfaceTX,
 	}
 }
 
@@ -107,7 +116,7 @@ func (p *progress) begin(phase progressPhase, files int, bytes int64) {
 		p.window, p.queueWindow = newSendWindow(p.started), newSendWindow(p.started)
 		p.attempts = make(map[*partTraffic]struct{})
 		p.finishedQueued, p.finishedDelivered, p.accepted = 0, 0, 0
-		p.lastVisibleDelivered, p.seenSocket = 0, false
+		p.lastVisibleDelivered, p.seenSocket, p.socketRateGap = 0, false, false
 		p.route, p.interfaceLine = uploadRoute{}, ""
 		p.routeChanged = make(chan struct{}, 1)
 		if p.firstUpload.IsZero() {
@@ -164,7 +173,8 @@ func (p *progress) finishAttempt(a *partTraffic, success bool) {
 	defer p.mu.Unlock()
 	delete(p.attempts, a)
 	queued := a.sent.Load()
-	delivered, _ := a.observed(queued)
+	delivered, measured := a.observed(queued)
+	p.socketRateGap = p.socketRateGap || (!measured && delivered < queued)
 	p.finishedQueued += queued
 	if success {
 		p.accepted += queued
@@ -174,6 +184,10 @@ func (p *progress) finishAttempt(a *partTraffic, success bool) {
 	}
 	p.seenSocket = p.seenSocket || a.probe != nil
 	p.finishedDelivered += delivered
+	if p.socketRateGap && len(p.attempts) == 0 {
+		p.window.reset(p.now(), p.finishedDelivered)
+		p.socketRateGap = false
+	}
 }
 
 type uploadReading struct {
@@ -191,14 +205,20 @@ func (p *progress) sample(now time.Time) uploadReading {
 		activeQueued += queued
 		activeDelivered += delivered
 		p.seenSocket = p.seenSocket || measured
-		r.queueOnly = r.queueOnly || (!measured && queued > 0)
+		p.socketRateGap = p.socketRateGap || (!measured && delivered < queued)
+		r.queueOnly = r.queueOnly || a.route == routeProxied || (!measured && queued > 0)
 		r.pending = r.pending || (measured && delivered < queued)
 	}
 	r.delivered = p.finishedDelivered + activeDelivered
 	r.useful = p.accepted + activeDelivered
+	r.queueOnly = r.queueOnly || !p.seenSocket
+	if p.socketRateGap && !r.queueOnly {
+		p.window.reset(now, r.delivered)
+		p.socketRateGap = false
+	}
 	r.rate = p.window.rate(now, r.delivered)
 	queueRate := p.queueWindow.rate(now, p.finishedQueued+activeQueued)
-	r.queueOnly = r.queueOnly || !p.seenSocket
+	r.queueOnly = r.queueOnly || !now.After(p.window.start)
 	if r.queueOnly {
 		r.rate = queueRate
 		r.useful = p.accepted + activeQueued
@@ -275,7 +295,7 @@ func (p *progress) loop(stop <-chan struct{}, done chan<- struct{}) {
 		p.mu.Lock()
 		route := p.route
 		p.mu.Unlock()
-		line := meter.sample(now, route, interfaceForLocal, interfaceTX)
+		line := meter.sample(now, route, p.resolveInterface, p.readInterfaceTX)
 		p.mu.Lock()
 		if p.route == route {
 			p.interfaceLine = line
@@ -309,22 +329,28 @@ func (p *progress) loop(stop <-chan struct{}, done chan<- struct{}) {
 }
 
 func (p *progress) print(now time.Time, final bool) {
-	p.mu.Lock()
-	line := p.line(now, final)
-	p.mu.Unlock()
-	switch {
-	case !p.tty:
-		_, _ = fmt.Fprintln(p.w, line)
-	case final:
-		_, _ = fmt.Fprintf(p.w, "\r%-*s\n", p.width, line)
-	default:
-		p.width = max(p.width, len(line))
-		_, _ = fmt.Fprintf(p.w, "\r%-*s", p.width, line)
+	if !p.tty {
+		_, _ = fmt.Fprintln(p.w, p.line(now, final))
+		return
 	}
+	columns := max(1, p.columns(p.w))
+	line := fitProgressText(p.snapshot(now, final, columns), columns-1)
+	width := min(p.width, columns-1)
+	p.width = len(line)
+	newline := ""
+	if final {
+		newline = "\n"
+	}
+	_, _ = fmt.Fprintf(p.w, "\r%-*s%s", width, line, newline)
 }
 
-// line is the progress text at now; the caller holds mu.
 func (p *progress) line(now time.Time, final bool) string {
+	return p.snapshot(now, final, 0)
+}
+
+func (p *progress) snapshot(now time.Time, final bool, columns int) string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
 	files, done := p.files.Load(), p.bytes.Load()
 	s := fmt.Sprintf("%s: %d/%d files, %s of %s", p.phase, files, p.filesTot, formatBytes(done), formatBytes(p.bytesTot))
 	if p.phase == uploadPhase {
@@ -343,23 +369,29 @@ func (p *progress) line(now time.Time, final bool) string {
 		}
 		moving := r.delivered > p.lastVisibleDelivered
 		p.lastVisibleDelivered = r.delivered
-		s += p.interfaceLine
+		speed := formatSendRate(r.rate)
+		text := uploadLine{
+			summary:   s,
+			confirmed: formatBytes(done) + " confirmed",
+			network:   p.interfaceLine,
+			rate:      "sending " + speed + " " + socketRateLabel,
+			shortRate: "upload est. " + speed,
+		}
 		if r.queueOnly {
-			s += ", queue rate " + formatSendRate(r.rate)
-		} else {
-			s += ", sending " + formatSendRate(r.rate) + " " + socketRateLabel
+			text.rate = "queue rate " + speed
+			text.shortRate = text.rate
 		}
 		useful := min(p.bytesTot, max(done, r.useful))
 		if left := p.bytesTot - useful; !r.queueOnly && left > 0 && moving && r.rate > 0 {
 			if nanos := float64(left) / r.rate * float64(time.Second); nanos < math.MaxInt64 {
-				s += fmt.Sprintf(", ETA %s", max(time.Second, time.Duration(nanos).Round(time.Second)))
+				text.state = fmt.Sprintf("ETA %s", max(time.Second, time.Duration(nanos).Round(time.Second)))
 			}
 		} else if left == 0 && done < p.bytesTot {
-			s += ", awaiting confirmation"
+			text.state = "awaiting confirmation"
 		} else if !moving && r.pending && !r.queueOnly {
-			s += ", waiting for TCP progress"
+			text.state = "waiting for TCP progress"
 		}
-		return s
+		return text.render(columns)
 	}
 	if elapsed := now.Sub(p.started); elapsed >= time.Second && done > 0 {
 		rate := float64(done) / elapsed.Seconds()
@@ -372,10 +404,17 @@ func (p *progress) line(now time.Time, final bool) string {
 }
 
 func newSendWindow(start time.Time) sendWindow {
-	return sendWindow{
-		start:   start,
-		samples: []sendSample{{at: start}},
-	}
+	var window sendWindow
+	window.reset(start, 0)
+	return window
+}
+
+func (w *sendWindow) reset(at time.Time, bytes int64) {
+	w.start = at
+	w.samples = append(w.samples[:0], sendSample{
+		at:    at,
+		bytes: bytes,
+	})
 }
 
 // rate measures bytes over the trailing window, keeping one sample per elapsed second.

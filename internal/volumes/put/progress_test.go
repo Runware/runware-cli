@@ -241,8 +241,7 @@ func TestProgressHiddenSamplesDoNotConsumeVisibleMovement(t *testing.T) {
 			if second == 4 || second == 9 {
 				a.sent.Add(5_000_000)
 			}
-			time.Sleep(time.Second)
-			synctest.Wait()
+			synctest.Sleep(time.Second)
 		}
 		lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
 		if len(lines) != 4 || !strings.HasSuffix(lines[0], withSocketLabel("sending 8.0 Mbit/s, ETA 1m35s")) ||

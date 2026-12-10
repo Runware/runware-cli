@@ -14,7 +14,7 @@ import (
 
 func TestUploadProgressRecoversTCPRateAfterConnectionClosesBeforeResponse(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" && runtime.GOOS != goosWindows {
+	if runtime.GOOS != goosLinux && runtime.GOOS != goosDarwin && runtime.GOOS != goosWindows {
 		t.Skip("requires socket measurements")
 	}
 	e := newTestEnv(t)

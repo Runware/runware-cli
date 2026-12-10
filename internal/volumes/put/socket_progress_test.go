@@ -13,7 +13,7 @@ import (
 
 func TestUploadProgressClosedSocketCountsDeliveredRetryTraffic(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+	if runtime.GOOS != goosLinux && runtime.GOOS != goosDarwin {
 		t.Skip("requires socket send queue measurements")
 	}
 	local, target := newWorker(t, func(w http.ResponseWriter, r *http.Request) {
@@ -35,11 +35,8 @@ func TestUploadProgressClosedSocketCountsDeliveredRetryTraffic(t *testing.T) {
 		now:      time.Now,
 	}
 	p.startAttempt(a)
-	body := &trackedBody{
-		Reader:  io.TeeReader(bytes.NewReader(make([]byte, size)), a),
-		traffic: a,
-	}
-	_, err := tr.PutPart(t.Context(), target, body, size)
+	body := io.TeeReader(bytes.NewReader(make([]byte, size)), a)
+	_, err := tr.PutPart(a.trace(t.Context()), target, body, size)
 	p.finishAttempt(a, err == nil)
 	if err == nil || a.probe == nil || p.finishedDelivered != size || p.accepted != 0 {
 		t.Fatalf("error %v, socket observed %t, delivered %d, accepted %d", err, a.probe != nil, p.finishedDelivered, p.accepted)
@@ -128,7 +125,8 @@ func TestDelayedACKsDoNotShowStaleETA(t *testing.T) {
 func TestLostSocketMeasurementSwitchesToQueueRate(t *testing.T) {
 	t.Parallel()
 	start := time.Unix(1000, 0)
-	p := newProgress(io.Discard, false, time.Second, func() time.Time { return start }, make(chan time.Time))
+	now := start
+	p := newProgress(io.Discard, false, time.Second, func() time.Time { return now }, make(chan time.Time))
 	p.begin(uploadPhase, 1, 1_000_000)
 	defer p.end()
 	valid := true
@@ -142,7 +140,8 @@ func TestLostSocketMeasurementSwitchesToQueueRate(t *testing.T) {
 		t.Fatal(line)
 	}
 	valid = false
-	if line := p.line(start.Add(4*time.Second), false); !strings.HasSuffix(line, "queue rate 1.0 Mbit/s") {
+	now = start.Add(4 * time.Second)
+	if line := p.line(now, false); !strings.HasSuffix(line, "queue rate 1.0 Mbit/s") {
 		t.Fatal(line)
 	}
 	p.finishAttempt(a, false)
@@ -151,7 +150,7 @@ func TestLostSocketMeasurementSwitchesToQueueRate(t *testing.T) {
 	}
 	retry := measuredAttempt(p)
 	retry.sent.Add(250_000)
-	if line := p.line(start.Add(5*time.Second), false); !strings.HasSuffix(line, withSocketLabel("sending 0.8 Mbit/s, ETA 8s")) {
+	if line := p.line(start.Add(5*time.Second), false); !strings.HasSuffix(line, withSocketLabel("sending 2.0 Mbit/s, ETA 3s")) {
 		t.Fatalf("retry included unobserved or unconfirmed bytes: %s", line)
 	}
 	if line := p.line(start.Add(6*time.Second), false); strings.Contains(line, "waiting for TCP progress") {

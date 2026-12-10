@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -37,7 +38,8 @@ func measuredAttempt(p *progress) *partTraffic {
 
 func withDeliveredReads(tr Transport) Transport {
 	return progressPartFunc(func(ctx context.Context, target Target, body io.Reader, size int64) (Secret, error) {
-		observeReads(body.(*trackedBody).traffic)
+		httptrace.ContextClientTrace(ctx).GotConn = nil // Keep the synthetic probe on the fixture's HTTP connection.
+		observeReads(ctx.Value(tracedPartKey{}).(*partTraffic))
 		return tr.PutPart(ctx, target, body, size)
 	})
 }

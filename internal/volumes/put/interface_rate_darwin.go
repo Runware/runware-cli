@@ -13,6 +13,10 @@ func interfaceTX(device uploadInterface) (uint64, bool) {
 	if err != nil {
 		return 0, false
 	}
+	return interfaceListTX(b, device.index)
+}
+
+func interfaceListTX(b []byte, ifaceIndex int) (uint64, bool) {
 	var header unix.IfMsghdr2
 	const index = unsafe.Offsetof(header.Index)
 	const tx = unsafe.Offsetof(header.Data) + unsafe.Offsetof(header.Data.Obytes)
@@ -22,7 +26,7 @@ func interfaceTX(device uploadInterface) (uint64, bool) {
 			break
 		}
 		if n >= unix.SizeofIfMsghdr2 && b[2] == unix.RTM_VERSION && b[3] == unix.RTM_IFINFO2 &&
-			int(binary.NativeEndian.Uint16(b[index:])) == device.index {
+			int(binary.NativeEndian.Uint16(b[index:])) == ifaceIndex {
 			return binary.NativeEndian.Uint64(b[tx:]), true
 		}
 		b = b[n:]

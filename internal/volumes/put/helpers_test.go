@@ -23,6 +23,11 @@ import (
 	"github.com/runware/runware-cli/pkg/volumeformat"
 )
 
+const (
+	goosDarwin = "darwin"
+	goosLinux  = "linux"
+)
+
 // lockedBuffer collects what the engine writes to its progress writer.
 type lockedBuffer struct {
 	mu sync.Mutex

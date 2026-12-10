@@ -3,7 +3,6 @@ package put
 import (
 	"context"
 	"crypto/tls"
-	"io"
 	"net"
 	"net/http/httptrace"
 	"net/netip"
@@ -12,15 +11,24 @@ import (
 	"time"
 )
 
-type trackedBody struct {
-	io.Reader
-	traffic *partTraffic
+type tracedPartKey struct{}
+
+func (a *partTraffic) trace(ctx context.Context) context.Context {
+	if a.progress == nil {
+		return ctx
+	}
+	ctx = context.WithValue(ctx, tracedPartKey{}, a)
+	return httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		GotConn:              a.gotConn,
+		GotFirstResponseByte: a.checkpointResponse,
+	})
 }
 
 type uploadConn struct {
 	net.Conn
 	raw     syscall.RawConn
 	written atomic.Int64
+	owner   atomic.Pointer[partTraffic]
 }
 
 func dialUpload(ctx context.Context, network, address string) (net.Conn, error) {
@@ -61,9 +69,9 @@ func (c *uploadConn) Write(buf []byte) (int, error) {
 }
 
 type socketCounters struct {
-	out     uint64
-	pending uint64
-	retrans uint32
+	out     uint64 // Socket writes on Unix; TCP BytesOut before retransmission adjustment on Windows.
+	pending uint64 // Unix send queue or Windows BytesInFlight.
+	retrans uint32 // Windows BytesRetrans; zero on Unix.
 }
 
 func (c *uploadConn) counters() (socketCounters, bool) {
@@ -87,23 +95,40 @@ func (s socketCounters) deliveredSince(start socketCounters, written int64) (int
 }
 
 type socketProbe struct {
+	conn         *uploadConn
 	delivered    func() (int64, bool)
 	last         int64
 	responseSeen bool
 }
 
-func (a *partTraffic) recordLocal(local netip.Addr) {
+type partRoute uint8
+
+const (
+	routeDirect partRoute = iota + 1
+	routeProxied
+)
+
+func (a *partTraffic) setDirect(direct bool) {
 	p := a.progress
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if _, active := p.attempts[a]; active {
-		p.observeLocal(local)
+		if direct {
+			a.route = routeDirect
+		} else {
+			a.route = routeProxied
+			a.probe = nil
+			p.observeLocal(netip.Addr{}, netip.Addr{})
+		}
 	}
 }
 
-func (p *progress) observeLocal(local netip.Addr) {
+func (p *progress) observeLocal(local, peer netip.Addr) {
 	before := p.route
 	p.route.add(local)
+	if local.IsValid() && local.Unmap() == peer.Unmap() {
+		p.route.selfPeer = true
+	}
 	if before != p.route {
 		p.interfaceLine = ""
 		select {
@@ -113,53 +138,93 @@ func (p *progress) observeLocal(local netip.Addr) {
 	}
 }
 
+func takeUploadConn(info httptrace.GotConnInfo) *uploadConn {
+	t, ok := info.Conn.(*tls.Conn)
+	if !ok {
+		return nil
+	}
+	if proto := t.ConnectionState().NegotiatedProtocol; proto != "" && proto != "http/1.1" {
+		return nil
+	}
+	c, _ := t.NetConn().(*uploadConn)
+	if c != nil {
+		if previous := c.owner.Swap(nil); previous != nil {
+			previous.finishResponse(c, true)
+		}
+	}
+	return c
+}
+
 func (a *partTraffic) gotConn(info httptrace.GotConnInfo) {
+	c := takeUploadConn(info)
 	p := a.progress
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if _, active := p.attempts[a]; !active {
 		return
 	}
-	conn := info.Conn
-	for {
-		t, ok := conn.(*tls.Conn)
-		if !ok {
-			break
-		}
-		conn = t.NetConn()
+	if s := a.probe; s != nil && s.conn != nil {
+		s.conn.owner.CompareAndSwap(a, nil)
 	}
-	var local netip.Addr
-	if conn != nil {
-		if addr, ok := conn.LocalAddr().(*net.TCPAddr); ok {
+	a.probe = nil
+	var local, peer netip.Addr
+	if a.route == routeDirect && info.Conn != nil {
+		if addr, ok := info.Conn.LocalAddr().(*net.TCPAddr); ok {
 			local = addr.AddrPort().Addr()
 		}
-	}
-	p.observeLocal(local)
-	a.probe = nil
-	if c, ok := conn.(*uploadConn); ok {
-		startWritten := c.written.Load()
-		start, ok := c.counters()
-		if !ok {
-			return
+		if addr, ok := info.Conn.RemoteAddr().(*net.TCPAddr); ok {
+			peer = addr.AddrPort().Addr()
 		}
-		a.probe = &socketProbe{delivered: func() (int64, bool) {
+	}
+	p.observeLocal(local, peer)
+	if a.route != routeDirect || c == nil {
+		return
+	}
+	startWritten := c.written.Load()
+	start, ok := c.counters()
+	if !ok {
+		return
+	}
+	a.probe = &socketProbe{
+		conn: c,
+		delivered: func() (int64, bool) {
 			current, ok := c.counters()
 			if !ok {
 				return 0, false
 			}
 			return current.deliveredSince(start, c.written.Load()-startWritten)
-		}}
+		},
 	}
+	c.owner.Store(a)
 }
 
-func (a *partTraffic) sampleBeforeClose() {
+func (a *partTraffic) checkpointResponse() {
 	a.progress.mu.Lock()
 	defer a.progress.mu.Unlock()
 	if _, active := a.progress.attempts[a]; !active {
 		return
 	}
-	if a.probe != nil {
-		_, a.probe.responseSeen = a.observed(a.sent.Load())
+	if s := a.probe; s != nil && s.delivered != nil {
+		_, s.responseSeen = a.observed(a.sent.Load())
+	}
+}
+
+func (a *partTraffic) finishResponse(conn *uploadConn, final bool) {
+	a.progress.mu.Lock()
+	defer a.progress.mu.Unlock()
+	s := a.probe
+	if _, active := a.progress.attempts[a]; !active || s == nil || s.delivered == nil || (conn != nil && s.conn != conn) {
+		return
+	}
+	if final {
+		_, ok := a.observed(a.sent.Load())
+		s.responseSeen = ok || s.responseSeen
+	} else {
+		s.responseSeen = false
+	}
+	s.delivered = nil
+	if s.conn != nil {
+		s.conn.owner.CompareAndSwap(a, nil)
 	}
 }
 
@@ -169,9 +234,12 @@ func (a *partTraffic) observed(read int64) (int64, bool) {
 	if s == nil {
 		return 0, false
 	}
+	if s.delivered == nil {
+		return s.last, s.responseSeen
+	}
 	if delivered, ok := s.delivered(); ok {
 		s.last = max(s.last, min(read, delivered))
 		return s.last, true
 	}
-	return s.last, s.responseSeen
+	return s.last, false
 }

@@ -370,12 +370,9 @@ func (r *runner) sendPart(ctx context.Context, f *fileState, part int, digest [3
 			progress: r.progress,
 			now:      r.now,
 		}
-		requestBody := &trackedBody{
-			Reader:  io.TeeReader(body, io.MultiWriter(crc, traffic)),
-			traffic: traffic,
-		}
+		requestBody := io.TeeReader(body, io.MultiWriter(crc, traffic))
 		r.progress.startAttempt(traffic)
-		ack, err := r.tr.PutPart(ctx, target, requestBody, sealer.Len())
+		ack, err := r.tr.PutPart(traffic.trace(ctx), target, requestBody, sealer.Len())
 		srcErr := src.failure()
 		r.progress.finishAttempt(traffic, err == nil && srcErr == nil)
 		if srcErr != nil {
@@ -430,6 +427,7 @@ type partTraffic struct {
 	progress *progress
 	now      func() time.Time
 	sent     atomic.Int64
+	route    partRoute    // guarded by progress.mu
 	probe    *socketProbe // guarded by progress.mu
 
 	mu      sync.Mutex

@@ -49,18 +49,29 @@ jobs:
           args: --build-tags volumesdevkeys ./internal/volumes/keypair/...
 
   upload-progress:
-    timeout-minutes: 10
+    timeout-minutes: 20
+    env:
+      UPLOAD_PACKAGE: ./internal/volumes/put
     strategy:
       matrix:
         os: [macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
+        env:
+          GIT_CONFIG_COUNT: ${{ runner.os == 'Windows' && '1' || '0' }}
+          GIT_CONFIG_KEY_0: core.autocrlf
+          GIT_CONFIG_VALUE_0: "false"
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Test native upload progress
-        run: go test -count=1 -timeout=1m -run '^TestUploadProgress' ./internal/volumes/put
+      - name: Test native uploads
+        run: go test -race -count=1 -timeout=10m ${{ env.UPLOAD_PACKAGE }}
+      - name: Lint native uploads
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.13
+          args: --timeout=5m ${{ env.UPLOAD_PACKAGE }}
 
   docs:
     runs-on: ubuntu-latest

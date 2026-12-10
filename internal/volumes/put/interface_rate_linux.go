@@ -19,10 +19,14 @@ func interfaceTX(device uploadInterface) (uint64, bool) {
 		return 0, false
 	}
 	defer func() { _ = f.Close() }()
-	scanner := bufio.NewScanner(io.LimitReader(f, 256<<10))
+	return procNetDevTX(f, device.name)
+}
+
+func procNetDevTX(r io.Reader, ifaceName string) (uint64, bool) {
+	scanner := bufio.NewScanner(io.LimitReader(r, 256<<10))
 	for scanner.Scan() {
 		name, fields, ok := strings.Cut(scanner.Text(), ":")
-		if !ok || strings.TrimSpace(name) != device.name {
+		if !ok || strings.TrimSpace(name) != ifaceName {
 			continue
 		}
 		values := strings.Fields(fields)

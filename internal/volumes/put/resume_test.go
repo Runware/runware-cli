@@ -329,7 +329,7 @@ func okPuts(e *testEnv, path string, part int) int {
 	return n
 }
 
-// copyTree copies a directory with its files' modes.
+// copyTree copies persisted state with its file modes.
 func copyTree(t *testing.T, src, dst string) {
 	t.Helper()
 	err := filepath.WalkDir(src, func(p string, d fs.DirEntry, err error) error {
@@ -347,6 +347,9 @@ func copyTree(t *testing.T, src, dst string) {
 		}
 		if d.IsDir() {
 			return os.MkdirAll(target, info.Mode().Perm())
+		}
+		if d.Name() == sessionLockName {
+			return nil
 		}
 		data, err := os.ReadFile(p) //nolint:gosec // copies the test's own temporary directory
 		if err != nil {

@@ -9,29 +9,61 @@ import (
 )
 
 type uploadRoute struct {
-	local     netip.Addr
+	locals    [4]netip.Addr
 	ambiguous bool
+	selfPeer  bool
 }
 
 func (r *uploadRoute) add(local netip.Addr) {
-	local = local.Unmap()
-	if !local.IsValid() || local.IsUnspecified() || (r.local.IsValid() && r.local != local) {
-		r.ambiguous = true
+	if r.ambiguous {
+		return
 	}
-	r.local = local
+	local = local.Unmap()
+	if local.IsValid() && !local.IsUnspecified() {
+		for i, seen := range r.locals {
+			if seen == local {
+				return
+			}
+			if !seen.IsValid() {
+				r.locals[i] = local
+				return
+			}
+		}
+	}
+	r.ambiguous = true
 }
 
 type uploadInterface struct {
-	index int
-	name  string
+	index    int
+	name     string
+	loopback bool
+}
+
+func (r uploadRoute) device(resolve func(netip.Addr) (uploadInterface, bool)) uploadInterface {
+	var device uploadInterface
+	for _, local := range r.locals {
+		if !local.IsValid() {
+			break
+		}
+		candidate, ok := resolve(local)
+		if !ok || candidate.index == 0 || (device.index != 0 && candidate != device) || (r.selfPeer && !candidate.loopback) {
+			return uploadInterface{}
+		}
+		device = candidate
+	}
+	return device
 }
 
 func interfaceForLocal(local netip.Addr) (uploadInterface, bool) {
-	interfaces, err := net.Interfaces()
+	return lookupLocalInterface(local, net.Interfaces, (*net.Interface).Addrs)
+}
+
+func lookupLocalInterface(local netip.Addr, list func() ([]net.Interface, error), addresses func(*net.Interface) ([]net.Addr, error)) (uploadInterface, bool) {
+	interfaces, err := list()
 	if err != nil {
 		return uploadInterface{}, false
 	}
-	return matchInterface(local, interfaces, (*net.Interface).Addrs)
+	return matchInterface(local, interfaces, addresses)
 }
 
 func matchInterface(local netip.Addr, interfaces []net.Interface, addresses func(*net.Interface) ([]net.Addr, error)) (uploadInterface, bool) {
@@ -55,7 +87,11 @@ func matchInterface(local netip.Addr, interfaces []net.Interface, addresses func
 			if iface.Flags&net.FlagPointToPoint != 0 || (match.index != 0 && match.index != iface.Index) {
 				return uploadInterface{}, false
 			}
-			match = uploadInterface{index: iface.Index, name: iface.Name}
+			match = uploadInterface{
+				index:    iface.Index,
+				name:     iface.Name,
+				loopback: iface.Flags&net.FlagLoopback != 0,
+			}
 		}
 	}
 	return match, match.index != 0
@@ -72,18 +108,15 @@ type interfaceMeter struct {
 }
 
 func (m *interfaceMeter) sample(now time.Time, route uploadRoute, resolve func(netip.Addr) (uploadInterface, bool), read func(uploadInterface) (uint64, bool)) string {
-	if route.ambiguous || !route.local.IsValid() {
+	if route.ambiguous || !route.locals[0].IsValid() {
 		return ""
 	}
 	if m.route != route {
-		*m = interfaceMeter{route: route}
+		m.route, m.resolved = route, time.Time{}
 	}
 	if m.resolved.IsZero() || now.Sub(m.resolved) >= 10*time.Second {
-		device, ok := resolve(route.local)
+		device := route.device(resolve)
 		m.resolved = now
-		if !ok {
-			device = uploadInterface{}
-		}
 		if device != m.device {
 			m.device, m.sampled, m.line = device, time.Time{}, ""
 		}
@@ -103,7 +136,7 @@ func (m *interfaceMeter) sample(now time.Time, route uploadRoute, resolve func(n
 		rate := m.window.rate(now, int64(counter-m.base))
 		m.active = m.active || counter > m.previous
 		if m.active {
-			m.line = ", interface " + strconv.QuoteToASCII(m.device.name) + " TX (all traffic) " + formatSendRate(rate)
+			m.line = ", source interface " + strconv.QuoteToASCII(m.device.name) + " TX (all traffic) " + formatSendRate(rate)
 		}
 	}
 	m.sampled, m.previous = now, counter

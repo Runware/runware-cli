@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptrace"
-	"net/netip"
 	"net/url"
 	"sync"
 	"time"
@@ -32,7 +31,6 @@ type HTTPTransport struct {
 	stall       time.Duration
 	logger      *slog.Logger
 	allowTarget func(targetURL string) bool
-	dedicated   bool
 }
 
 // WithTargetCheck sends a part only to an upload address allow accepts; any other is a
@@ -62,7 +60,6 @@ func (t *HTTPTransport) logPart(ctx context.Context, target Target, status int, 
 
 // NewHTTPTransport copies client without a total timeout; nil uses a dedicated HTTP/1.1 client.
 func NewHTTPTransport(client *http.Client) *HTTPTransport {
-	dedicated := client == nil
 	if client == nil {
 		client = &http.Client{
 			Transport: &http.Transport{
@@ -82,9 +79,8 @@ func NewHTTPTransport(client *http.Client) *HTTPTransport {
 	c.Timeout = 0
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &HTTPTransport{
-		client:    &c,
-		stall:     partStall,
-		dedicated: dedicated,
+		client: &c,
+		stall:  partStall,
 	}
 }
 
@@ -93,15 +89,11 @@ type ackBody struct {
 	Ack        string `json:"ack"`
 }
 
-type tracedPartKey struct{}
-
 func traceUploadProxy(selectProxy func(*http.Request) (*url.URL, error)) func(*http.Request) (*url.URL, error) {
 	return func(req *http.Request) (*url.URL, error) {
 		proxy, err := selectProxy(req)
-		if proxy != nil {
-			if a, ok := req.Context().Value(tracedPartKey{}).(*partTraffic); ok {
-				a.recordLocal(netip.Addr{})
-			}
+		if a, ok := req.Context().Value(tracedPartKey{}).(*partTraffic); ok && err == nil {
+			a.setDirect(proxy == nil)
 		}
 		return proxy, err
 	}
@@ -118,11 +110,11 @@ func (t *HTTPTransport) PutPart(ctx context.Context, target Target, body io.Read
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
-	if b, ok := body.(*trackedBody); ok && t.dedicated && b.traffic.progress != nil {
-		ctx = context.WithValue(ctx, tracedPartKey{}, b.traffic)
+	traffic, _ := ctx.Value(tracedPartKey{}).(*partTraffic)
+	if traffic == nil {
+		// A request without progress can still reuse a traced connection.
 		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
-			GotConn:              b.traffic.gotConn,
-			GotFirstResponseByte: b.traffic.sampleBeforeClose,
+			GotConn: func(info httptrace.GotConnInfo) { takeUploadConn(info) },
 		})
 	}
 	guard := &partBody{
@@ -140,6 +132,9 @@ func (t *HTTPTransport) PutPart(ctx context.Context, target Target, body io.Read
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("User-Agent", buildinfo.UserAgent())
 	resp, err := t.client.Do(req)
+	if traffic != nil {
+		traffic.finishResponse(nil, err == nil)
+	}
 	if err != nil {
 		if ue, ok := errors.AsType[*url.Error](err); ok {
 			err = ue.Err
