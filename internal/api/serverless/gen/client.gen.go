@@ -1508,7 +1508,7 @@ type AppEventType string
 
 // AppHealth The platform's last recorded verdict on whether the app can serve. It is observed from the cluster rather than requested, so it lags a change by one observation.
 type AppHealth struct {
-	// ApplicationLine The last line the application printed before a container exit, while the app cannot serve. The exit has to belong to the version the app runs now. A capacity shortfall includes one only when that exit was recorded at or after `since`. A start failure also includes that version's exit from the two minutes before `since`, because the exit commits before the observation that opens the spell. The same sentence is appended to that exit on `GET /v1/apps/{appId}/events`. Absent when the app can serve.
+	// ApplicationLine The last line the application printed before a container exit, while the app cannot serve, read from the app's logs. Only a line of the version the app runs now. A line can take up to about a minute to appear after the exit. Only on `GET /v1/apps/{appId}`; the app list never carries it. It includes a line from the two minutes before `since`, because the exit happens before the observation that opens the spell. Absent when the app can serve, when no such line was logged, when the logs are past retention (7 days today), or when they cannot be read.
 	ApplicationLine *string `json:"applicationLine,omitempty"`
 
 	// DirectModelDownload A worker of this app is downloading the model directly because the fast download path is unreachable. Present only while a recent sample says so, and not on a start failure. It lags the worker by about a minute. A sample from a worker that stopped can remain for a few minutes. It is absent on the fast path, once the worker is ready, on a start failure, and when the platform has no recent sample. It is not part of `state` or `reason`, and it is not an explanation.
@@ -1526,7 +1526,7 @@ type AppHealth struct {
 	//
 	// They behave differently during a cold start. An app waking from zero is given a grace period before it is called starved, so an ordinary wake-up is not reported as a fault. An app with a warm floor gets no such grace: it reports `capacity_below_floor` from the moment its workload is applied until its first worker is ready, so a normal first deploy reports it for the whole of its cold start. Use `since` to tell the two apart. A cold start clears within the app's startup time, and a real shortage does not. None of them names whose fault the shortfall is, and none is a statement about charging. A worker the platform never placed holds no GPU and costs nothing, but the same reasons also cover workers that were placed and cannot serve, and those hold a GPU. Some of those states are charged for and some are not: a container that crash-loops or one still loading is charged, while one still pulling its image is not. Read the app's workers to tell the cases apart. `placement_refused` is the case that list cannot show, because no pod exists.
 	//
-	// `start_failed` means no worker can serve and a worker has kept failing to start for about three attempts: two more startup budgets after its first failed start, without becoming ready. It names the cause rather than the shortfall: the app's own start keeps failing. A retry after a failed start is not charged, so the platform stops the app on this reason, records why on its events and notifies you. When many apps fail to start at the same time, the platform treats that as a fault of its own and holds their stops: those apps stay `active` with this reason and their workers keep retrying. Fix the cause and resume or redeploy the app. A worker that keeps failing while other workers of the app serve is not this reason, and the app keeps running.
+	// `start_failed` means no worker can serve and a worker has kept failing to start for about three attempts: two more startup budgets after its first failed start, without becoming ready. It names the cause rather than the shortfall: the app's own start keeps failing. A retry after a failed start is not charged, so the platform stops the app on this reason, records why on its events and notifies you. When many apps fail to start at the same time, the platform treats that as a fault of its own and holds their stops: those apps stay `active` with this reason and their workers keep retrying. Fix the cause and resume or redeploy the app. A worker that keeps failing while other workers of the app serve is not this reason, and the app keeps running. A failed Volume preparation is a failed start too, on the same clock. One that a retry cannot fix (see `Worker.statusReason`) also stops the worker counting as starting, so an app with calls waiting or a warm floor reports `demand_unserved` or `capacity_below_floor` within about two minutes, well before `start_failed`. Calls already queued keep waiting, through a stop too, and run once a worker serves. New calls are refused with `503` while the app is `active` with either reason, and with `409` once the platform has stopped it. For a preparation failure a retry cannot fix, that `503` is typed `capacity-unavailable` and carries `Retry-After`, but a retry does not help until the cause is fixed; the worker's `statusReason` names it.
 	//
 	// `autoscaler_unhealthy` means the autoscaler cannot act on the workload, so the app will not grow with demand. `workload_present` accompanies a healthy app. `workload_terminating` and `workload_missing` are a workload being removed or already gone, which a stop or a delete explains.
 	Reason AppHealthReason `json:"reason"`
@@ -1555,7 +1555,7 @@ type AppHealthExplanation struct {
 	//
 	// `waiting_for_placement`, `capacity_refused`, `credit_refused` and `create_refused` are placement waits. `waiting_for_placement` means a worker exists and the cluster has not found a node for it; the platform does not know why, and does not guess. `capacity_refused` means the platform refused to start a worker because the capacity it has recorded cannot place a worker of that GPU type and count, and is retrying. It does not say whether the GPUs are in use, not yet recorded, or offered in no group of that size. A refusal for any other placement reason, such as contention, is `create_refused`. `credit_refused` means the platform refused to start a worker because the organization's credit or billing does not allow it. `create_refused` means a worker could not be created for a reason the platform does not report.
 	//
-	// `at_max_workers`, `credit_max_workers` and `at_min_workers` are worker limits. `at_max_workers` means the app's worker target is at its applied maximum while calls are waiting in its queue. `credit_max_workers` means a credit hold is in place on the app; `workers` is its applied maximum, which may also be the app's own configured value. `at_min_workers` means the app's worker target is at its keep-warm minimum, which it does not scale below while idle; it does not say those workers are running. It is omitted while the autoscaler reports a fault.
+	// `at_max_workers`, `credit_max_workers` and `at_min_workers` are worker limits. `at_max_workers` means the app's worker target is at its applied maximum while calls are waiting in its queue and at least one worker can serve; with none serving, the calls wait on a worker starting rather than on the maximum. `credit_max_workers` means a credit hold is in place on the app; `workers` is its applied maximum, which may also be the app's own configured value. `at_min_workers` means the app's worker target is at its keep-warm minimum, which it does not scale below while idle; it does not say those workers are running. It is omitted while the autoscaler reports a fault, and while no worker can serve.
 	Type AppHealthExplanationType `json:"type"`
 
 	// Workers The applied worker count a limit names. Absent for a placement wait.
@@ -1566,7 +1566,7 @@ type AppHealthExplanation struct {
 //
 // `waiting_for_placement`, `capacity_refused`, `credit_refused` and `create_refused` are placement waits. `waiting_for_placement` means a worker exists and the cluster has not found a node for it; the platform does not know why, and does not guess. `capacity_refused` means the platform refused to start a worker because the capacity it has recorded cannot place a worker of that GPU type and count, and is retrying. It does not say whether the GPUs are in use, not yet recorded, or offered in no group of that size. A refusal for any other placement reason, such as contention, is `create_refused`. `credit_refused` means the platform refused to start a worker because the organization's credit or billing does not allow it. `create_refused` means a worker could not be created for a reason the platform does not report.
 //
-// `at_max_workers`, `credit_max_workers` and `at_min_workers` are worker limits. `at_max_workers` means the app's worker target is at its applied maximum while calls are waiting in its queue. `credit_max_workers` means a credit hold is in place on the app; `workers` is its applied maximum, which may also be the app's own configured value. `at_min_workers` means the app's worker target is at its keep-warm minimum, which it does not scale below while idle; it does not say those workers are running. It is omitted while the autoscaler reports a fault.
+// `at_max_workers`, `credit_max_workers` and `at_min_workers` are worker limits. `at_max_workers` means the app's worker target is at its applied maximum while calls are waiting in its queue and at least one worker can serve; with none serving, the calls wait on a worker starting rather than on the maximum. `credit_max_workers` means a credit hold is in place on the app; `workers` is its applied maximum, which may also be the app's own configured value. `at_min_workers` means the app's worker target is at its keep-warm minimum, which it does not scale below while idle; it does not say those workers are running. It is omitted while the autoscaler reports a fault, and while no worker can serve.
 type AppHealthExplanationType string
 
 // AppHealthReason Why the app holds its current health state.
@@ -1575,7 +1575,7 @@ type AppHealthExplanationType string
 //
 // They behave differently during a cold start. An app waking from zero is given a grace period before it is called starved, so an ordinary wake-up is not reported as a fault. An app with a warm floor gets no such grace: it reports `capacity_below_floor` from the moment its workload is applied until its first worker is ready, so a normal first deploy reports it for the whole of its cold start. Use `since` to tell the two apart. A cold start clears within the app's startup time, and a real shortage does not. None of them names whose fault the shortfall is, and none is a statement about charging. A worker the platform never placed holds no GPU and costs nothing, but the same reasons also cover workers that were placed and cannot serve, and those hold a GPU. Some of those states are charged for and some are not: a container that crash-loops or one still loading is charged, while one still pulling its image is not. Read the app's workers to tell the cases apart. `placement_refused` is the case that list cannot show, because no pod exists.
 //
-// `start_failed` means no worker can serve and a worker has kept failing to start for about three attempts: two more startup budgets after its first failed start, without becoming ready. It names the cause rather than the shortfall: the app's own start keeps failing. A retry after a failed start is not charged, so the platform stops the app on this reason, records why on its events and notifies you. When many apps fail to start at the same time, the platform treats that as a fault of its own and holds their stops: those apps stay `active` with this reason and their workers keep retrying. Fix the cause and resume or redeploy the app. A worker that keeps failing while other workers of the app serve is not this reason, and the app keeps running.
+// `start_failed` means no worker can serve and a worker has kept failing to start for about three attempts: two more startup budgets after its first failed start, without becoming ready. It names the cause rather than the shortfall: the app's own start keeps failing. A retry after a failed start is not charged, so the platform stops the app on this reason, records why on its events and notifies you. When many apps fail to start at the same time, the platform treats that as a fault of its own and holds their stops: those apps stay `active` with this reason and their workers keep retrying. Fix the cause and resume or redeploy the app. A worker that keeps failing while other workers of the app serve is not this reason, and the app keeps running. A failed Volume preparation is a failed start too, on the same clock. One that a retry cannot fix (see `Worker.statusReason`) also stops the worker counting as starting, so an app with calls waiting or a warm floor reports `demand_unserved` or `capacity_below_floor` within about two minutes, well before `start_failed`. Calls already queued keep waiting, through a stop too, and run once a worker serves. New calls are refused with `503` while the app is `active` with either reason, and with `409` once the platform has stopped it. For a preparation failure a retry cannot fix, that `503` is typed `capacity-unavailable` and carries `Retry-After`, but a retry does not help until the cause is fixed; the worker's `statusReason` names it.
 //
 // `autoscaler_unhealthy` means the autoscaler cannot act on the workload, so the app will not grow with demand. `workload_present` accompanies a healthy app. `workload_terminating` and `workload_missing` are a workload being removed or already gone, which a stop or a delete explains.
 type AppHealthReason string
@@ -2294,6 +2294,9 @@ type GpuType struct {
 
 	// Pricing The price currently in effect, the most recent price whose effectiveFrom is not in the future. The Runware principal can read the full price history, including scheduled future changes, from `GET /v1/gpu-types/{gpuTypeId}/prices`.
 	Pricing GpuPricing `json:"pricing"`
+
+	// Regions Region codes where this GPU type's admitted pools serve at least one `gpusPerWorker` count, sorted by code. These use the region catalog's codes; `global` leaves placement to the platform and is omitted. A pool outside every region adds no code. An empty array means no named region has such a pool for this type; it may still serve a `global` app. This lists pool membership, not free capacity or the caller's region access. Intersect with `GET /v1/regions` to find regions the caller may use. `gpusPerWorker` is the union over all of the type's admitted pools, so a listed region can still refuse a listed count that only pools in another region serve. Both fields can lag a pool change by up to 30 seconds; create reads the pools live.
+	Regions []RegionCode `json:"regions"`
 }
 
 // GpuTypeId Public catalog code for a supported GPU type (e.g. `h100`, `rtx-pro-6000`). Must match an `id` returned by `GET /v1/gpu-types` (validated at request time against the catalog). This is not the internal database row UUID.
@@ -3216,7 +3219,7 @@ type VolumeFile struct {
 	// Path Path of a regular file relative to the Volume root, at most 2046 bytes of UTF-8, each component at most 255 bytes; `maxLength` bounds characters, and the server refuses a longer encoding or component with `422`. The 2046 bytes keep a file's absolute path in the workload, a `mountPath` of up to 2048 bytes plus `/` plus this path, within the Linux `PATH_MAX` of 4096 bytes including the terminating NUL. It is normalized: no leading or trailing `/`, no empty, `.` or `..` component and no control character: C0, DEL, C1 (U+0080 to U+009F), U+2028 or U+2029. A Volume holds regular files only, so there are no symlinks, devices or empty directories. Paths travel only in request and response bodies, never in a URL.
 	//
 	//
-	// Example: unet/diffusion_pytorch_model.safetensors
+	// Example: checkpoints/model.safetensors
 	Path VolumeFilePath `json:"path"`
 
 	// Sha256 SHA-256 digest as 64 lowercase hexadecimal characters.
@@ -3251,7 +3254,7 @@ type VolumeFileDeclaration struct {
 	// Path Path of a regular file relative to the Volume root, at most 2046 bytes of UTF-8, each component at most 255 bytes; `maxLength` bounds characters, and the server refuses a longer encoding or component with `422`. The 2046 bytes keep a file's absolute path in the workload, a `mountPath` of up to 2048 bytes plus `/` plus this path, within the Linux `PATH_MAX` of 4096 bytes including the terminating NUL. It is normalized: no leading or trailing `/`, no empty, `.` or `..` component and no control character: C0, DEL, C1 (U+0080 to U+009F), U+2028 or U+2029. A Volume holds regular files only, so there are no symlinks, devices or empty directories. Paths travel only in request and response bodies, never in a URL.
 	//
 	//
-	// Example: unet/diffusion_pytorch_model.safetensors
+	// Example: checkpoints/model.safetensors
 	Path VolumeFilePath `json:"path"`
 
 	// SealedKey A file's fresh 32-byte data key, wrapped by the client under the session sealing key with AES-256-GCM: the 12-byte random nonce, the 32-byte ciphertext and the 16-byte tag, 60 bytes, unpadded base64url. Its associated data binds the label `runware-volumes-v1/data-key`, the organization, the session, the plaintext SHA-256, the size and the attempt id, so a key moved to another file fails to unwrap. This API cannot open it; only the worker preparing the file does. Draft: the order of nonce, ciphertext and tag is fixed with the encryption format's test vectors.
@@ -3305,7 +3308,7 @@ type VolumeFilePage struct {
 
 // VolumeFilePath Path of a regular file relative to the Volume root, at most 2046 bytes of UTF-8, each component at most 255 bytes; `maxLength` bounds characters, and the server refuses a longer encoding or component with `422`. The 2046 bytes keep a file's absolute path in the workload, a `mountPath` of up to 2048 bytes plus `/` plus this path, within the Linux `PATH_MAX` of 4096 bytes including the terminating NUL. It is normalized: no leading or trailing `/`, no empty, `.` or `..` component and no control character: C0, DEL, C1 (U+0080 to U+009F), U+2028 or U+2029. A Volume holds regular files only, so there are no symlinks, devices or empty directories. Paths travel only in request and response bodies, never in a URL.
 //
-// Example: unet/diffusion_pytorch_model.safetensors
+// Example: checkpoints/model.safetensors
 type VolumeFilePath = string
 
 // VolumeFileRemoval Draft: this part of the upload contract may still change before it is final.
@@ -3563,7 +3566,7 @@ type VolumeUploadFile struct {
 	// Path Path of a regular file relative to the Volume root, at most 2046 bytes of UTF-8, each component at most 255 bytes; `maxLength` bounds characters, and the server refuses a longer encoding or component with `422`. The 2046 bytes keep a file's absolute path in the workload, a `mountPath` of up to 2048 bytes plus `/` plus this path, within the Linux `PATH_MAX` of 4096 bytes including the terminating NUL. It is normalized: no leading or trailing `/`, no empty, `.` or `..` component and no control character: C0, DEL, C1 (U+0080 to U+009F), U+2028 or U+2029. A Volume holds regular files only, so there are no symlinks, devices or empty directories. Paths travel only in request and response bodies, never in a URL.
 	//
 	//
-	// Example: unet/diffusion_pytorch_model.safetensors
+	// Example: checkpoints/model.safetensors
 	Path VolumeFilePath `json:"path"`
 
 	// Sha256 Plaintext SHA-256.
@@ -3619,7 +3622,7 @@ type VolumeUploadResult struct {
 // VolumeUploadState defines model for VolumeUploadState.
 type VolumeUploadState string
 
-// VolumeUploadTarget Where to send one ciphertext part and the part token that authorizes it. Send the part as `PUT` to `url` with the token in an `Authorization: Bearer` header and the part's exact bytes as the body, and keep the acknowledgement the upload endpoint answers with for file completion. `url` is an opaque address on a Runware host, the upload endpoint, never the storage provider; use it as given, and send the token only in the header, never in a URL. The token is signed by this API and checked by the upload endpoint without calling it. It authorizes writing this one part of this one file attempt, at its exact length, and nothing else: no read, list, delete, completion or publication. Neither the target nor the token carries a file path or plaintext digest. A token is short-lived, expires no later than the session's `expiresAt`, and stops working once the upload is aborted. Keep tokens out of logs, traces, error reports and command-line arguments. Draft: the token format and the upload endpoint's answer may still change.
+// VolumeUploadTarget Where to send one ciphertext part and the part token that authorizes it. Send the part as `PUT` to `url` with the token in an `Authorization: Bearer` header and the part's exact bytes as the body, and keep the acknowledgement the upload endpoint answers with for file completion. `url` is an opaque address on a Runware host, the upload endpoint, never the storage provider; use it as given, and send the token only in the header, never in a URL. The token is signed by this API and checked by the upload endpoint without calling it. It authorizes writing this one part of this one file attempt, at its exact length, and nothing else: no read, list, delete, completion or publication. Neither the target nor the token carries a file path or plaintext digest. A token is short-lived, expires no later than the session's `expiresAt`, and stops working once the upload is aborted. Keep tokens out of logs, traces, error reports and command-line arguments. The upload endpoint answers `200` with a JSON object of the `partNumber` and its `ack`, the acknowledgement to send at file completion. It refuses a part with an RFC 9457 problem that carries no `detail`; clients switch on `type`. `401` typed `volume-part-token-invalid` is a token the endpoint cannot verify, which no retry fixes. `401` typed `volume-part-token-expired` is an expired token: renew the part's token and send the part again. `400` typed `volume-part-length-mismatch` is a missing body, or a `Content-Length` missing or not equal to the part's length; nothing is written. `410` typed `volume-part-upload-gone`, without `Retry-After`, means the part's file or session was completed, the session aborted or its Volume deleted, so no retry or renewal can store the part; upload any file still missing in a new session. `503` typed `volume-part-storage-unavailable`, with `Retry-After`, is a passing storage failure or a body shorter or longer than its `Content-Length`: send the same part again after the wait. Draft: the token format and the upload endpoint's answer may still change.
 type VolumeUploadTarget struct {
 	// ExpiresAt When the token stops authorizing the write, never later than the session's `expiresAt`.
 	ExpiresAt  time.Time `json:"expiresAt"`
@@ -3697,7 +3700,7 @@ type Worker struct {
 	// StatusOccurredAt When the worker entered its current status. For a `stopped` worker this is when it stopped, so it is also the end of the worker's uptime.
 	StatusOccurredAt time.Time `json:"statusOccurredAt"`
 
-	// StatusReason Kubernetes-facing reason for the current status when unhealthy or otherwise notable (e.g. `ImagePullBackOff`, `CrashLoopBackOff`). An `unhealthy` worker whose start failed and is being retried reports how its last run ended (`Error`, `OOMKilled`, `Completed`) until it becomes ready. A `pending` worker the cluster could not place reports `Unschedulable`, which means no node could give it the GPUs the app asks for. A worker the platform stopped (idle scale-down, a rollout, an app stop or delete, a credit drain) reports `stop-requested` rather than the exit status its process answered the stop with. `Error` on a stopped worker means its process exited with a non-zero code for some other cause, which includes a cluster disruption such as a node drain or a preemption.
+	// StatusReason Kubernetes-facing reason for the current status when unhealthy or otherwise notable (e.g. `ImagePullBackOff`, `CrashLoopBackOff`). An `unhealthy` worker whose start failed and is being retried reports how its last run ended (`Error`, `OOMKilled`, `Completed`) until it becomes ready. A `pending` worker the cluster could not place reports `Unschedulable`, which means no node could give it the GPUs the app asks for. A worker the platform stopped (idle scale-down, a rollout, an app stop or delete, a credit drain) reports `stop-requested` rather than the exit status its process answered the stop with. `Error` on a stopped worker means its process exited with a non-zero code for some other cause, which includes a cluster disruption such as a node drain or a preemption. A worker with Shared Volume mounts is `pulling` with `volume-preparing` while it prepares their files, or `volume-disk-short` while its node waits for disk, which turns `unhealthy` if the wait runs past its limit. A failed preparation makes it `unhealthy` with the preparation's reason, or `init-container-failed` when the preparation gave none. `descriptor-unavailable`, `kms-unavailable`, `fetch-failed`, `deadline-exceeded`, `canceled`, `local-write-failed` and `mount-unpublished` may clear when the platform retries it. `mount-unstamped`, `volume-deleted`, `descriptor-invalid`, `unknown-format`, `manifest-invalid`, `key-refused`, `blob-integrity`, `volume-disk-budget-exceeded` and `config-invalid` do not.
 	StatusReason *string            `json:"statusReason,omitempty"`
 	UpdatedAt    *time.Time         `json:"updatedAt,omitempty"`
 	VersionId    openapi_types.UUID `json:"versionId"`
@@ -23474,6 +23477,8 @@ type DeleteSourceUploadResponse struct {
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
 	ApplicationproblemJSON409 *SourceUploadAbortConflict
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ValidationError
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *InternalServerError
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -23498,6 +23503,11 @@ func (r DeleteSourceUploadResponse) GetApplicationproblemJSON404() *NotFound {
 // GetApplicationproblemJSON409 returns the response for an HTTP 409 `application/problem+json` response
 func (r DeleteSourceUploadResponse) GetApplicationproblemJSON409() *SourceUploadAbortConflict {
 	return r.ApplicationproblemJSON409
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r DeleteSourceUploadResponse) GetApplicationproblemJSON422() *ValidationError {
+	return r.ApplicationproblemJSON422
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
@@ -23550,6 +23560,8 @@ type GetSourceUploadResponse struct {
 	ApplicationproblemJSON401 *Unauthorized
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ValidationError
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *InternalServerError
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -23574,6 +23586,11 @@ func (r GetSourceUploadResponse) GetApplicationproblemJSON401() *Unauthorized {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r GetSourceUploadResponse) GetApplicationproblemJSON404() *NotFound {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetSourceUploadResponse) GetApplicationproblemJSON422() *ValidationError {
+	return r.ApplicationproblemJSON422
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
@@ -23816,6 +23833,8 @@ type GetSourceResponse struct {
 	ApplicationproblemJSON401 *Unauthorized
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ValidationError
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *InternalServerError
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -23840,6 +23859,11 @@ func (r GetSourceResponse) GetApplicationproblemJSON401() *Unauthorized {
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
 func (r GetSourceResponse) GetApplicationproblemJSON404() *NotFound {
 	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetSourceResponse) GetApplicationproblemJSON422() *ValidationError {
+	return r.ApplicationproblemJSON422
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
@@ -33633,6 +33657,13 @@ func ParseDeleteSourceUploadResponse(rsp *http.Response) (*DeleteSourceUploadRes
 		}
 		response.ApplicationproblemJSON409 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -33693,6 +33724,13 @@ func ParseGetSourceUploadResponse(rsp *http.Response) (*GetSourceUploadResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerError
@@ -33909,6 +33947,13 @@ func ParseGetSourceResponse(rsp *http.Response) (*GetSourceResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerError

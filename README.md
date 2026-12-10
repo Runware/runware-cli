@@ -92,7 +92,7 @@ cd my-app
 # Authenticate
 runware auth login
 
-# List GPU types and per-second pricing
+# List GPU types, their regions and per-second pricing
 runware serverless gpus
 
 # Deploy the starter App
@@ -184,7 +184,7 @@ runware run tencent:hunyuan-3d@3.1-pro inputs.images.0="https://example.com/prod
 Deploy, invoke, and manage Runware serverless applications. Full command reference is in [docs/runware_serverless.md](./docs/runware_serverless.md).
 
 ```shell
-# List GPU types and per-second pricing
+# List GPU types, their regions and per-second pricing
 runware serverless gpus
 
 # List allowed regions; omitted --region lets the platform choose (global)
