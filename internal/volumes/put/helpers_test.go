@@ -23,6 +23,11 @@ import (
 	"github.com/runware/runware-cli/pkg/volumeformat"
 )
 
+const (
+	goosDarwin = "darwin"
+	goosLinux  = "linux"
+)
+
 // lockedBuffer collects what the engine writes to its progress writer.
 type lockedBuffer struct {
 	mu sync.Mutex
@@ -59,13 +64,18 @@ type testEnv struct {
 func newTestEnv(t *testing.T) *testEnv {
 	t.Helper()
 	vec := loadVectorKeys(t)
+	configDir := filepath.Join(t.TempDir(), "config")
+	srcDir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	return &testEnv{
 		t:         t,
 		vec:       vec,
 		cloud:     newFakeCloud(t, vec),
 		keys:      &fakeKeys{vec: vec},
-		configDir: filepath.Join(t.TempDir(), "config"),
-		srcDir:    t.TempDir(),
+		configDir: configDir,
+		srcDir:    srcDir,
 		progress:  &lockedBuffer{},
 	}
 }

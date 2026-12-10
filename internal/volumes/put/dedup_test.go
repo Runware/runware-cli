@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -71,6 +72,9 @@ func TestPutDeduplicatesAcrossDeclarationBatches(t *testing.T) {
 	if again := e.mustPut(vol, dir); again.BytesSent != 0 || again.Reused != len(want) || again.Changed || again.ManifestSHA256 != sum.ManifestSHA256 {
 		t.Fatalf("repeat sent %d bytes, reused %d files, changed %v, digest %q",
 			again.BytesSent, again.Reused, again.Changed, again.ManifestSHA256)
+	}
+	if !strings.HasSuffix(e.progress.String(), "transfer: no new bytes to upload\n") {
+		t.Error("content reuse should not report upload throughput")
 	}
 }
 
@@ -180,10 +184,12 @@ func TestDeduplicatedPutFallsBackWhenBlobBecomesIneligible(t *testing.T) {
 	t.Parallel()
 	e := newTestEnv(t)
 	vol := e.cloud.newVolume("weights", "")
-	first := singleFile(t, e, "first.txt", []byte("common"))
-	second := singleFile(t, e, "second.txt", []byte("common"))
+	content := patterned(999_968, 1)
+	first := singleFile(t, e, "first.txt", content)
+	second := singleFile(t, e, "second.txt", content)
 	e.cloud.onDeclare = func(batch FileDeclarations) {
 		if d := batch.Files[0]; d.Path == "second.txt" {
+			e.skew.Add(int64(3 * time.Second))
 			e.cloud.mu.Lock()
 			delete(e.cloud.blobs, blobKey{
 				sha:  d.SHA256,
@@ -192,9 +198,25 @@ func TestDeduplicatedPutFallsBackWhenBlobBecomesIneligible(t *testing.T) {
 			e.cloud.mu.Unlock()
 		}
 	}
-	sum := e.mustPut(vol, first, second)
+	e.cloud.onCompleteFile = func(path string) {
+		if path == filepath.Base(first) {
+			e.skew.Add(int64(2 * time.Second))
+		} else {
+			e.skew.Add(int64(5 * time.Second))
+		}
+	}
+	opts := e.options(vol, first, second)
+	start := time.Now()
+	opts.now = func() time.Time { return start.Add(time.Duration(e.skew.Load())) }
+	sum, err := Run(t.Context(), opts)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if sum.Reused != 0 || len(e.cloud.putLog()) != 2 || e.cloud.count("complete") != 1 {
 		t.Fatalf("summary = %+v, calls = %v, want both files uploaded and published", sum, e.cloud.callLog())
+	}
+	if got := e.progress.String(); strings.Count(got, "transfer:") != 1 || !strings.HasSuffix(got, "transfer: 1.9 MiB confirmed in 10s, average 1.6 Mbit/s\n") {
+		t.Errorf("transfer summary must include both waves and the gap:\n%s", got)
 	}
 }
 

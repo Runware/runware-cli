@@ -209,7 +209,7 @@ func (r *runner) hashSources(ctx context.Context, sources []Source, cache *hashC
 		total += sources[i].Size
 	}
 	p := r.progress
-	p.begin("hashing", len(sources), total)
+	p.begin(hashPhase, len(sources), total)
 	defer p.end()
 	buf := make([]byte, hashBufBytes)
 	for i := range sources {
