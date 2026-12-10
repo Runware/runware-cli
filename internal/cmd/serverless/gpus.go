@@ -9,9 +9,7 @@ import (
 )
 
 // gpuTypesResult wraps the GPU catalog for display. JSON and YAML output the
-// raw GpuType structs; the table renderer flattens them into columns. A type
-// listed in no named region shows the empty-value marker in Regions, and may
-// still serve a global app.
+// raw GpuType structs; the table renderer flattens them into columns.
 type gpuTypesResult []serverlessapi.GpuType
 
 func (r gpuTypesResult) Headers() []string {
@@ -27,11 +25,22 @@ func (r gpuTypesResult) Rows() [][]any {
 			g.Name,
 			g.Memory,
 			string(g.Availability),
-			formatRegions(g.Regions),
+			formatGPURegions(g.Regions),
 			g.Pricing.PerSecond,
 		}
 	}
 	return rows
+}
+
+// formatGPURegions shows a GPU type's regions. An empty list is a type in no
+// named region, which may still serve a global app, so it gets the empty-value
+// marker. A missing list is an API older than the field: it says nothing about
+// the regions, so it shows as unknown rather than as none.
+func formatGPURegions(regions []string) string {
+	if regions == nil {
+		return servingVersionUnknown
+	}
+	return formatRegions(regions)
 }
 
 func newGPUsCmd(logger *log.Logger) *cobra.Command {
@@ -43,7 +52,8 @@ func newGPUsCmd(logger *log.Logger) *cobra.Command {
 Regions lists the named regions that have pools for each GPU type. It does
 not show free capacity or the regions your organization may choose; see
 'runware serverless regions list'. A "-" means no named region has a pool
-for the type, and an app placed in the global region may still run on it.`,
+for the type, and an app placed in the global region may still run on it.
+"unknown" means the API did not list the type's regions.`,
 		Example: `  # list GPU types, their regions and per-second pricing
   runware serverless gpus`,
 		Args: cobra.NoArgs,
