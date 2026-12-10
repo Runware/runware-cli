@@ -439,6 +439,9 @@ func TestResumeSendsOnlyUnacknowledgedParts(t *testing.T) {
 	if sum.Added != 2 || !sum.Changed {
 		t.Errorf("summary = %+v", sum)
 	}
+	if !strings.Contains(e.progress.String(), "transfer: "+formatBytes(sum.BytesSent)+" confirmed in ") {
+		t.Errorf("the transfer summary should count only bytes confirmed on resume:\n%s", e.progress.String())
+	}
 	if got := len(rec.firstParts(firstPartSize)); got != 1 {
 		t.Errorf("the acknowledged first part was sealed %d times", got)
 	}
@@ -607,7 +610,22 @@ func TestResumeAbortsWhenAJournalledPartDigestDiffers(t *testing.T) {
 	dir := resumeTree(t, e)
 	vol := e.cloud.newVolume("model-weights", "")
 	var rec sealRecorder
-	interruptedPut(t, e, resumeOptions(e, &rec, vol, dir), 2)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	first, interrupt := context.WithCancel(ctx)
+	defer interrupt()
+	held, finishFirst := context.WithCancel(ctx)
+	defer finishFirst()
+	e.cloud.fault = func(rq partRequest) *fakeFault {
+		if rq.Path == bigName && rq.Part == 2 && first.Err() == nil {
+			interrupt()
+			<-held.Done()
+		}
+		return nil
+	}
+	if _, err := Run(first, resumeOptions(e, &rec, vol, dir)); !errors.Is(err, context.Canceled) || okPuts(e, bigName, 2) != 0 {
+		t.Fatalf("wanted an interrupted put with its second server reply still pending: %v", err)
+	}
 	other := sha256.Sum256([]byte("other bytes"))
 	edited := 0
 	editJournal(t, e.configDir, func(r map[string]any) map[string]any {
@@ -620,13 +638,17 @@ func TestResumeAbortsWhenAJournalledPartDigestDiffers(t *testing.T) {
 	if edited != 1 {
 		t.Fatalf("edited %d part records, want the first part of %s", edited, bigName)
 	}
-	puts := len(e.cloud.putLog())
 	resolved, err := filepath.EvalSymlinks(filepath.Join(dir, bigName))
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	_, err = Run(t.Context(), resumeOptions(e, &rec, vol, dir))
+	opts := resumeOptions(e, &rec, vol, dir)
+	resumed := &countingTransport{Transport: opts.Transport}
+	opts.Transport = resumed
+	_, err = Run(ctx, opts)
+	finishFirst()
+	waitFor(t, "the interrupted request's late record", func() bool { return okPuts(e, bigName, 2) == 1 })
 
 	want := resolved + ": part 1 no longer matches what was hashed, so nothing from this upload was published; run put again"
 	if !errors.Is(err, ErrSourceChanged) || err.Error() != want {
@@ -638,8 +660,8 @@ func TestResumeAbortsWhenAJournalledPartDigestDiffers(t *testing.T) {
 	if files, _ := e.cloud.latest(vol); len(files) != 0 {
 		t.Errorf("files = %v, want no publication", files)
 	}
-	if sent := e.cloud.putLog()[puts:]; len(sent) != 0 {
-		t.Errorf("the resume sent %+v before it aborted", sent)
+	if sent := resumed.calls.Load(); sent != 0 {
+		t.Errorf("the resume attempted %d part sends before it aborted", sent)
 	}
 }
 

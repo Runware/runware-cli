@@ -18,7 +18,8 @@ func (f *fileState) content() contentIdentity {
 // An earlier declaration stays with its original attempt, even if its response
 // was lost. Once those files are verified, the server can reuse their blobs for
 // the remaining paths, which still get independent declarations and modes.
-func (r *runner) transferContents(ctx context.Context, seal sealFile, files, undeclared []*fileState) error {
+func (r *runner) transferContents(ctx context.Context, seal sealFile, files, undeclared []*fileState) (err error) {
+	defer func() { r.progress.reportTransfer(err == nil) }()
 	var planned []any
 	represented := make(map[contentIdentity]struct{}, len(files))
 	for _, f := range files {

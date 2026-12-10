@@ -7,8 +7,9 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
+	"net/http/httptrace"
+	"net/netip"
 	"net/url"
 	"sync"
 	"time"
@@ -31,6 +32,7 @@ type HTTPTransport struct {
 	stall       time.Duration
 	logger      *slog.Logger
 	allowTarget func(targetURL string) bool
+	dedicated   bool
 }
 
 // WithTargetCheck sends a part only to an upload address allow accepts; any other is a
@@ -60,14 +62,12 @@ func (t *HTTPTransport) logPart(ctx context.Context, target Target, status int, 
 
 // NewHTTPTransport copies client without a total timeout; nil uses a dedicated HTTP/1.1 client.
 func NewHTTPTransport(client *http.Client) *HTTPTransport {
+	dedicated := client == nil
 	if client == nil {
 		client = &http.Client{
 			Transport: &http.Transport{
-				Proxy: http.ProxyFromEnvironment,
-				DialContext: (&net.Dialer{
-					Timeout:   30 * time.Second,
-					KeepAlive: 30 * time.Second,
-				}).DialContext,
+				Proxy:       traceUploadProxy(http.ProxyFromEnvironment),
+				DialContext: dialUpload,
 				// HTTP/2 would carry the parallel parts on one connection.
 				ForceAttemptHTTP2:   false,
 				MaxIdleConnsPerHost: MaxParallelism,
@@ -82,14 +82,29 @@ func NewHTTPTransport(client *http.Client) *HTTPTransport {
 	c.Timeout = 0
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &HTTPTransport{
-		client: &c,
-		stall:  partStall,
+		client:    &c,
+		stall:     partStall,
+		dedicated: dedicated,
 	}
 }
 
 type ackBody struct {
 	PartNumber int    `json:"partNumber"`
 	Ack        string `json:"ack"`
+}
+
+type tracedPartKey struct{}
+
+func traceUploadProxy(selectProxy func(*http.Request) (*url.URL, error)) func(*http.Request) (*url.URL, error) {
+	return func(req *http.Request) (*url.URL, error) {
+		proxy, err := selectProxy(req)
+		if proxy != nil {
+			if a, ok := req.Context().Value(tracedPartKey{}).(*partTraffic); ok {
+				a.recordLocal(netip.Addr{})
+			}
+		}
+		return proxy, err
+	}
 }
 
 // PutPart sends the part with the token in the Authorization header; a refusal is a *ProblemError.
@@ -103,6 +118,13 @@ func (t *HTTPTransport) PutPart(ctx context.Context, target Target, body io.Read
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	if b, ok := body.(*trackedBody); ok && t.dedicated && b.traffic.progress != nil {
+		ctx = context.WithValue(ctx, tracedPartKey{}, b.traffic)
+		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			GotConn:              b.traffic.gotConn,
+			GotFirstResponseByte: b.traffic.sampleBeforeClose,
+		})
+	}
 	guard := &partBody{
 		r:     body,
 		stall: t.stall,
