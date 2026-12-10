@@ -73,16 +73,6 @@ func (c *uploadConn) counters() (socketCounters, bool) {
 	return s, err == nil && ok
 }
 
-func sendQueueCounters(written int64, queued int, err error) (socketCounters, bool) {
-	if err != nil || queued < 0 {
-		return socketCounters{}, false
-	}
-	return socketCounters{
-		out:     uint64(written),
-		pending: uint64(queued),
-	}, true
-}
-
 func (s socketCounters) deliveredSince(start socketCounters, written int64) (int64, bool) {
 	if s.out < start.out || written < 0 {
 		return 0, false

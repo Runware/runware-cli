@@ -16,7 +16,7 @@ import (
 
 func TestInterfaceCounterReflectsLoopbackTraffic(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS != "linux" && runtime.GOOS != "windows" && runtime.GOOS != "darwin" {
+	if runtime.GOOS != "linux" && runtime.GOOS != goosWindows && runtime.GOOS != "darwin" {
 		t.Skip("no native interface counters")
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
@@ -72,7 +72,7 @@ func TestInterfaceCounterReflectsLoopbackTraffic(t *testing.T) {
 		}
 		select {
 		case <-ctx.Done():
-			if runtime.GOOS == "windows" && ok && before == 0 && after == 0 {
+			if runtime.GOOS == goosWindows && ok && before == 0 && after == 0 {
 				t.Skip("this Windows loopback adapter does not account for transmitted bytes")
 			}
 			t.Fatalf("loopback TX before %d, after %d, available %t", before, after, ok)

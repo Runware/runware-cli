@@ -14,7 +14,7 @@ import (
 
 func TestPutRecoversTCPRateAfterConnectionClosesBeforeResponse(t *testing.T) {
 	t.Parallel()
-	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" && runtime.GOOS != goosWindows {
 		t.Skip("requires socket measurements")
 	}
 	e := newTestEnv(t)
@@ -41,7 +41,7 @@ func TestPutRecoversTCPRateAfterConnectionClosesBeforeResponse(t *testing.T) {
 		e.skew.Store(int64(4 * time.Second))
 		line, err := p.at(ctx, opts.now())
 		label := "(TCP ACK estimate)"
-		if runtime.GOOS == "windows" {
+		if runtime.GOOS == goosWindows {
 			label = "(TCP estimate)"
 		}
 		if err != nil || !strings.Contains(line, "0 B of ") || !strings.Contains(line, label+", ETA ") {
