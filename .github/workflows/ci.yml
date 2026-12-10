@@ -48,6 +48,19 @@ jobs:
           version: v2.13
           args: --build-tags volumesdevkeys ./internal/volumes/keypair/...
 
+  upload-progress:
+    strategy:
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Test native upload socket measurements
+        run: go test -count=1 -timeout=1m -run '^(TestPutRecoversTCPRateAfterConnectionClosesBeforeResponse|TestClosedSocketCountsDeliveredRetryTraffic|TestInterface.*|TestWindows.*)$' ./internal/volumes/put
+
   docs:
     runs-on: ubuntu-latest
     steps:
