@@ -12,7 +12,7 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func TestWindowsTCPEstimate(t *testing.T) {
+func TestUploadProgressWindowsTCPEstimate(t *testing.T) {
 	t.Parallel()
 	var info [88]byte
 	binary.LittleEndian.PutUint64(info[48:], 8000)
@@ -47,7 +47,7 @@ func TestWindowsTCPEstimate(t *testing.T) {
 	}
 }
 
-func TestWindowsTCPEstimateOnLoopback(t *testing.T) {
+func TestUploadProgressWindowsTCPEstimateOnLoopback(t *testing.T) {
 	t.Parallel()
 	requireWindowsTCPInfo(t)
 	ln, err := net.ListenTCP("tcp4", &net.TCPAddr{IP: net.IPv4(127, 0, 0, 1)})
@@ -99,7 +99,7 @@ func TestWindowsTCPEstimateOnLoopback(t *testing.T) {
 	}
 }
 
-func TestWindowsPutShowsEstimateBeforeConfirmation(t *testing.T) {
+func TestUploadProgressWindowsShowsEstimateBeforeConfirmation(t *testing.T) {
 	t.Parallel()
 	requireWindowsTCPInfo(t)
 	e := newTestEnv(t)

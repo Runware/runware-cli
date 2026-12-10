@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-func TestPutRecoversTCPRateAfterConnectionClosesBeforeResponse(t *testing.T) {
+func TestUploadProgressRecoversTCPRateAfterConnectionClosesBeforeResponse(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" && runtime.GOOS != goosWindows {
 		t.Skip("requires socket measurements")

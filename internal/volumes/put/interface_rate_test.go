@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-func TestInterfaceCounterReflectsLoopbackTraffic(t *testing.T) {
+func TestUploadProgressInterfaceCounterReflectsLoopbackTraffic(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" && runtime.GOOS != goosWindows && runtime.GOOS != "darwin" {
 		t.Skip("no native interface counters")
@@ -81,7 +81,7 @@ func TestInterfaceCounterReflectsLoopbackTraffic(t *testing.T) {
 	}
 }
 
-func TestInterfaceRateIncludesUnrelatedTrafficWithoutChangingETA(t *testing.T) {
+func TestUploadProgressInterfaceRateIncludesUnrelatedTrafficWithoutChangingETA(t *testing.T) {
 	t.Parallel()
 	start := time.Unix(1000, 0)
 	p := newProgress(io.Discard, false, time.Second, func() time.Time { return start }, make(chan time.Time))
@@ -120,7 +120,7 @@ func TestInterfaceRateIncludesUnrelatedTrafficWithoutChangingETA(t *testing.T) {
 	}
 }
 
-func TestInterfaceRateResetsOnMissingOrDecreasingCounters(t *testing.T) {
+func TestUploadProgressInterfaceRateResetsOnMissingOrDecreasingCounters(t *testing.T) {
 	t.Parallel()
 	start := time.Unix(1000, 0)
 	route := uploadRoute{local: netip.MustParseAddr("192.0.2.1")}
@@ -145,7 +145,7 @@ func TestInterfaceRateResetsOnMissingOrDecreasingCounters(t *testing.T) {
 	check(16, (1<<40)+250_000, true, "")
 }
 
-func TestInterfaceIdentificationRefusesAmbiguousAndTunnelAddresses(t *testing.T) {
+func TestUploadProgressInterfaceIdentificationRefusesAmbiguousAndTunnelAddresses(t *testing.T) {
 	t.Parallel()
 	local := netip.MustParseAddr("192.0.2.1")
 	addresses := func(*net.Interface) ([]net.Addr, error) {
@@ -171,7 +171,7 @@ func TestInterfaceIdentificationRefusesAmbiguousAndTunnelAddresses(t *testing.T)
 	}
 }
 
-func TestProxiedUploadHidesInterface(t *testing.T) {
+func TestUploadProgressHidesInterfaceForProxies(t *testing.T) {
 	t.Parallel()
 	p := newProgress(io.Discard, false, time.Second, time.Now, make(chan time.Time))
 	p.begin(uploadPhase, 1, 100)

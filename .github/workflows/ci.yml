@@ -49,6 +49,7 @@ jobs:
           args: --build-tags volumesdevkeys ./internal/volumes/keypair/...
 
   upload-progress:
+    timeout-minutes: 10
     strategy:
       matrix:
         os: [macos-latest, windows-latest]
@@ -58,8 +59,8 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - name: Test native upload socket measurements
-        run: go test -count=1 -timeout=1m -run '^(TestPutRecoversTCPRateAfterConnectionClosesBeforeResponse|TestClosedSocketCountsDeliveredRetryTraffic|TestInterface.*|TestWindows.*)$' ./internal/volumes/put
+      - name: Test native upload progress
+        run: go test -count=1 -timeout=1m -run '^TestUploadProgress' ./internal/volumes/put
 
   docs:
     runs-on: ubuntu-latest

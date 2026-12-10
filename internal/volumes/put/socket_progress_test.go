@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-func TestClosedSocketCountsDeliveredRetryTraffic(t *testing.T) {
+func TestUploadProgressClosedSocketCountsDeliveredRetryTraffic(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
 		t.Skip("requires socket send queue measurements")
