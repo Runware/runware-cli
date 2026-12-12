@@ -4,7 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -329,5 +332,56 @@ func TestModelUploadRequest_OmitsUnsetOptionalFields(t *testing.T) {
 		if _, present := payload[key]; present {
 			t.Errorf("key %q present in payload, want omitted", key)
 		}
+	}
+}
+
+// uploadCall is one of the client's calls that stores media.
+type uploadCall struct {
+	name string
+	call func(context.Context, *Client) error
+}
+
+// TestUploadsDoNotReportALostReply: an upload or a media storage call holds no
+// billed result, so when its connection drops after the request left it keeps
+// its own error rather than say the task may have run.
+func TestUploadsDoNotReportALostReply(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		io.ReadAll(r.Body) //nolint:errcheck,gosec
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		conn.Close() //nolint:errcheck,gosec
+	}))
+	defer srv.Close()
+	c := NewClient(dialHTTP(t, "test-key", srv.URL), slog.Default())
+
+	for _, tc := range []uploadCall{
+		{
+			name: "UploadImage",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.UploadImage(ctx, "data:image/png;base64,AAAA")
+				return err
+			},
+		},
+		{
+			name: "MediaStorage",
+			call: func(ctx context.Context, c *Client) error {
+				_, err := c.MediaStorage(ctx, MediaOperationUpload, "data:image/png;base64,AAAA")
+				return err
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.call(context.Background(), c)
+
+			if err == nil {
+				t.Fatal("expected an error from a dropped connection")
+			}
+			if _, lost := errors.AsType[*transport.ConnectionLostError](err); lost {
+				t.Errorf("a dropped %s reported a lost reply: %v", tc.name, err)
+			}
+		})
 	}
 }
