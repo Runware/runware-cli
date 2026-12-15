@@ -28,6 +28,7 @@ func TestWorkerConfigPatchFromFlags_EachFlag(t *testing.T) {
 		{[]string{testMinAvailableWorkersFlag, "1"}, "minAvailableWorkers", float64(1)},
 		{[]string{testAvailableWorkersPctFlag, "50"}, "availableWorkersPct", float64(50)},
 		{[]string{testShmSizeFlag, "4096"}, "shmSizeMib", float64(4096)},
+		{[]string{testWorkerConcurrencyFlag, "8"}, "concurrency", float64(8)},
 	}
 
 	registered, _ := newScaleFlagCmd()
@@ -97,6 +98,19 @@ func TestWorkerConfigPatchFromFlags_RejectsGPUsPerWorker(t *testing.T) {
 	_, err := workerConfigPatchFromFlags(cmd, *flags)
 	if err == nil || !strings.Contains(err.Error(), gpusPerWorkerValuesText()) {
 		t.Fatalf("workerConfigPatchFromFlags = %v, want an allowed-values error", err)
+	}
+}
+
+func TestWorkerConfigPatchFromFlags_RejectsConcurrency(t *testing.T) {
+	for _, value := range []string{"0", "65"} {
+		cmd, flags := newScaleFlagCmd()
+		if err := cmd.ParseFlags([]string{testWorkerConcurrencyFlag, value}); err != nil {
+			t.Fatalf("ParseFlags: %v", err)
+		}
+		_, err := workerConfigPatchFromFlags(cmd, *flags)
+		if err == nil || !strings.Contains(err.Error(), "--concurrency must be from 1 to 64") {
+			t.Fatalf("%s: workerConfigPatchFromFlags = %v, want the bounds", value, err)
+		}
 	}
 }
 

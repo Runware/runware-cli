@@ -330,6 +330,7 @@ func TestAppResult_IncludesConfiguration(t *testing.T) {
 			MaxWorkers:       2,
 			IdleTtlSecs:      60,
 			ScalingDelaySecs: 10,
+			Concurrency:      1,
 			ShmSizeMib:       2048,
 		},
 	}
@@ -358,6 +359,7 @@ func TestAppResult_IncludesConfiguration(t *testing.T) {
 		colAvailableWorkersPct: "",
 		colIdleTTL:             int32(60),
 		colScalingDelay:        int32(10),
+		colConcurrency:         int32(1),
 		colShmSize:             int32(2048),
 		colEffectiveMaxWorkers: "",
 		colActiveWorkers:       int64(0),

@@ -67,6 +67,7 @@ type manifestCompute struct {
 	AvailableWorkersPct *int32 `yaml:"availableWorkersPct"`
 	IdleTTL             *int32 `yaml:"idleTtl"`
 	ScalingDelay        *int32 `yaml:"scalingDelay"`
+	Concurrency         *int32 `yaml:"concurrency"`
 	ShmSizeMib          *int32 `yaml:"shmSizeMib"`
 }
 
@@ -233,6 +234,11 @@ func (m deployManifest) validate() error {
 	if m.Compute.AvailableWorkersPct != nil {
 		if err := validateAvailableWorkersPct(*m.Compute.AvailableWorkersPct); err != nil {
 			return fmt.Errorf("compute.availableWorkersPct: %w", err)
+		}
+	}
+	if m.Compute.Concurrency != nil {
+		if err := validateConcurrency(*m.Compute.Concurrency); err != nil {
+			return fmt.Errorf("compute.concurrency: %w", err)
 		}
 	}
 	if m.Compute.ShmSizeMib != nil {

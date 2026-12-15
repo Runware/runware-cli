@@ -18,8 +18,8 @@ is 409.
 
 Create-only flags are --region, --gpu-type, --name, --max-workers, --idle-ttl,
 --scaling-delay, --min-workers, --gpus-per-worker, --fallback-gpu-type,
---min-available-workers, --available-workers-pct, --shm-size, --volume,
---secret, --env-var and --env-file.
+--min-available-workers, --available-workers-pct, --concurrency, --shm-size,
+--volume, --secret, --env-var and --env-file.
 
 On an existing copy, a create-only flag is accepted when its value matches the
 app, and a changed value is rejected; one error names every changed flag.
@@ -196,6 +196,7 @@ runware serverless deploy [file] [flags]
 ```
       --available-workers-pct int32   Idle-worker buffer as a percentage of load (0-100)
       --base-image string             Builder base image (code deploys only; needs Python 3.12 or newer) (default "python:3.12-slim")
+      --concurrency int32             Queued tasks one worker runs at once, as a continuous batch (1-64, server default 1)
       --container string              Directory whose root contains Dockerfile and container.yaml
   -e, --env name                      Environment the app runs in (default RUNWARE_ENV, else the config's environment, else production)
       --env-file stringArray          File of KEY=VALUE lines to read environment variables from (repeatable)

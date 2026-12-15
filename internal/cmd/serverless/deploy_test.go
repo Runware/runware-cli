@@ -43,6 +43,7 @@ const (
 	testScalingDelayFlag        = "--scaling-delay"
 	testGPUsPerWorkerFlag       = "--gpus-per-worker"
 	testShmSizeFlag             = "--" + shmSizeFlag
+	testWorkerConcurrencyFlag   = "--" + workerConcurrencyFlag
 	testFallbackGPUTypeFlag     = "--fallback-gpu-type"
 	testMinAvailableWorkersFlag = "--min-available-workers"
 	testAvailableWorkersPctFlag = "--available-workers-pct"
@@ -405,6 +406,24 @@ func TestDeployCreate_RejectsShmSizeBeforeUpload(t *testing.T) {
 	}
 }
 
+// A concurrency outside 1-64 is refused before the build and upload.
+func TestDeployCreate_RejectsConcurrencyBeforeUpload(t *testing.T) {
+	for _, value := range []string{"0", "65"} {
+		cmd := newDeployCmd(nil)
+		cmd.SetOut(&bytes.Buffer{})
+		cmd.SetErr(&bytes.Buffer{})
+		cmd.SetArgs([]string{testModelFile, testIDFlag, testAppID, testWorkerConcurrencyFlag, value})
+		if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "--concurrency must be from 1 to 64") {
+			t.Fatalf("%s: err = %v, want the bounds", value, err)
+		}
+	}
+	for _, n := range []int32{minConcurrency, maxConcurrency} {
+		if err := validateConcurrency(n); err != nil {
+			t.Fatalf("validateConcurrency(%d) = %v, want nil", n, err)
+		}
+	}
+}
+
 func TestDeployCreate_SendsSecretsAndMinAvailableWorkers(t *testing.T) {
 	var created serverlessapi.AppCreate
 	body := runDeployCreate(t, append(codeDeployArgs(t),
@@ -535,6 +554,54 @@ func TestDeployFrom_ShmSizeFromManifest(t *testing.T) {
 	t.Run("flag wins", func(t *testing.T) {
 		if got, _ := createdShmSize(t, runDeployCreate(t, testFromFlag, url, testShmSizeFlag, "4096")); got != "4096" {
 			t.Fatalf("shmSizeMib = %s, want the passed 4096", got)
+		}
+	})
+}
+
+// createdConcurrency returns the create's configuration.concurrency as sent,
+// and whether the key was there at all.
+func createdConcurrency(t *testing.T, body []byte) (string, bool) {
+	t.Helper()
+	var create rawCreateConfig
+	if err := json.Unmarshal(body, &create); err != nil {
+		t.Fatalf("decode create: %v", err)
+	}
+	got, ok := create.Configuration["concurrency"]
+	return string(got), ok
+}
+
+// --concurrency reaches the create, and without it the key stays out so the
+// server's own default applies.
+func TestDeployCreate_Concurrency(t *testing.T) {
+	t.Run("flag sets it", func(t *testing.T) {
+		got, _ := createdConcurrency(t, runDeployCreate(t, append(codeDeployArgs(t), testWorkerConcurrencyFlag, "8")...))
+		if got != "8" {
+			t.Fatalf("concurrency = %s, want 8", got)
+		}
+	})
+	t.Run("absent flag sends nothing", func(t *testing.T) {
+		if got, ok := createdConcurrency(t, runDeployCreate(t, codeDeployArgs(t)...)); ok {
+			t.Fatalf("concurrency = %s, want the key omitted", got)
+		}
+	})
+}
+
+// compute.concurrency in runware.yaml reaches the create, and --concurrency
+// wins over it.
+func TestDeployFrom_ConcurrencyFromManifest(t *testing.T) {
+	url := serveArchive(t, buildTestArchive(t, []archiveEntry{
+		{name: manifestFile, body: "configVersion: 1\nid: " + testAppID + "\nsource:\n  type: code\n  entry: " + testModelFile + "\ncompute:\n  gpuType: " + testGPUType + "\n  concurrency: 16\n"},
+		{name: testModelFile, body: testPySource},
+	}))
+
+	t.Run("manifest sets it", func(t *testing.T) {
+		if got, _ := createdConcurrency(t, runDeployCreate(t, testFromFlag, url)); got != "16" {
+			t.Fatalf("concurrency = %s, want the manifest's 16", got)
+		}
+	})
+	t.Run("flag wins", func(t *testing.T) {
+		if got, _ := createdConcurrency(t, runDeployCreate(t, testFromFlag, url, testWorkerConcurrencyFlag, "4")); got != "4" {
+			t.Fatalf("concurrency = %s, want the passed 4", got)
 		}
 	})
 }
@@ -952,6 +1019,7 @@ func TestValidateUpdateDeployFlagsAcceptsAStoredValue(t *testing.T) {
 			GpusPerWorker:       2,
 			MinAvailableWorkers: &minAvailable,
 			AvailableWorkersPct: &availablePct,
+			Concurrency:         8,
 			ShmSizeMib:          4096,
 		},
 		EnvironmentVariables: []serverlessapi.EnvironmentVariable{{Key: "FOO", Value: "bar"}},
@@ -999,6 +1067,8 @@ func TestValidateUpdateDeployFlagsAcceptsAStoredValue(t *testing.T) {
 		{name: "available workers pct differs", flags: []string{testAvailableWorkersPctFlag, "20"}, wantErr: testAvailableWorkersPctFlag},
 		{name: "shm size matches", flags: []string{testShmSizeFlag, "4096"}},
 		{name: "shm size differs", flags: []string{testShmSizeFlag, "8192"}, wantErr: testShmSizeFlag},
+		{name: "concurrency matches", flags: []string{testWorkerConcurrencyFlag, "8"}},
+		{name: "concurrency differs", flags: []string{testWorkerConcurrencyFlag, "4"}, wantErr: testWorkerConcurrencyFlag},
 		{name: "secret name matches", flags: []string{testSecretFlag, testOrgToken}},
 		{name: "secret env equal to its name matches", flags: []string{testSecretFlag, "ORG_TOKEN=ORG_TOKEN"}},
 		{name: "secret env override differs", flags: []string{testSecretFlag, "ORG_TOKEN=OTHER"}, wantErr: testSecretFlag},

@@ -31,6 +31,9 @@ runware serverless apps scale <appId> [flags]
   # change GPU type; the rollout replaces workers with the new type
   runware serverless apps scale my-app --gpu-type h100
 
+  # let each worker run up to 8 queued tasks at once
+  runware serverless apps scale my-app --concurrency 8
+
   # give each worker 8 GiB of /dev/shm
   runware serverless apps scale my-app --shm-size 8192
 ```
@@ -39,6 +42,7 @@ runware serverless apps scale <appId> [flags]
 
 ```
       --available-workers-pct int32   Idle-worker buffer as a percentage of load (0-100)
+      --concurrency int32             Queued tasks one worker runs at once, as a continuous batch (1-64, server default 1)
       --fallback-gpu-type string      Secondary GPU type if the preferred type is unavailable
       --gpu-type string               Preferred GPU type ID (see 'serverless gpus')
       --gpus-per-worker int32         GPUs allocated per worker (1, 2, 4, or 8)

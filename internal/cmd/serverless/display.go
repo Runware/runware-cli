@@ -87,6 +87,7 @@ const (
 	colAvailableWorkersPct = "Available workers %"
 	colIdleTTL             = "Idle TTL (s)"
 	colScalingDelay        = "Scaling delay (s)"
+	colConcurrency         = "Concurrency"
 	colShmSize             = "/dev/shm (MiB)"
 	colEffectiveMaxWorkers = "Effective max workers"
 	colActiveWorkers       = "Active workers"
@@ -130,6 +131,7 @@ func (r appResult) Rows() [][]any {
 		{colAvailableWorkersPct, formatOptionalInt32(cfg.AvailableWorkersPct)},
 		{colIdleTTL, cfg.IdleTtlSecs},
 		{colScalingDelay, cfg.ScalingDelaySecs},
+		{colConcurrency, cfg.Concurrency},
 		{colShmSize, cfg.ShmSizeMib},
 		{colEffectiveMaxWorkers, formatOptionalInt32(r.EffectiveMaxWorkers)},
 		{colActiveWorkers, r.Runtime.ActiveWorkers},
