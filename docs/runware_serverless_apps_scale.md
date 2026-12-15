@@ -42,7 +42,7 @@ runware serverless apps scale <appId> [flags]
 
 ```
       --available-workers-pct int32   Idle-worker buffer as a percentage of load (0-100)
-      --concurrency int32             Queued tasks one worker runs at once, as a continuous batch (1-64, server default 1)
+      --concurrency int32             Requests one worker serves at once; queued tasks run as a continuous batch (at least 1; omit to keep the app's value)
       --fallback-gpu-type string      Secondary GPU type if the preferred type is unavailable
       --gpu-type string               Preferred GPU type ID (see 'serverless gpus')
       --gpus-per-worker int32         GPUs allocated per worker (1, 2, 4, or 8)

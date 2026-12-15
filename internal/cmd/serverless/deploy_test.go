@@ -406,18 +406,19 @@ func TestDeployCreate_RejectsShmSizeBeforeUpload(t *testing.T) {
 	}
 }
 
-// A concurrency outside 1-64 is refused before the build and upload.
+// A concurrency below one is refused before the build and upload. The maximum is
+// the API's to check.
 func TestDeployCreate_RejectsConcurrencyBeforeUpload(t *testing.T) {
-	for _, value := range []string{"0", "65"} {
+	for _, value := range []string{"0", "-1"} {
 		cmd := newDeployCmd(nil)
 		cmd.SetOut(&bytes.Buffer{})
 		cmd.SetErr(&bytes.Buffer{})
 		cmd.SetArgs([]string{testModelFile, testIDFlag, testAppID, testWorkerConcurrencyFlag, value})
-		if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "--concurrency must be from 1 to 64") {
-			t.Fatalf("%s: err = %v, want the bounds", value, err)
+		if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "--concurrency must be at least 1") {
+			t.Fatalf("%s: err = %v, want the minimum", value, err)
 		}
 	}
-	for _, n := range []int32{minConcurrency, maxConcurrency} {
+	for _, n := range []int32{minConcurrency, 64, 1024, 1 << 20} {
 		if err := validateConcurrency(n); err != nil {
 			t.Fatalf("validateConcurrency(%d) = %v, want nil", n, err)
 		}
@@ -1069,6 +1070,9 @@ func TestValidateUpdateDeployFlagsAcceptsAStoredValue(t *testing.T) {
 		{name: "shm size differs", flags: []string{testShmSizeFlag, "8192"}, wantErr: testShmSizeFlag},
 		{name: "concurrency matches", flags: []string{testWorkerConcurrencyFlag, "8"}},
 		{name: "concurrency differs", flags: []string{testWorkerConcurrencyFlag, "4"}, wantErr: testWorkerConcurrencyFlag},
+		// An API without the field decodes it as 0, which is the server default 1.
+		{name: "concurrency 1 matches a stored 0", flags: []string{testWorkerConcurrencyFlag, "1"}, app: onlyOld},
+		{name: "concurrency 2 differs from a stored 0", flags: []string{testWorkerConcurrencyFlag, "2"}, app: onlyOld, wantErr: testWorkerConcurrencyFlag},
 		{name: "secret name matches", flags: []string{testSecretFlag, testOrgToken}},
 		{name: "secret env equal to its name matches", flags: []string{testSecretFlag, "ORG_TOKEN=ORG_TOKEN"}},
 		{name: "secret env override differs", flags: []string{testSecretFlag, "ORG_TOKEN=OTHER"}, wantErr: testSecretFlag},

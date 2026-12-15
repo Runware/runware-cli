@@ -42,7 +42,11 @@ const shmSizeFlag = "shm-size"
 // deploy and apps scale. volumes put has its own --concurrency for upload parts.
 const workerConcurrencyFlag = "concurrency"
 
-const workerConcurrencyHelp = "Queued tasks one worker runs at once, as a continuous batch (1-64, server default 1)"
+const workerConcurrencyHelp = "Requests one worker serves at once; queued tasks run as a continuous batch (at least 1; server default 1)"
+
+// workerConcurrencyScaleHelp is the scale command's help: there an omitted flag keeps
+// the app's value, and the server default applies only when an app is created.
+const workerConcurrencyScaleHelp = "Requests one worker serves at once; queued tasks run as a continuous batch (at least 1; omit to keep the app's value)"
 
 const shmSizeHelp = "Size of the worker's /dev/shm in MiB (server default 2048, or the worker's memory when smaller; at least 64, at most the worker's memory, which --gpu-type and --gpus-per-worker set). /dev/shm in use counts against the worker's memory, and a change makes the next worker start cold"
 
@@ -273,7 +277,8 @@ files and a runware.yaml recording the deploy options. The CLI fetches it,
 reads that file, and deploys what it describes, so a published example deploys
 in one command instead of a clone and a command. Flags still win over the
 file, so the same archive goes to another GPU type or another --id without
-being edited first. An --env-var or --env-file sets one key over the
+being edited first. The file is checked first, whole: a flag does not repair an
+invalid value in it. An --env-var or --env-file sets one key over the
 manifest's and leaves the rest, a cache from --mount or --volume replaces the
 manifest's caches and a Shared Volume --mount its Shared Volume mounts, while
 --requirement and --secret replace the manifest's whole list, and --extra-index-url adds to the manifest
@@ -923,20 +928,26 @@ func validateShmSize(n int32) error {
 	return nil
 }
 
-// minConcurrency and maxConcurrency bound the queued tasks one worker runs at
-// once, as the API does.
-const (
-	minConcurrency = 1
-	maxConcurrency = 64
-)
+// minConcurrency is the fewest requests one worker serves at once.
+const minConcurrency = 1
 
-// validateConcurrency refuses a concurrency the API would reject, before deploy
-// builds and uploads the source.
+// validateConcurrency refuses a concurrency below one before deploy builds and
+// uploads the source. The maximum is the API's to check: its 422 names it, and a
+// copy here would keep a raised maximum out of reach until the CLI is upgraded.
 func validateConcurrency(n int32) error {
-	if n < minConcurrency || n > maxConcurrency {
-		return fmt.Errorf("--concurrency must be from %d to %d", minConcurrency, maxConcurrency)
+	if n < minConcurrency {
+		return fmt.Errorf("--concurrency must be at least %d", minConcurrency)
 	}
 	return nil
+}
+
+// storedConcurrency reads an app's concurrency, taking 0 as the server default 1:
+// an API without the field leaves it out, and it decodes as 0.
+func storedConcurrency(cfg serverlessapi.WorkerConfig) int32 {
+	if cfg.Concurrency < minConcurrency {
+		return minConcurrency
+	}
+	return cfg.Concurrency
 }
 
 func validateExtraIndexURL(raw string) error {
@@ -1053,7 +1064,7 @@ func createOnlyFlagMatches(cmd *cobra.Command, app *serverlessapi.App, name stri
 	case "available-workers-pct":
 		return sameOptionalInt32Flag(cmd, name, cfg.AvailableWorkersPct)
 	case workerConcurrencyFlag:
-		return sameInt32Flag(cmd, name, cfg.Concurrency)
+		return sameInt32Flag(cmd, name, storedConcurrency(cfg))
 	case shmSizeFlag:
 		return sameInt32Flag(cmd, name, cfg.ShmSizeMib)
 	case volumeFlag:

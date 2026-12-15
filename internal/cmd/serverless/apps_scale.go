@@ -101,7 +101,7 @@ func bindScaleFlags(cmd *cobra.Command, flags *scaleFlags) {
 	f.StringVar(&flags.fallbackGPUType, "fallback-gpu-type", "", "Secondary GPU type if the preferred type is unavailable")
 	f.Int32Var(&flags.minAvailableWorkers, "min-available-workers", 0, "Minimum idle workers kept as a buffer")
 	f.Int32Var(&flags.availableWorkersPct, "available-workers-pct", 0, "Idle-worker buffer as a percentage of load (0-100)")
-	f.Int32Var(&flags.concurrency, workerConcurrencyFlag, 0, workerConcurrencyHelp)
+	f.Int32Var(&flags.concurrency, workerConcurrencyFlag, 0, workerConcurrencyScaleHelp)
 	f.Int32Var(&flags.shmSizeMib, shmSizeFlag, 0, shmSizeHelp)
 }
 

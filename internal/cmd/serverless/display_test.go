@@ -330,7 +330,7 @@ func TestAppResult_IncludesConfiguration(t *testing.T) {
 			MaxWorkers:       2,
 			IdleTtlSecs:      60,
 			ScalingDelaySecs: 10,
-			Concurrency:      1,
+			Concurrency:      8,
 			ShmSizeMib:       2048,
 		},
 	}
@@ -359,7 +359,7 @@ func TestAppResult_IncludesConfiguration(t *testing.T) {
 		colAvailableWorkersPct: "",
 		colIdleTTL:             int32(60),
 		colScalingDelay:        int32(10),
-		colConcurrency:         int32(1),
+		colConcurrency:         int32(8),
 		colShmSize:             int32(2048),
 		colEffectiveMaxWorkers: "",
 		colActiveWorkers:       int64(0),
@@ -367,8 +367,10 @@ func TestAppResult_IncludesConfiguration(t *testing.T) {
 		colRequests24h:         "",
 	}
 	got := make(map[string]any, len(rows))
+	var order []string
 	for _, row := range rows {
 		got[row[0].(string)] = row[1]
+		order = append(order, row[0].(string))
 	}
 	if len(got) != len(want) {
 		t.Fatalf("row count %d, want %d: %v", len(got), len(want), got)
@@ -376,6 +378,17 @@ func TestAppResult_IncludesConfiguration(t *testing.T) {
 	for field, value := range want {
 		if got[field] != value {
 			t.Errorf("%s: got %#v, want %#v", field, got[field], value)
+		}
+	}
+	if at := slices.Index(order, colScalingDelay); at < 0 || at+1 >= len(order) || order[at+1] != colConcurrency {
+		t.Errorf("rows %v, want %q right after %q", order, colConcurrency, colScalingDelay)
+	}
+
+	// An API without the field decodes it as 0, which is the server default 1.
+	r.Configuration.Concurrency = 0
+	for _, row := range r.Rows() {
+		if row[0] == colConcurrency && row[1] != int32(1) {
+			t.Errorf("concurrency row for a stored 0 = %#v, want int32(1)", row[1])
 		}
 	}
 }

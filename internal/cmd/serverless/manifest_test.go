@@ -245,7 +245,7 @@ compute:
 }
 
 func TestReadDeployManifestRejectsConcurrencyOutOfRange(t *testing.T) {
-	for _, value := range []string{"0", "65"} {
+	for _, value := range []string{"0", "-1"} {
 		msg := manifestError(t, `configVersion: 1
 id: echo-app
 source:
@@ -254,7 +254,7 @@ source:
 compute:
   concurrency: `+value+`
 `)
-		if !strings.Contains(msg, "compute.concurrency") || !strings.Contains(msg, "from 1 to 64") {
+		if !strings.Contains(msg, "compute.concurrency") || !strings.Contains(msg, "at least 1") {
 			t.Errorf("%s: error = %s", value, msg)
 		}
 	}

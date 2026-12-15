@@ -131,7 +131,7 @@ func (r appResult) Rows() [][]any {
 		{colAvailableWorkersPct, formatOptionalInt32(cfg.AvailableWorkersPct)},
 		{colIdleTTL, cfg.IdleTtlSecs},
 		{colScalingDelay, cfg.ScalingDelaySecs},
-		{colConcurrency, cfg.Concurrency},
+		{colConcurrency, storedConcurrency(cfg)},
 		{colShmSize, cfg.ShmSizeMib},
 		{colEffectiveMaxWorkers, formatOptionalInt32(r.EffectiveMaxWorkers)},
 		{colActiveWorkers, r.Runtime.ActiveWorkers},
