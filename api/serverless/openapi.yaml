@@ -7899,6 +7899,7 @@ components:
         - maxWorkers
         - idleTtlSecs
         - scalingDelaySecs
+        - concurrency
         - requestTimeoutSecs
         - startupTimeoutSecs
         - shmSizeMib
@@ -7964,6 +7965,20 @@ components:
           format: int32
           description: |
             Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per queued task, up to `maxWorkers`. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
+        concurrency:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 64
+          default: 1
+          description: >
+            Queued tasks one worker runs at the same time, from 1 to 64.
+            One worker keeps up to this many tasks in progress as a continuous batch: when one task finishes,
+            it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is
+            in progress.
+            Set it above 1 only for an application that serves calls side by side, as an LLM server batches them.
+            Autoscaling divides queued work by this value, so each worker counts as this many tasks.
+            It has no effect on `invoke-direct`, which the app's `MAX_CONCURRENCY` sizes.
         requestTimeoutSecs:
           type: integer
           format: int32
@@ -8064,6 +8079,20 @@ components:
           minimum: 1
           description: |
             Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per queued task, up to `maxWorkers`. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
+        concurrency:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 64
+          default: 1
+          description: >
+            Queued tasks one worker runs at the same time, from 1 to 64.
+            One worker keeps up to this many tasks in progress as a continuous batch: when one task finishes,
+            it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is
+            in progress.
+            Set it above 1 only for an application that serves calls side by side, as an LLM server batches them.
+            Autoscaling divides queued work by this value, so each worker counts as this many tasks.
+            It has no effect on `invoke-direct`, which the app's `MAX_CONCURRENCY` sizes.
         requestTimeoutSecs:
           type: integer
           format: int32
@@ -8144,6 +8173,20 @@ components:
           minimum: 1
           description: |
             Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per queued task, up to `maxWorkers`. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
+        concurrency:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 64
+          description: >
+            Queued tasks one worker runs at the same time, from 1 to 64.
+            One worker keeps up to this many tasks in progress as a continuous batch: when one task finishes,
+            it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is
+            in progress.
+            Set it above 1 only for an application that serves calls side by side, as an LLM server batches them.
+            Autoscaling divides queued work by this value, so each worker counts as this many tasks.
+            It has no effect on `invoke-direct`, which the app's `MAX_CONCURRENCY` sizes.
+            Omit to leave unchanged.
         requestTimeoutSecs:
           type: integer
           format: int32

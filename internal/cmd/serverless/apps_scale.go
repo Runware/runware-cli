@@ -22,6 +22,7 @@ type scaleFlags struct {
 	fallbackGPUType     string
 	minAvailableWorkers int32
 	availableWorkersPct int32
+	concurrency         int32
 	shmSizeMib          int32
 }
 
@@ -49,6 +50,9 @@ increase without enough credit returns 402.`,
 
   # change GPU type; the rollout replaces workers with the new type
   runware serverless apps scale my-app --gpu-type h100
+
+  # let each worker run up to 8 queued tasks at once
+  runware serverless apps scale my-app --concurrency 8
 
   # give each worker 8 GiB of /dev/shm
   runware serverless apps scale my-app --shm-size 8192`,
@@ -97,6 +101,7 @@ func bindScaleFlags(cmd *cobra.Command, flags *scaleFlags) {
 	f.StringVar(&flags.fallbackGPUType, "fallback-gpu-type", "", "Secondary GPU type if the preferred type is unavailable")
 	f.Int32Var(&flags.minAvailableWorkers, "min-available-workers", 0, "Minimum idle workers kept as a buffer")
 	f.Int32Var(&flags.availableWorkersPct, "available-workers-pct", 0, "Idle-worker buffer as a percentage of load (0-100)")
+	f.Int32Var(&flags.concurrency, workerConcurrencyFlag, 0, workerConcurrencyScaleHelp)
 	f.Int32Var(&flags.shmSizeMib, shmSizeFlag, 0, shmSizeHelp)
 }
 
@@ -106,6 +111,11 @@ func bindScaleFlags(cmd *cobra.Command, flags *scaleFlags) {
 func workerConfigPatchFromFlags(cmd *cobra.Command, flags scaleFlags) (*serverlessapi.WorkerConfigPatch, error) {
 	if err := validateGPUsPerWorkerFlag(cmd, flags.gpusPerWorker); err != nil {
 		return nil, err
+	}
+	if cmd.Flags().Changed(workerConcurrencyFlag) {
+		if err := validateConcurrency(flags.concurrency); err != nil {
+			return nil, err
+		}
 	}
 	patch := &serverlessapi.WorkerConfigPatch{
 		MaxWorkers:          optionalInt32Ptr(cmd, "max-workers", flags.maxWorkers),
@@ -117,6 +127,7 @@ func workerConfigPatchFromFlags(cmd *cobra.Command, flags scaleFlags) (*serverle
 		FallbackGpuType:     optionalFlagStringPtr(cmd, "fallback-gpu-type", flags.fallbackGPUType),
 		MinAvailableWorkers: optionalInt32Ptr(cmd, "min-available-workers", flags.minAvailableWorkers),
 		AvailableWorkersPct: optionalInt32Ptr(cmd, "available-workers-pct", flags.availableWorkersPct),
+		Concurrency:         optionalInt32Ptr(cmd, workerConcurrencyFlag, flags.concurrency),
 		ShmSizeMib:          optionalInt32Ptr(cmd, shmSizeFlag, flags.shmSizeMib),
 	}
 	if *patch == (serverlessapi.WorkerConfigPatch{}) {

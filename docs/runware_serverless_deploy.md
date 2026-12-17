@@ -18,8 +18,8 @@ is 409.
 
 Create-only flags are --region, --gpu-type, --name, --max-workers, --idle-ttl,
 --scaling-delay, --min-workers, --gpus-per-worker, --fallback-gpu-type,
---min-available-workers, --available-workers-pct, --shm-size, --volume,
---secret, --env-var and --env-file.
+--min-available-workers, --available-workers-pct, --concurrency, --shm-size,
+--volume, --secret, --env-var and --env-file.
 
 On an existing copy, a create-only flag is accepted when its value matches the
 app, and a changed value is rejected; one error names every changed flag.
@@ -62,7 +62,8 @@ files and a runware.yaml recording the deploy options. The CLI fetches it,
 reads that file, and deploys what it describes, so a published example deploys
 in one command instead of a clone and a command. Flags still win over the
 file, so the same archive goes to another GPU type or another --id without
-being edited first. An --env-var or --env-file sets one key over the
+being edited first. The file is checked first, whole: a flag does not repair an
+invalid value in it. An --env-var or --env-file sets one key over the
 manifest's and leaves the rest, a cache from --mount or --volume replaces the
 manifest's caches and a Shared Volume --mount its Shared Volume mounts, while
 --requirement and --secret replace the manifest's whole list, and --extra-index-url adds to the manifest
@@ -196,6 +197,7 @@ runware serverless deploy [file] [flags]
 ```
       --available-workers-pct int32   Idle-worker buffer as a percentage of load (0-100)
       --base-image string             Builder base image (code deploys only; needs Python 3.12 or newer) (default "python:3.12-slim")
+      --concurrency int32             Requests one worker serves at once; queued tasks run as a continuous batch (at least 1; server default 1)
       --container string              Directory whose root contains Dockerfile and container.yaml
   -e, --env name                      Environment the app runs in (default RUNWARE_ENV, else the config's environment, else production)
       --env-file stringArray          File of KEY=VALUE lines to read environment variables from (repeatable)

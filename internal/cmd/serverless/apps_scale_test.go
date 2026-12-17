@@ -28,6 +28,7 @@ func TestWorkerConfigPatchFromFlags_EachFlag(t *testing.T) {
 		{[]string{testMinAvailableWorkersFlag, "1"}, "minAvailableWorkers", float64(1)},
 		{[]string{testAvailableWorkersPctFlag, "50"}, "availableWorkersPct", float64(50)},
 		{[]string{testShmSizeFlag, "4096"}, "shmSizeMib", float64(4096)},
+		{[]string{testWorkerConcurrencyFlag, "8"}, "concurrency", float64(8)},
 	}
 
 	registered, _ := newScaleFlagCmd()
@@ -97,6 +98,65 @@ func TestWorkerConfigPatchFromFlags_RejectsGPUsPerWorker(t *testing.T) {
 	_, err := workerConfigPatchFromFlags(cmd, *flags)
 	if err == nil || !strings.Contains(err.Error(), gpusPerWorkerValuesText()) {
 		t.Fatalf("workerConfigPatchFromFlags = %v, want an allowed-values error", err)
+	}
+}
+
+// Only the minimum is checked here: the API's 422 names the maximum, and a copy of it
+// would keep a raised one out of reach until the CLI is upgraded.
+func TestWorkerConfigPatchFromFlags_RejectsConcurrency(t *testing.T) {
+	for value, ok := range map[string]bool{"0": false, "-1": false, "1": true, "65": true, "4096": true} {
+		cmd, flags := newScaleFlagCmd()
+		if err := cmd.ParseFlags([]string{testWorkerConcurrencyFlag, value}); err != nil {
+			t.Fatalf("ParseFlags: %v", err)
+		}
+		_, err := workerConfigPatchFromFlags(cmd, *flags)
+		if ok && err != nil {
+			t.Errorf("%s: workerConfigPatchFromFlags = %v, want accepted", value, err)
+		}
+		if !ok && (err == nil || !strings.Contains(err.Error(), "--concurrency must be at least 1")) {
+			t.Errorf("%s: workerConfigPatchFromFlags = %v, want the minimum", value, err)
+		}
+	}
+}
+
+// TestAppsScale_SendsConcurrencyOnlyWhenSet checks the request apps scale sends:
+// --concurrency 8 puts 8 in the PATCH, and another scale flag alone leaves the
+// field out, so the app keeps its stored value.
+func TestAppsScale_SendsConcurrencyOnlyWhenSet(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want any
+	}{
+		{args: []string{testWorkerConcurrencyFlag, "8"}, want: float64(8)},
+		{args: []string{testMaxWorkersFlag, "3"}, want: nil},
+	} {
+		var sent map[string]any
+		run := runServerlessAgainst(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != http.MethodPatch || r.URL.Path != testAppsPath+"/"+testAppID {
+				t.Errorf("unexpected %s %s", r.Method, r.URL.Path)
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
+			var body struct {
+				Configuration map[string]any `json:"configuration"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("decode: %v", err)
+			}
+			sent = body.Configuration
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, activeAppBody(""))
+		}, append([]string{testAppsGroup, "scale", testAppID}, tc.args...)...)
+		if run.err != nil {
+			t.Fatalf("%v: %v", tc.args, run.err)
+		}
+		got, present := sent["concurrency"]
+		if tc.want == nil && present {
+			t.Errorf("%v: sent concurrency %v, want it left out", tc.args, got)
+		}
+		if tc.want != nil && got != tc.want {
+			t.Errorf("%v: sent concurrency %v, want %v", tc.args, got, tc.want)
+		}
 	}
 }
 
