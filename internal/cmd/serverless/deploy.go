@@ -38,6 +38,16 @@ const appNameFlag = "name"
 // shmSizeFlag sets the worker's /dev/shm size in MiB on deploy and apps scale.
 const shmSizeFlag = "shm-size"
 
+// workerConcurrencyFlag sets how many queued tasks one worker runs at once, on
+// deploy and apps scale. volumes put has its own --concurrency for upload parts.
+const workerConcurrencyFlag = "concurrency"
+
+const workerConcurrencyHelp = "Requests one worker serves at once; queued tasks run as a continuous batch (at least 1; server default 1)"
+
+// workerConcurrencyScaleHelp is the scale command's help: there an omitted flag keeps
+// the app's value, and the server default applies only when an app is created.
+const workerConcurrencyScaleHelp = "Requests one worker serves at once; queued tasks run as a continuous batch (at least 1; omit to keep the app's value)"
+
 const shmSizeHelp = "Size of the worker's /dev/shm in MiB (server default 2048, or the worker's memory when smaller; at least 64, at most the worker's memory, which --gpu-type and --gpus-per-worker set). /dev/shm in use counts against the worker's memory, and a change makes the next worker start cold"
 
 // createOnlyDeployFlags apply to CreateApp only. On an existing app a flag is
@@ -59,6 +69,7 @@ var createOnlyDeployFlags = []string{
 	"fallback-gpu-type",
 	"min-available-workers",
 	"available-workers-pct",
+	workerConcurrencyFlag,
 	shmSizeFlag,
 	volumeFlag,
 	"secret",
@@ -189,6 +200,7 @@ func newDeployCmd(logger *log.Logger) *cobra.Command {
 		fallbackGPUType     string
 		minAvailableWorkers int32
 		availableWorkersPct int32
+		concurrency         int32
 		shmSizeMib          int32
 		srcDir              string
 		containerDir        string
@@ -221,8 +233,8 @@ is 409.
 
 Create-only flags are --region, --gpu-type, --name, --max-workers, --idle-ttl,
 --scaling-delay, --min-workers, --gpus-per-worker, --fallback-gpu-type,
---min-available-workers, --available-workers-pct, --shm-size, --volume,
---secret, --env-var and --env-file.
+--min-available-workers, --available-workers-pct, --concurrency, --shm-size,
+--volume, --secret, --env-var and --env-file.
 
 On an existing copy, a create-only flag is accepted when its value matches the
 app, and a changed value is rejected; one error names every changed flag.
@@ -265,7 +277,8 @@ files and a runware.yaml recording the deploy options. The CLI fetches it,
 reads that file, and deploys what it describes, so a published example deploys
 in one command instead of a clone and a command. Flags still win over the
 file, so the same archive goes to another GPU type or another --id without
-being edited first. An --env-var or --env-file sets one key over the
+being edited first. The file is checked first, whole: a flag does not repair an
+invalid value in it. An --env-var or --env-file sets one key over the
 manifest's and leaves the rest, a cache from --mount or --volume replaces the
 manifest's caches and a Shared Volume --mount its Shared Volume mounts, while
 --requirement and --secret replace the manifest's whole list, and --extra-index-url adds to the manifest
@@ -501,6 +514,11 @@ paths and an invoke example once the application is active.`,
 					return err
 				}
 			}
+			if cmd.Flags().Changed(workerConcurrencyFlag) {
+				if err := validateConcurrency(concurrency); err != nil {
+					return err
+				}
+			}
 			if cmd.Flags().Changed(shmSizeFlag) {
 				if err := validateShmSize(shmSizeMib); err != nil {
 					return err
@@ -647,6 +665,7 @@ paths and an invoke example once the application is active.`,
 						FallbackGpuType:     manifestStringPtr(cmd, "fallback-gpu-type", fallbackGPUType, manifest.Compute.FallbackGpuType),
 						MinAvailableWorkers: manifestInt32Ptr(cmd, "min-available-workers", minAvailableWorkers, manifest.Compute.MinAvailableWorkers),
 						AvailableWorkersPct: manifestInt32Ptr(cmd, "available-workers-pct", availableWorkersPct, manifest.Compute.AvailableWorkersPct),
+						Concurrency:         manifestInt32Ptr(cmd, workerConcurrencyFlag, concurrency, manifest.Compute.Concurrency),
 						ShmSizeMib:          manifestInt32Ptr(cmd, shmSizeFlag, shmSizeMib, manifest.Compute.ShmSizeMib),
 					},
 				})
@@ -753,6 +772,7 @@ paths and an invoke example once the application is active.`,
 	cmd.Flags().StringVar(&fallbackGPUType, "fallback-gpu-type", "", "Secondary GPU type if the preferred type is unavailable")
 	cmd.Flags().Int32Var(&minAvailableWorkers, "min-available-workers", 0, "Minimum idle workers kept as a buffer")
 	cmd.Flags().Int32Var(&availableWorkersPct, "available-workers-pct", 0, "Idle-worker buffer as a percentage of load (0-100)")
+	cmd.Flags().Int32Var(&concurrency, workerConcurrencyFlag, 0, workerConcurrencyHelp)
 	cmd.Flags().Int32Var(&shmSizeMib, shmSizeFlag, 0, shmSizeHelp)
 	cmd.Flags().BoolVar(&wait, "wait", false, "Poll until the application is active or failed")
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "Maximum time to wait (0 = no limit)")
@@ -908,6 +928,28 @@ func validateShmSize(n int32) error {
 	return nil
 }
 
+// minConcurrency is the fewest requests one worker serves at once.
+const minConcurrency = 1
+
+// validateConcurrency refuses a concurrency below one before deploy builds and
+// uploads the source. The maximum is the API's to check: its 422 names it, and a
+// copy here would keep a raised maximum out of reach until the CLI is upgraded.
+func validateConcurrency(n int32) error {
+	if n < minConcurrency {
+		return fmt.Errorf("--concurrency must be at least %d", minConcurrency)
+	}
+	return nil
+}
+
+// storedConcurrency reads an app's concurrency, taking 0 as the server default 1:
+// an API without the field leaves it out, and it decodes as 0.
+func storedConcurrency(cfg serverlessapi.WorkerConfig) int32 {
+	if cfg.Concurrency < minConcurrency {
+		return minConcurrency
+	}
+	return cfg.Concurrency
+}
+
 func validateExtraIndexURL(raw string) error {
 	parsed, err := url.Parse(raw)
 	if err != nil || !httpScheme(parsed.Scheme) || parsed.Host == "" || parsed.User != nil {
@@ -1021,6 +1063,8 @@ func createOnlyFlagMatches(cmd *cobra.Command, app *serverlessapi.App, name stri
 		return sameOptionalInt32Flag(cmd, name, cfg.MinAvailableWorkers)
 	case "available-workers-pct":
 		return sameOptionalInt32Flag(cmd, name, cfg.AvailableWorkersPct)
+	case workerConcurrencyFlag:
+		return sameInt32Flag(cmd, name, storedConcurrency(cfg))
 	case shmSizeFlag:
 		return sameInt32Flag(cmd, name, cfg.ShmSizeMib)
 	case volumeFlag:
@@ -1133,7 +1177,7 @@ func createOnlyDeployHint(name, environment, defaultEnvironment string) string {
 	switch name {
 	case "region":
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", "pin-region") + "' to pin a global app to where it runs; create another app to move it"
-	case "gpu-type", "max-workers", "idle-ttl", "scaling-delay", "min-workers", "gpus-per-worker", "fallback-gpu-type", "min-available-workers", "available-workers-pct", shmSizeFlag:
+	case "gpu-type", "max-workers", "idle-ttl", "scaling-delay", "min-workers", "gpus-per-worker", "fallback-gpu-type", "min-available-workers", "available-workers-pct", workerConcurrencyFlag, shmSizeFlag:
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", "scale") + "' to change worker configuration"
 	case envVarFlag, "env-file":
 		return "use '" + serverlessCommand(environment, defaultEnvironment, "apps", envVarsGroup) + "' to change environment variables"
