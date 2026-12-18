@@ -19,6 +19,56 @@ func (t responseTraceTransport) RoundTrip(r *http.Request) (*http.Response, erro
 
 func (a *partTraffic) sampleBeforeClose() { a.finishResponse(nil, true) }
 
+func TestPutPartKeepsTheSocketReadingAfterTheResponse(t *testing.T) {
+	t.Parallel()
+	const size = 1024
+	p := newProgress(io.Discard, false, time.Second, time.Now, make(chan time.Time))
+	p.begin(uploadPhase, 1, size)
+	defer p.end()
+	readable := true
+	a := &partTraffic{
+		file:     &fileState{},
+		progress: p,
+		now:      time.Now,
+		probe: &socketProbe{
+			delivered: func() (int64, bool) { return size, readable },
+		},
+	}
+	p.startAttempt(a)
+	tr := NewHTTPTransport(nil)
+	tr.client.Transport = responseTraceTransport(func(req *http.Request) (*http.Response, error) {
+		defer func() {
+			if err := req.Body.Close(); err != nil {
+				t.Errorf("close upload body: %v", err)
+			}
+		}()
+		if _, err := io.Copy(io.Discard, req.Body); err != nil {
+			return nil, err
+		}
+		httptrace.ContextClientTrace(req.Context()).GotFirstResponseByte()
+		readable = false
+		return &http.Response{
+			StatusCode: http.StatusServiceUnavailable,
+			Body:       http.NoBody,
+		}, nil
+	})
+	body := io.TeeReader(bytes.NewReader(make([]byte, size)), a)
+	target := Target{
+		URL:        "https://upload.example/part",
+		PartNumber: 1,
+	}
+	if _, err := tr.PutPart(a.trace(t.Context()), target, body, size); err == nil {
+		t.Fatal("expected a refused upload")
+	}
+	if got, ok := a.observed(a.sent.Load()); !ok || got != size {
+		t.Fatalf("after response: delivered %d, measured %t", got, ok)
+	}
+	p.finishAttempt(a, false)
+	if p.finishedDelivered != size || p.accepted != 0 {
+		t.Fatalf("delivered %d, accepted %d", p.finishedDelivered, p.accepted)
+	}
+}
+
 func TestUploadTraceThroughEarlyHints(t *testing.T) {
 	t.Parallel()
 	requireUploadTraceCounters(t)
