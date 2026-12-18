@@ -144,7 +144,7 @@ func (r *runner) uploadFiles(ctx context.Context, todo []*fileState) error {
 	for _, f := range todo {
 		total += f.layout.CiphertextSize - f.acknowledgedBytes()
 	}
-	r.progress.begin("uploading", len(todo), total)
+	r.progress.begin(uploadPhase, len(todo), total)
 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -370,8 +370,12 @@ func (r *runner) sendPart(ctx context.Context, f *fileState, part int, digest [3
 			progress: r.progress,
 			now:      r.now,
 		}
-		ack, err := r.tr.PutPart(ctx, target, io.TeeReader(body, io.MultiWriter(crc, traffic)), sealer.Len())
-		if srcErr := src.failure(); srcErr != nil {
+		requestBody := io.TeeReader(body, io.MultiWriter(crc, traffic))
+		r.progress.startAttempt(traffic)
+		ack, err := r.tr.PutPart(traffic.trace(ctx), target, requestBody, sealer.Len())
+		srcErr := src.failure()
+		r.progress.finishAttempt(traffic, err == nil && srcErr == nil)
+		if srcErr != nil {
 			return partResult{}, srcErr
 		}
 		if err == nil {
@@ -423,6 +427,8 @@ type partTraffic struct {
 	progress *progress
 	now      func() time.Time
 	sent     atomic.Int64
+	route    partRoute    // guarded by progress.mu
+	probe    *socketProbe // guarded by progress.mu
 
 	mu      sync.Mutex
 	last    time.Time     // the latest read of the body
@@ -439,7 +445,6 @@ func (p *partTraffic) Write(b []byte) (int, error) {
 	p.mu.Unlock()
 	p.sent.Add(int64(len(b)))
 	p.file.sent.Add(int64(len(b)))
-	p.progress.addSent(int64(len(b)))
 	return len(b), nil
 }
 
