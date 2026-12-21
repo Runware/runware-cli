@@ -205,42 +205,46 @@ func (e AppStatus) Valid() bool {
 
 // Defines values for AuditLogAction.
 const (
-	AuditLogActionAppBuildDelete            AuditLogAction = "app.build.delete"
-	AuditLogActionAppCreate                 AuditLogAction = "app.create"
-	AuditLogActionAppDelete                 AuditLogAction = "app.delete"
-	AuditLogActionAppDeploy                 AuditLogAction = "app.deploy"
-	AuditLogActionAppFavorite               AuditLogAction = "app.favorite"
-	AuditLogActionAppResume                 AuditLogAction = "app.resume"
-	AuditLogActionAppStop                   AuditLogAction = "app.stop"
-	AuditLogActionAppUpdate                 AuditLogAction = "app.update"
-	AuditLogActionAppVersionDelete          AuditLogAction = "app.version.delete"
-	AuditLogActionConnectorAttach           AuditLogAction = "connector.attach"
-	AuditLogActionConnectorCreate           AuditLogAction = "connector.create"
-	AuditLogActionConnectorDelete           AuditLogAction = "connector.delete"
-	AuditLogActionConnectorDetach           AuditLogAction = "connector.detach"
-	AuditLogActionConnectorTest             AuditLogAction = "connector.test"
-	AuditLogActionConnectorUpdate           AuditLogAction = "connector.update"
-	AuditLogActionEnvironmentCreate         AuditLogAction = "environment.create"
-	AuditLogActionEnvironmentDefaultsUpdate AuditLogAction = "environment.defaults.update"
-	AuditLogActionEnvironmentDelete         AuditLogAction = "environment.delete"
-	AuditLogActionEnvironmentUpdate         AuditLogAction = "environment.update"
-	AuditLogActionSecretAttach              AuditLogAction = "secret.attach"
-	AuditLogActionSecretBatchCreate         AuditLogAction = "secret.batch.create"
-	AuditLogActionSecretCopy                AuditLogAction = "secret.copy"
-	AuditLogActionSecretCreate              AuditLogAction = "secret.create"
-	AuditLogActionSecretDelete              AuditLogAction = "secret.delete"
-	AuditLogActionSecretDetach              AuditLogAction = "secret.detach"
-	AuditLogActionSecretUpdate              AuditLogAction = "secret.update"
-	AuditLogActionSourceComplete            AuditLogAction = "source.complete"
-	AuditLogActionSourceCreate              AuditLogAction = "source.create"
-	AuditLogActionSourceDelete              AuditLogAction = "source.delete"
-	AuditLogActionVariableDelete            AuditLogAction = "variable.delete"
-	AuditLogActionVariablePut               AuditLogAction = "variable.put"
-	AuditLogActionVolumeFilesRemove         AuditLogAction = "volume.files.remove"
-	AuditLogActionVolumeUpdate              AuditLogAction = "volume.update"
-	AuditLogActionVolumeUploadAbort         AuditLogAction = "volume.upload.abort"
-	AuditLogActionVolumeUploadComplete      AuditLogAction = "volume.upload.complete"
-	AuditLogActionVolumeUploadOpen          AuditLogAction = "volume.upload.open"
+	AuditLogActionAppBuildDelete             AuditLogAction = "app.build.delete"
+	AuditLogActionAppCreate                  AuditLogAction = "app.create"
+	AuditLogActionAppDelete                  AuditLogAction = "app.delete"
+	AuditLogActionAppDeploy                  AuditLogAction = "app.deploy"
+	AuditLogActionAppFavorite                AuditLogAction = "app.favorite"
+	AuditLogActionAppResume                  AuditLogAction = "app.resume"
+	AuditLogActionAppStop                    AuditLogAction = "app.stop"
+	AuditLogActionAppUpdate                  AuditLogAction = "app.update"
+	AuditLogActionAppVersionDelete           AuditLogAction = "app.version.delete"
+	AuditLogActionConnectorAttach            AuditLogAction = "connector.attach"
+	AuditLogActionConnectorCreate            AuditLogAction = "connector.create"
+	AuditLogActionConnectorDelete            AuditLogAction = "connector.delete"
+	AuditLogActionConnectorDetach            AuditLogAction = "connector.detach"
+	AuditLogActionConnectorTest              AuditLogAction = "connector.test"
+	AuditLogActionConnectorUpdate            AuditLogAction = "connector.update"
+	AuditLogActionEnvironmentCreate          AuditLogAction = "environment.create"
+	AuditLogActionEnvironmentDefaultsUpdate  AuditLogAction = "environment.defaults.update"
+	AuditLogActionEnvironmentDelete          AuditLogAction = "environment.delete"
+	AuditLogActionEnvironmentUpdate          AuditLogAction = "environment.update"
+	AuditLogActionSecretAttach               AuditLogAction = "secret.attach"
+	AuditLogActionSecretBatchCreate          AuditLogAction = "secret.batch.create"
+	AuditLogActionSecretCopy                 AuditLogAction = "secret.copy"
+	AuditLogActionSecretCreate               AuditLogAction = "secret.create"
+	AuditLogActionSecretDelete               AuditLogAction = "secret.delete"
+	AuditLogActionSecretDetach               AuditLogAction = "secret.detach"
+	AuditLogActionSecretUpdate               AuditLogAction = "secret.update"
+	AuditLogActionSourceComplete             AuditLogAction = "source.complete"
+	AuditLogActionSourceCreate               AuditLogAction = "source.create"
+	AuditLogActionSourceDelete               AuditLogAction = "source.delete"
+	AuditLogActionTelemetryDestinationDelete AuditLogAction = "telemetry.destination.delete"
+	AuditLogActionTelemetryDestinationPut    AuditLogAction = "telemetry.destination.put"
+	AuditLogActionVariableDelete             AuditLogAction = "variable.delete"
+	AuditLogActionVariablePut                AuditLogAction = "variable.put"
+	AuditLogActionVolumeCreate               AuditLogAction = "volume.create"
+	AuditLogActionVolumeDelete               AuditLogAction = "volume.delete"
+	AuditLogActionVolumeFilesRemove          AuditLogAction = "volume.files.remove"
+	AuditLogActionVolumeUpdate               AuditLogAction = "volume.update"
+	AuditLogActionVolumeUploadAbort          AuditLogAction = "volume.upload.abort"
+	AuditLogActionVolumeUploadComplete       AuditLogAction = "volume.upload.complete"
+	AuditLogActionVolumeUploadOpen           AuditLogAction = "volume.upload.open"
 )
 
 // Valid indicates whether the value is a known member of the AuditLogAction enum.
@@ -304,9 +308,17 @@ func (e AuditLogAction) Valid() bool {
 		return true
 	case AuditLogActionSourceDelete:
 		return true
+	case AuditLogActionTelemetryDestinationDelete:
+		return true
+	case AuditLogActionTelemetryDestinationPut:
+		return true
 	case AuditLogActionVariableDelete:
 		return true
 	case AuditLogActionVariablePut:
+		return true
+	case AuditLogActionVolumeCreate:
+		return true
+	case AuditLogActionVolumeDelete:
 		return true
 	case AuditLogActionVolumeFilesRemove:
 		return true
@@ -379,16 +391,17 @@ func (e AuditLogStatus) Valid() bool {
 
 // Defines values for AuditLogTargetType.
 const (
-	AuditLogTargetTypeApp          AuditLogTargetType = "app"
-	AuditLogTargetTypeBuild        AuditLogTargetType = "build"
-	AuditLogTargetTypeConnector    AuditLogTargetType = "connector"
-	AuditLogTargetTypeEnvironment  AuditLogTargetType = "environment"
-	AuditLogTargetTypeSecret       AuditLogTargetType = "secret"
-	AuditLogTargetTypeSource       AuditLogTargetType = "source"
-	AuditLogTargetTypeVariable     AuditLogTargetType = "variable"
-	AuditLogTargetTypeVersion      AuditLogTargetType = "version"
-	AuditLogTargetTypeVolume       AuditLogTargetType = "volume"
-	AuditLogTargetTypeVolumeUpload AuditLogTargetType = "volumeUpload"
+	AuditLogTargetTypeApp                  AuditLogTargetType = "app"
+	AuditLogTargetTypeBuild                AuditLogTargetType = "build"
+	AuditLogTargetTypeConnector            AuditLogTargetType = "connector"
+	AuditLogTargetTypeEnvironment          AuditLogTargetType = "environment"
+	AuditLogTargetTypeSecret               AuditLogTargetType = "secret"
+	AuditLogTargetTypeSource               AuditLogTargetType = "source"
+	AuditLogTargetTypeTelemetryDestination AuditLogTargetType = "telemetryDestination"
+	AuditLogTargetTypeVariable             AuditLogTargetType = "variable"
+	AuditLogTargetTypeVersion              AuditLogTargetType = "version"
+	AuditLogTargetTypeVolume               AuditLogTargetType = "volume"
+	AuditLogTargetTypeVolumeUpload         AuditLogTargetType = "volumeUpload"
 )
 
 // Valid indicates whether the value is a known member of the AuditLogTargetType enum.
@@ -405,6 +418,8 @@ func (e AuditLogTargetType) Valid() bool {
 	case AuditLogTargetTypeSecret:
 		return true
 	case AuditLogTargetTypeSource:
+		return true
+	case AuditLogTargetTypeTelemetryDestination:
 		return true
 	case AuditLogTargetTypeVariable:
 		return true
@@ -722,6 +737,7 @@ func (e OidcConnectorTestStatus) Valid() bool {
 // Defines values for SecretType.
 const (
 	Generic            SecretType = "generic"
+	SecretTypeOtlp     SecretType = "otlp"
 	SecretTypeRegistry SecretType = "registry"
 )
 
@@ -729,6 +745,8 @@ const (
 func (e SecretType) Valid() bool {
 	switch e {
 	case Generic:
+		return true
+	case SecretTypeOtlp:
 		return true
 	case SecretTypeRegistry:
 		return true
@@ -812,6 +830,66 @@ func (e TaskStatus) Valid() bool {
 	case TaskStatusFailed:
 		return true
 	case TaskStatusPending:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TelemetryDestinationError.
+const (
+	TelemetryDestinationErrorAddressRefused        TelemetryDestinationError = "address_refused"
+	TelemetryDestinationErrorCredentialsUnreadable TelemetryDestinationError = "credentials_unreadable"
+	TelemetryDestinationErrorFailed                TelemetryDestinationError = "failed"
+	TelemetryDestinationErrorRejected              TelemetryDestinationError = "rejected"
+	TelemetryDestinationErrorUnreachable           TelemetryDestinationError = "unreachable"
+)
+
+// Valid indicates whether the value is a known member of the TelemetryDestinationError enum.
+func (e TelemetryDestinationError) Valid() bool {
+	switch e {
+	case TelemetryDestinationErrorAddressRefused:
+		return true
+	case TelemetryDestinationErrorCredentialsUnreadable:
+		return true
+	case TelemetryDestinationErrorFailed:
+		return true
+	case TelemetryDestinationErrorRejected:
+		return true
+	case TelemetryDestinationErrorUnreachable:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TelemetryDestinationKind.
+const (
+	TelemetryDestinationKindOtlp TelemetryDestinationKind = "otlp"
+)
+
+// Valid indicates whether the value is a known member of the TelemetryDestinationKind enum.
+func (e TelemetryDestinationKind) Valid() bool {
+	switch e {
+	case TelemetryDestinationKindOtlp:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TelemetryDestinationTestStatus.
+const (
+	TelemetryDestinationTestStatusFailed TelemetryDestinationTestStatus = "failed"
+	TelemetryDestinationTestStatusOk     TelemetryDestinationTestStatus = "ok"
+)
+
+// Valid indicates whether the value is a known member of the TelemetryDestinationTestStatus enum.
+func (e TelemetryDestinationTestStatus) Valid() bool {
+	switch e {
+	case TelemetryDestinationTestStatusFailed:
+		return true
+	case TelemetryDestinationTestStatusOk:
 		return true
 	default:
 		return false
@@ -1381,7 +1459,7 @@ func (e GetMetricSeriesParamsStatusClass) Valid() bool {
 
 // App defines model for App.
 type App struct {
-	// ActiveVersionId The version pinned as the rollout target. A create leaves it null until that rollout completes. An environment-variable or configuration change moves it when that request is accepted and the image is deployable. `POST /v1/apps/{appId}/deploy` moves it when that request is accepted. Workers of the pinned version are not necessarily answering yet; `runtime.answeringVersionId` names the version that is. An `appSource` update moves it only when that rollout completes. If the roll of a live app fails, it is restored to the version that kept serving. It does not mean a worker of this version is answering tasks. See `AppEvent`.
+	// ActiveVersionId The version pinned as the rollout target. A create leaves it null until that rollout completes. An environment-variable or configuration change moves it when that request is accepted and the image is deployable. `POST /v1/apps/{appId}/deploy` moves it when that request is accepted. Workers of the pinned version are not necessarily answering yet; `runtime.answeringVersionId` names the version that is. An `appSource` update moves it only when that rollout completes. A failed roll can restore the previous pin without confirming which version is serving. It does not mean a worker of this version is answering tasks. See `AppEvent`.
 	ActiveVersionId *openapi_types.UUID `json:"activeVersionId,omitempty"`
 
 	// AppId Immutable app identifier. Unique among the authenticated organization's live apps in one environment: it cannot be changed after creation, it becomes available again once the app it named reaches `deleted`, and the same id may run once in each environment as a separate copy.
@@ -1460,19 +1538,19 @@ type AppCreate struct {
 	// Each key must satisfy `EnvironmentVariableName`. POSIX-style, at most 128 characters. OpenAPI 3.0 cannot constrain map keys, so a bad one is rejected by the server rather than by the schema. Keys must also not collide with a secret's injected env var name on the same app (see `attachAppSecret`).
 	EnvironmentVariables *map[string]string `json:"environmentVariables,omitempty"`
 
-	// Mounts The app's caches (`kind: cache`) and the Shared Volumes of its environment mounted read-only into its workers (`kind: volume`). Each worker mounts a Volume's latest files as of its creation. These entries and the deprecated `volumes` share the 30-entry limit and path rules. Cache entries are generally available. Beta: `kind: volume` entries need Shared Volumes enabled for the organization, and may change before general availability. Without Shared Volume beta access, an array with a `kind: volume` entry is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`; an array of caches, or an empty one, is accepted. A `kind: volume` entry without `name` is refused with `422` pointing at `/mounts/<n>/name`, and a cache with `name` or `readOnly` with `422` pointing at that field. A mount with `readOnly: false` is refused with `422` pointing at `/mounts/<n>/readOnly`; a mount of a missing or deleted Volume, or of one that has never had files, with `422` pointing at `/mounts/<n>/name`; a mount path that conflicts with another entry with `422` pointing at `/mounts/<n>/mountPath`; Shared Volume entries on a GPU type whose workers cannot mount Shared Volumes with `422` pointing at `/mounts`. Mounts whose Volumes' latest files exceed `maxMountedBytesPerAppVersion` are refused with `409` type `volume-limit-exceeded`. A checkpoint is restored only on the same mounted files, paths and modes; otherwise the worker cold-starts.
+	// Mounts The app's caches (`kind: cache`) and the Shared Volumes of its environment mounted read-only into its workers (`kind: volume`). Each worker mounts a Volume's latest files as of its creation. These entries and the deprecated `volumes` share the 30-entry limit and path rules. Cache entries are generally available. Beta: `kind: volume` entries may change before general availability. Without Shared Volume access (an organization that is not active), an array with a `kind: volume` entry is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`; an array of caches, or an empty one, is accepted. A `kind: volume` entry without `name` is refused with `422` pointing at `/mounts/<n>/name`, and a cache with `name` or `readOnly` with `422` pointing at that field. A mount with `readOnly: false` is refused with `422` pointing at `/mounts/<n>/readOnly`; a mount of a missing or deleted Volume, or of one that has never had files, with `422` pointing at `/mounts/<n>/name`; a mount path that conflicts with another entry with `422` pointing at `/mounts/<n>/mountPath`; Shared Volume entries on a GPU type whose workers cannot mount Shared Volumes with `422` pointing at `/mounts`. Mounts whose Volumes' latest files exceed `maxMountedBytesPerAppVersion` are refused with `409` type `volume-limit-exceeded`. A checkpoint is restored only on the same mounted files, paths and modes; otherwise the worker cold-starts.
 	//
 	//
 	// Example: [{"kind":"volume","mountPath":"/mnt/models","name":"model-weights"},{"kind":"cache","mountPath":"/root/.cache/huggingface"}]
 	Mounts *[]VolumeMount `json:"mounts,omitempty"`
 
-	// Regions Where the app runs. Omitted is `["global"]`. A named region places every worker there, on a pool of `configuration.gpuType` in that region. A code the organization may not use returns `422` pointing at `/regions/0`, and a GPU type with no pool in the region returns `422` that names both. A `global` app runs in the region of the pool `configuration.gpuType` resolves to at create: among the admitted pools of the type that can run `configuration.gpusPerWorker`, a pool pinned to that count comes first, then the pool's priority, then its name. So the region can depend on `gpusPerWorker` as well as the type. `configuration.fallbackGpuType` does not take part in that choice. The app stays in that region: its fallback GPU type, and a later change of GPU type, resolve there. A pool can belong to no region; a `global` app placed on one runs in no region, and only types with a pool in no region resolve for it, the detail then reading `has no pool outside every region`.
+	// Regions Where the app runs. Omitted is `["global"]`. A named region places every worker there, on a pool of `configuration.gpuType` in that region. A code the organization may not use returns `422` pointing at `/regions/0`, and a GPU type with no pool in the region returns `422` that names both. A `global` app runs in the region of the pool `configuration.gpuType` resolves to at create: among the admitted pools of the type in a region the organization may use (those `GET /v1/regions` lists) that can run `configuration.gpusPerWorker`, a pool pinned to that count comes first, then the pool's priority, then its name. So the region can depend on `gpusPerWorker` as well as the type. `configuration.fallbackGpuType` does not take part in that choice. The app stays in that region: its fallback GPU type, and a later change of GPU type, resolve there. A pool can belong to no region; a `global` app placed on one runs in no region, and only types with a pool in no region resolve for it, the detail then reading `has no pool outside every region`.
 	Regions *AppRegions `json:"regions,omitempty"`
 
-	// Secrets Existing secrets of this app's environment to attach to it, with an optional env-var name override per entry. This is the app's initial attachment set, so the first rollout carries the values into the worker. The secret must already exist and be `active`. This route does not create one. An unknown or inactive name returns `422` typed `secret-not-found`, and `errors[]` points at that entry's `secretName`. A `registry` secret returns `422` `secret-not-attachable`. Shape matches `POST /apps/{appId}/secrets` so create and attach share one contract. Each injected name must not collide with a key in `environmentVariables`. See `SecretAttach`. Each secret can also be attached to at most 25 deployments total, shared with every other route that attaches it. An entry that would push a secret past that returns `422`.
+	// Secrets Existing secrets of this app's environment to attach to it, with an optional env-var name override per entry. This is the app's initial attachment set, so the first rollout carries the values into the worker. The secret must already exist and be `active`. This route does not create one. An unknown or inactive name returns `422` typed `secret-not-found`, and `errors[]` points at that entry's `secretName`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`. Shape matches `POST /apps/{appId}/secrets` so create and attach share one contract. Each injected name must not collide with a key in `environmentVariables`. See `SecretAttach`. Each secret can also be attached to at most 25 deployments total, shared with every other route that attaches it. An entry that would push a secret past that returns `422`.
 	Secrets *[]SecretAttach `json:"secrets,omitempty"`
 
-	// Volumes Deprecated: declare caches in `mounts` with `kind: cache` instead. This list declares the same caches and keeps working: its entries and the `mounts` entries are judged as one set, its refusals keep pointing at `/volumes/<n>`, and the reads return its caches as `kind: cache` entries of `mounts`. Caches: node-local directories bind-mounted through the checkpointer into the sandboxed application. Use them for weights and other files the application downloads at runtime and that must stay outside the checkpointed root filesystem. A cache belongs to one node; `AppVolume` says what it keeps. For files uploaded ahead of time that every worker reads, mount a Shared Volume instead. Paths must be unique and non-overlapping. The set is frozen into each immutable app version.
+	// Volumes Deprecated: declare caches in `mounts` with `kind: cache` instead. This list declares the same caches and keeps working: its entries and the `mounts` entries are judged as one set, its refusals keep pointing at `/volumes/<n>`, and the reads return its caches as `kind: cache` entries of `mounts`. Caches: node-local directories bind-mounted through the checkpointer into the sandboxed application. Use them for weights and other files the application downloads at runtime and that must stay outside the checkpointed root filesystem. A cache belongs to one node; `AppVolume` says what it keeps. For files uploaded ahead of time that every worker reads, mount a Shared Volume instead. Paths must be unique and non-overlapping. The cache paths are fixed when each app version is created.
 	// Deprecated: this property has been marked as deprecated upstream, but no `x-deprecated-reason` was set
 	Volumes *[]AppVolume `json:"volumes,omitempty"`
 }
@@ -1487,7 +1565,7 @@ type AppCreate struct {
 //
 // `version N deployed; app is active` means the rollout activated. When the keep-warm floor is 0 it is written when the apply is accepted. A worker that is already running is replaced then: the rolling update starts the new worker at once, and the old one keeps answering until the new one is ready. With no worker running there is no old process for a task to reach, and the first task is what starts one. When the floor is above 0 it is written once that many workers of version N can serve. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued.
 //
-// A failed roll records `deploy of version N failed (…); the previous version keeps serving` or `deploy of version N failed (…); app marked failed`. After the first, `activeVersionId` names the version that kept serving. A platform re-render records `Platform runtime updated; version unchanged.` or `Platform runtime update did not become ready; version unchanged.`
+// A failed-roll event reports `deploy of version N failed (…); the previous version keeps serving` when the app keeps or restores the previous version, even with zero workers. This describes the rollout outcome, not worker readiness. See `runtime.servingWorkers` for the observed worker count. It reports `deploy of version N failed (…); app marked failed` when the app moved to failed. When neither outcome is confirmed, the event reports only `deploy of version N failed (…)`. A platform re-render records `Platform runtime updated; version unchanged.` or `Platform runtime update did not become ready; version unchanged.`
 //
 // Which process can answer is on `GET /v1/apps/{appId}/workers?versionId=all`. The default workers page follows `activeVersionId` and hides an older version that is still running. Which version is answering is `runtime.answeringVersionId` on the app. A secret or connector change does not change the version. `createdAt` on a worker is when its row was recorded. It is not proof the new secret or connector is serving: the accept event precedes the template apply, so a worker created after it can still be on the previous configuration.
 type AppEvent struct {
@@ -1713,7 +1791,7 @@ type AppSummary struct {
 }
 
 // AppUpdate Updates one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Lifecycle transitions (stop/resume/delete/deploy) use their dedicated operations.
-// A successful configuration or `environmentVariables` update records a new version carrying the updated values and the same image. Those values are the stored configuration and environment variables, which a successful deploy does not replace with the deployed snapshot. The image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app can take one (`active`, `initializing`, or `failed` which becomes `initializing`). If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. A name-only update records a version and does not pin. If the roll of a live app fails, `activeVersionId` is restored so the field keeps naming the running configuration. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`.
+// A successful configuration or `environmentVariables` update records a new version carrying the updated values and the same image. Those values are the stored configuration and environment variables, which a successful deploy does not replace with the deployed snapshot. The image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app can take one (`active`, `initializing`, or `failed` which becomes `initializing`). If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. A name-only update records a version and does not pin. A failed roll can restore the previous `activeVersionId` without confirming which version is serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`.
 // `appSource` starts a build and records version N+1 with a new image. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue rolls that version once the build is ready. `activeVersionId` moves only then. A builder rejection leaves the app on its current version. After accept, a late overlay race leaves the new version recorded and the previous attachments in place.
 // `secrets` replaces the attachment set. A secrets-only change records a version and does not pin it, and this field does not roll the workload. The set is stored on the app. A rollout unseals each attached value into the worker environment. Endpoints are not a field of this contract at all: the set belongs to the app source, so it changes only when a new version with a new source builds and deploys, and an unknown `endpoints` field is rejected like any other.
 type AppUpdate struct {
@@ -1729,17 +1807,17 @@ type AppUpdate struct {
 	// EnvironmentVariables Replaces the app's environment variables. Keys are the variable names, values are the values. A key absent from the map is deleted. A null value omits that key from the new set. Write values literally: do not use `$(NAME)` or `$$` in a value, as the platform does not guarantee how it treats either sequence. The resolved map is snapshotted onto the version this update records. When the copied image is deployable the update pins and rolls, the same as a configuration change.
 	EnvironmentVariables *map[string]*string `json:"environmentVariables,omitempty"`
 
-	// Mounts Replaces the app's Shared Volume mounts (`kind: volume`) in the version this update records, which then rolls out as a configuration change does. Omitted keeps the mounts of the version the update copies; with Shared Volume access, an array without a `kind: volume` entry, such as an empty one, removes them. Caches are set at create: the version keeps its caches whatever this array holds, a `kind: cache` entry it already has is accepted, and one it does not have is refused with `422` pointing at `/mounts/<n>/mountPath`. Leaving out a cache the version has does not remove it: the update succeeds, and every worker of the new version still mounts that cache. Beta: `kind: volume` entries need Shared Volumes enabled for the organization, and may change before general availability. Without Shared Volume beta access, an array with a `kind: volume` entry is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`. An empty array is accepted without access, so an app whose organization lost access can remove its mounts. Without access, an array of caches alone, such as the `mounts` an app read returns then, keeps the Shared Volume mounts instead: the update, its checks before a build included, is judged as one without `mounts`, so one that rolls them out is refused with `409`. Refusals are those of `AppCreate.mounts`, judged against the caches (`volumes`) the new version keeps, except that the `409` for `maxMountedBytesPerAppVersion` answers only an update that makes its version current, or a source update when it records the version before its build; an update copied onto a build that is not ready is checked by the deploy that makes it current. An update that keeps mounts of a Volume deleted since is refused with `422` pointing at `/mounts`; send `mounts` to replace them. An update without `mounts` that moves `gpuType` or `gpusPerWorker` to one whose workers cannot mount Shared Volumes, while the app keeps mounts, is refused with `422` pointing at that field; one that changes neither but changes other configuration, the environment variables or `appSource`, while the app keeps mounts its GPU type's workers cannot mount, is refused with `409`. An update that makes a version with mounts current while Shared Volumes are not available to the organization is refused with `409`.
+	// Mounts Replaces the app's Shared Volume mounts (`kind: volume`) in the version this update records, which then rolls out as a configuration change does. Omitted keeps the mounts of the version the update copies; with Shared Volume access, an array without a `kind: volume` entry, such as an empty one, removes them. Caches are set at create: the version keeps its caches whatever this array holds, a `kind: cache` entry it already has is accepted, and one it does not have is refused with `422` pointing at `/mounts/<n>/mountPath`. Leaving out a cache the version has does not remove it: the update succeeds, and every worker of the new version still mounts that cache. Beta: `kind: volume` entries may change before general availability. Without Shared Volume access (an organization that is not active), an array with a `kind: volume` entry is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`. An empty array is accepted without access, so an app whose organization lost access can remove its mounts. Without access, an array of caches alone, such as the `mounts` an app read returns then, keeps the Shared Volume mounts instead: the update, its checks before a build included, is judged as one without `mounts`, so one that rolls them out is refused with `409`. Refusals are those of `AppCreate.mounts`, judged against the caches (`volumes`) the new version keeps, except that the `409` for `maxMountedBytesPerAppVersion` answers only an update that makes its version current, or a source update when it records the version before its build; an update copied onto a build that is not ready is checked by the deploy that makes it current. An update that keeps mounts of a Volume deleted since is refused with `422` pointing at `/mounts`; send `mounts` to replace them. An update without `mounts` that moves `gpuType` or `gpusPerWorker` to one whose workers cannot mount Shared Volumes, while the app keeps mounts, is refused with `422` pointing at that field; one that changes neither but changes other configuration, the environment variables or `appSource`, while the app keeps mounts its GPU type's workers cannot mount, is refused with `409`. An update that makes a version with mounts current while Shared Volumes are not available to the organization is refused with `409`.
 	Mounts *[]VolumeMount `json:"mounts,omitempty"`
 
 	// Regions Pins a `global` app to the region it runs in, named as its one entry. A `global` app's `regions` does not show that region; a `422` for another region names it. The pin moves nothing: on its own it records no version and restarts no worker. A pin cannot be undone. Sending the app's current `regions` changes nothing. More than one entry returns `422` pointing at `/regions/1`. Any other change returns `422` pointing at `/regions/0`: back to `global`, another region than the one the app runs in (create a new app to move it), a region the organization may not use, an app that runs in no region, or a region the app cannot be pinned to yet. A pin together with `appSource` returns `422`; send it in its own update.
 	Regions *AppRegions `json:"regions,omitempty"`
 
-	// Secrets Replaces the app's secret attachments. Same `SecretAttach` shape as create and `POST /apps/{appId}/secrets`. An unknown or inactive name returns `422` typed `secret-not-found`, and `errors[]` points at that entry's `secretName`. A `registry` secret returns `422` `secret-not-attachable`. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name. A secrets-only change records a version and does not pin it. This field does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves. An app holds at most 100 environment bindings in total. This array cannot exceed that ceiling on its own. Each individual secret can also be attached to at most 25 deployments total, shared with every other route that attaches it.
+	// Secrets Replaces the app's secret attachments. Same `SecretAttach` shape as create and `POST /apps/{appId}/secrets`. An unknown or inactive name returns `422` typed `secret-not-found`, and `errors[]` points at that entry's `secretName`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name. A secrets-only change records a version and does not pin it. This field does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves. An app holds at most 100 environment bindings in total. This array cannot exceed that ceiling on its own. Each individual secret can also be attached to at most 25 deployments total, shared with every other route that attaches it.
 	Secrets *[]SecretAttach `json:"secrets,omitempty"`
 }
 
-// AppVolume A cache: a node-local directory, not a Shared Volume. The app's workers on one node share it, so two of them can write to it at the same time, and a worker that restarts on that node finds it again. No other node sees it, and it is not durable: the platform can clear it, so the application must be able to fill it again.
+// AppVolume A cache: a node-local directory, not a Shared Volume. The app's workers on one node share it, so two of them can write to it at the same time, and a worker that restarts on that node finds it again. A node normally keeps the cache while the app exists. After the app is deleted and the platform has verified that its workers are gone, the platform deletes the cache. If a node needs disk space, the platform can also delete the cache from that node when the app has not run there for some time. The next worker of the app on that node then starts with an empty cache, so the application must download or rebuild its files again. No other node sees it, and it is not durable: a worker placed on another node, or on a replaced node, starts with an empty cache, so the application must be able to fill it again. The application must not keep the only copy of any data in a cache.
 type AppVolume struct {
 	// MountPath Absolute path exposed inside the sandboxed application. The path is the cache's stable identity and is mirrored below the app's node-local data directory. Root, duplicate, and overlapping paths are rejected. Each path component (the text between `/` separators) is at most 255 bytes, the filesystem NAME_MAX the mirrored node directory must satisfy. `/data/liquid-components`, `/data/liquid-large-data`, `/var/run/secrets/runware/oidc` and `/wheels` are reserved by the platform: a path on one, under one (`/data/liquid-components/models`) or over one (`/data`) is rejected with `422`. A path that only shares a string prefix with one, such as `/data/liquid-components-x`, is accepted.
 	MountPath string `json:"mountPath"`
@@ -1755,7 +1833,7 @@ type AuditLog struct {
 	// ClientAddress The caller's IP address. Omitted when it is not known.
 	ClientAddress *string `json:"clientAddress,omitempty"`
 
-	// Detail The non-secret change, under the names and in the shapes this API uses for the fields. A changed field is `{"from": …, "to": …}`, with configuration fields under `configuration`. An app update that rolls a new version names it under `versionNumber`, even when no field changed. A build delete that cancels an in-flight build records the status it left the build in under `status`, as a plain value. A secret write names the secret and records that its value changed, never the value. A denied entry carries the refusal under `refusal`.
+	// Detail The non-secret change, under the names and in the shapes this API uses for the fields. A changed field is `{"from": …, "to": …}`, with configuration fields under `configuration`. An app update that rolls a new version names it under `versionNumber`, even when no field changed. A build delete that cancels an in-flight build records the status it left the build in under `status`, as a plain value. A secret write names the secret and records that its value changed, never the value. A Volume create records the new Volume's `id` and, when set, its `description`; a Volume delete records its `id`. The `id` tells the Volume from another that held the name. A denied entry carries the refusal under `refusal`.
 	Detail map[string]interface{} `json:"detail"`
 
 	// Environment The environment the write was scoped to. Omitted when it had none.
@@ -1819,6 +1897,7 @@ type AuditLogTarget struct {
 	// the new name. `volumeUpload` names an upload session by its id; on a
 	// `volume.files.remove` row it is the request's `removalId`, which
 	// `GET /v1/volumes/{volumeName}/uploads/{uploadId}` does not find (`404`).
+	// `telemetryDestination` names a telemetry destination by its kind.
 	Type AuditLogTargetType `json:"type"`
 }
 
@@ -1826,6 +1905,7 @@ type AuditLogTarget struct {
 // the new name. `volumeUpload` names an upload session by its id; on a
 // `volume.files.remove` row it is the request's `removalId`, which
 // `GET /v1/volumes/{volumeName}/uploads/{uploadId}` does not find (`404`).
+// `telemetryDestination` names a telemetry destination by its kind.
 type AuditLogTargetType string
 
 // Build Details of a build. Both source types build, and `source.type` says which pipeline ran: a `code` submission or a customer's own wrapper Dockerfile. Phase lists differ by `source.type`, so never assume a fixed one. `listBuilds` and `getBuild` return this same shape.
@@ -2292,7 +2372,7 @@ type GpuType struct {
 	// Name Example: H100
 	Name string `json:"name"`
 
-	// Pricing The price currently in effect, the most recent price whose effectiveFrom is not in the future. The Runware principal can read the full price history, including scheduled future changes, from `GET /v1/gpu-types/{gpuTypeId}/prices`.
+	// Pricing The price currently in effect, the most recent price whose effectiveFrom is not in the future. An API key from the Runware platform organization is required to read the full price history, including scheduled future changes, from `GET /v1/gpu-types/{gpuTypeId}/prices`.
 	Pricing GpuPricing `json:"pricing"`
 
 	// Regions Region codes where this GPU type's admitted pools serve at least one `gpusPerWorker` count, sorted by code. These use the region catalog's codes; `global` leaves placement to the platform and is omitted. A pool outside every region adds no code. An empty array means no named region has such a pool for this type; it may still serve a `global` app. This lists pool membership, not free capacity or the caller's region access. Intersect with `GET /v1/regions` to find regions the caller may use. `gpusPerWorker` is the union over all of the type's admitted pools, so a listed region can still refuse a listed count that only pools in another region serve. Both fields can lag a pool change by up to 30 seconds; create reads the pools live.
@@ -2534,7 +2614,7 @@ type ProblemDetails struct {
 	// Example: /v1/apps/img-gen
 	Instance *string `json:"instance,omitempty"`
 
-	// Limit The violated Shared Volume limit on a volume-limit-exceeded conflict.
+	// Limit The violated Shared Volume limit on a volume-limit-exceeded conflict. `maxVolumeBytes` is one Volume's logical size, whose cap is `maxMountedBytesPerAppVersion`; `retainedBytes` is the content the organization retains, whose cap, `maxRetainedBytes`, is not among the Volume limits (see the upload declaration); any other value names a field of the Volume limits.
 	Limit *string `json:"limit,omitempty"`
 
 	// RequestId Extension member. Correlation id for this request, echoed in the `X-Request-Id` response header. Quote it when reporting problems.
@@ -2664,7 +2744,10 @@ type Secret struct {
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
 
 	// Environment The environment the secret belongs to; set at creation and never changed.
-	Environment EnvironmentName    `json:"environment"`
+	Environment EnvironmentName `json:"environment"`
+
+	// HeaderNames The HTTP header names an `otlp` secret holds, in canonical form and sorted. Absent on every other type. The values are never returned.
+	HeaderNames *[]string          `json:"headerNames,omitempty"`
 	Id          openapi_types.UUID `json:"id"`
 
 	// Metadata Optional opaque metadata associated with the secret.
@@ -2674,7 +2757,7 @@ type Secret struct {
 	// Names the platform sets in the worker's environment (for example `RUNTIME`, `DISABLE_NGINX`, `MLFLOW_MODELS_WORKERS`, `UVICORN_HOST`) are rejected with `422`: an accepted collision would replace a platform value the app depends on, be silently dropped in its favour, or reach the app under a name the platform uses for its own value, with no error anywhere. Same guard as plain environment variables. Enforced by the server (not expressible as a pattern here).
 	Name SecretName `json:"name"`
 
-	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
+	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`). `otlp` holds the HTTP headers an OTLP telemetry destination is sent. Its value is a JSON object of 1 to 16 keys. Each key is `OTEL_HEADER_` followed by the header name, and each value is that header's non-empty value: `{"OTEL_HEADER_api-key": "..."}`. A value is `422` when it is not such an object, when a key lacks the prefix or does not name an HTTP header, when two keys name the same header in different case, when a value is not a string an HTTP header can carry, or when a key names a header the platform or the connection sets: `Connection`, `Content-Encoding`, `Content-Length`, `Content-Type`, `Expect`, `Host`, `Keep-Alive`, `Proxy-Authorization`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade` or `User-Agent`. An `otlp` secret is sealed under a platform key that only the telemetry forwarder can decrypt with, not under the organization's worker key, and it cannot be attached to an app (`422` `secret-not-attachable`), so its value never reaches a worker. The platform keeps the header names beside the ciphertext.
 	Type      SecretType `json:"type"`
 	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
 }
@@ -2705,7 +2788,7 @@ type SecretApps struct {
 	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
 }
 
-// SecretAttach Attach a secret of the app's environment to the app. The resolved name (`envVarName`, or `secretName` when omitted) is the environment variable the secret is injected as, and the next rollout carries the value into the worker. It must be unique among this app's secret attaches and must not collide with a plain environment variable key on the same app. Both reach the app as environment variables. Only one value can reach the app under a name. Reserved platform names are rejected as on `SecretName`. A `registry` secret is refused with `422` `secret-not-attachable`.
+// SecretAttach Attach a secret of the app's environment to the app. The resolved name (`envVarName`, or `secretName` when omitted) is the environment variable the secret is injected as, and the next rollout carries the value into the worker. It must be unique among this app's secret attaches and must not collide with a plain environment variable key on the same app. Both reach the app as environment variables. Only one value can reach the app under a name. Reserved platform names are rejected as on `SecretName`. A `registry` or `otlp` secret is refused with `422` `secret-not-attachable`.
 type SecretAttach struct {
 	// EnvVarName Environment variable name the secret is injected as. Omit or null to use `secretName`. The server resolves and stores the final name. Same reserved-name rules as `SecretName` (`422` if reserved). The resolved name must also not collide with a plain environment variable key on this app (`422`).
 	EnvVarName *EnvironmentVariableName `json:"envVarName,omitempty"`
@@ -2723,7 +2806,10 @@ type SecretAttachment struct {
 	EnvVarName *EnvironmentVariableName `json:"envVarName,omitempty"`
 
 	// Environment The environment the secret belongs to; set at creation and never changed.
-	Environment EnvironmentName    `json:"environment"`
+	Environment EnvironmentName `json:"environment"`
+
+	// HeaderNames The HTTP header names an `otlp` secret holds, in canonical form and sorted. Absent on every other type. The values are never returned.
+	HeaderNames *[]string          `json:"headerNames,omitempty"`
 	Id          openapi_types.UUID `json:"id"`
 
 	// Metadata Optional opaque metadata associated with the secret.
@@ -2733,7 +2819,7 @@ type SecretAttachment struct {
 	// Names the platform sets in the worker's environment (for example `RUNTIME`, `DISABLE_NGINX`, `MLFLOW_MODELS_WORKERS`, `UVICORN_HOST`) are rejected with `422`: an accepted collision would replace a platform value the app depends on, be silently dropped in its favour, or reach the app under a name the platform uses for its own value, with no error anywhere. Same guard as plain environment variables. Enforced by the server (not expressible as a pattern here).
 	Name SecretName `json:"name"`
 
-	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
+	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`). `otlp` holds the HTTP headers an OTLP telemetry destination is sent. Its value is a JSON object of 1 to 16 keys. Each key is `OTEL_HEADER_` followed by the header name, and each value is that header's non-empty value: `{"OTEL_HEADER_api-key": "..."}`. A value is `422` when it is not such an object, when a key lacks the prefix or does not name an HTTP header, when two keys name the same header in different case, when a value is not a string an HTTP header can carry, or when a key names a header the platform or the connection sets: `Connection`, `Content-Encoding`, `Content-Length`, `Content-Type`, `Expect`, `Host`, `Keep-Alive`, `Proxy-Authorization`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade` or `User-Agent`. An `otlp` secret is sealed under a platform key that only the telemetry forwarder can decrypt with, not under the organization's worker key, and it cannot be attached to an app (`422` `secret-not-attachable`), so its value never reaches a worker. The platform keeps the header names beside the ciphertext.
 	Type      SecretType `json:"type"`
 	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
 }
@@ -2770,22 +2856,25 @@ type SecretCreate struct {
 	// Names the platform sets in the worker's environment (for example `RUNTIME`, `DISABLE_NGINX`, `MLFLOW_MODELS_WORKERS`, `UVICORN_HOST`) are rejected with `422`: an accepted collision would replace a platform value the app depends on, be silently dropped in its favour, or reach the app under a name the platform uses for its own value, with no error anywhere. Same guard as plain environment variables. Enforced by the server (not expressible as a pattern here).
 	Name SecretName `json:"name"`
 
-	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
+	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`). `otlp` holds the HTTP headers an OTLP telemetry destination is sent. Its value is a JSON object of 1 to 16 keys. Each key is `OTEL_HEADER_` followed by the header name, and each value is that header's non-empty value: `{"OTEL_HEADER_api-key": "..."}`. A value is `422` when it is not such an object, when a key lacks the prefix or does not name an HTTP header, when two keys name the same header in different case, when a value is not a string an HTTP header can carry, or when a key names a header the platform or the connection sets: `Connection`, `Content-Encoding`, `Content-Length`, `Content-Type`, `Expect`, `Host`, `Keep-Alive`, `Proxy-Authorization`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade` or `User-Agent`. An `otlp` secret is sealed under a platform key that only the telemetry forwarder can decrypt with, not under the organization's worker key, and it cannot be attached to an app (`422` `secret-not-attachable`), so its value never reaches a worker. The platform keeps the header names beside the ciphertext.
 	Type SecretType `json:"type"`
 
 	// Value Plain-text value. Encrypted at rest by the platform. Capped at 64 KiB, Cloud KMS Encrypt's plaintext ceiling, and the reason the design needs no envelope encryption (ADR-019).
-	// `maxLength` is OpenAPI's string-length bound (character count), not a byte limit. Cloud KMS measures UTF-8 bytes, so the server also rejects a value whose UTF-8 encoding exceeds 65536 bytes with `422`, a rule this schema cannot express alone (multi-byte characters can pass `maxLength` and still overrun the KMS limit). A `registry` value is a Docker `config.json`; what that document may contain, and what `422` refuses, is on `SecretType`.
+	// `maxLength` is OpenAPI's string-length bound (character count), not a byte limit. Cloud KMS measures UTF-8 bytes, so the server also rejects a value whose UTF-8 encoding exceeds 65536 bytes with `422`, a rule this schema cannot express alone (multi-byte characters can pass `maxLength` and still overrun the KMS limit). A `registry` value is a Docker `config.json`, and an `otlp` value is a JSON object of headers; what each document may contain, and what `422` refuses, is on `SecretType`.
 	Value string `json:"value"`
 }
 
 // SecretListItem One secret on `GET /v1/secrets`. `appCount` is not part of `Secret`, so create and update responses stay metadata only.
 type SecretListItem struct {
-	// AppCount How many non-deleted apps in this environment attach the secret. A registry secret is not attachable, so its count is 0.
+	// AppCount How many non-deleted apps in this environment attach the secret. A registry or otlp secret is not attachable, so its count is 0.
 	AppCount  int32      `json:"appCount"`
 	CreatedAt *time.Time `json:"createdAt,omitempty"`
 
 	// Environment The environment the secret belongs to; set at creation and never changed.
-	Environment EnvironmentName    `json:"environment"`
+	Environment EnvironmentName `json:"environment"`
+
+	// HeaderNames The HTTP header names an `otlp` secret holds, in canonical form and sorted. Absent on every other type. The values are never returned.
+	HeaderNames *[]string          `json:"headerNames,omitempty"`
 	Id          openapi_types.UUID `json:"id"`
 
 	// Metadata Optional opaque metadata associated with the secret.
@@ -2795,7 +2884,7 @@ type SecretListItem struct {
 	// Names the platform sets in the worker's environment (for example `RUNTIME`, `DISABLE_NGINX`, `MLFLOW_MODELS_WORKERS`, `UVICORN_HOST`) are rejected with `422`: an accepted collision would replace a platform value the app depends on, be silently dropped in its favour, or reach the app under a name the platform uses for its own value, with no error anywhere. Same guard as plain environment variables. Enforced by the server (not expressible as a pattern here).
 	Name SecretName `json:"name"`
 
-	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
+	// Type Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`). `otlp` holds the HTTP headers an OTLP telemetry destination is sent. Its value is a JSON object of 1 to 16 keys. Each key is `OTEL_HEADER_` followed by the header name, and each value is that header's non-empty value: `{"OTEL_HEADER_api-key": "..."}`. A value is `422` when it is not such an object, when a key lacks the prefix or does not name an HTTP header, when two keys name the same header in different case, when a value is not a string an HTTP header can carry, or when a key names a header the platform or the connection sets: `Connection`, `Content-Encoding`, `Content-Length`, `Content-Type`, `Expect`, `Host`, `Keep-Alive`, `Proxy-Authorization`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade` or `User-Agent`. An `otlp` secret is sealed under a platform key that only the telemetry forwarder can decrypt with, not under the organization's worker key, and it cannot be attached to an app (`422` `secret-not-attachable`), so its value never reaches a worker. The platform keeps the header names beside the ciphertext.
 	Type      SecretType `json:"type"`
 	UpdatedAt *time.Time `json:"updatedAt,omitempty"`
 }
@@ -2804,7 +2893,7 @@ type SecretListItem struct {
 // Names the platform sets in the worker's environment (for example `RUNTIME`, `DISABLE_NGINX`, `MLFLOW_MODELS_WORKERS`, `UVICORN_HOST`) are rejected with `422`: an accepted collision would replace a platform value the app depends on, be silently dropped in its favour, or reach the app under a name the platform uses for its own value, with no error anywhere. Same guard as plain environment variables. Enforced by the server (not expressible as a pattern here).
 type SecretName = string
 
-// SecretType Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
+// SecretType Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`). `otlp` holds the HTTP headers an OTLP telemetry destination is sent. Its value is a JSON object of 1 to 16 keys. Each key is `OTEL_HEADER_` followed by the header name, and each value is that header's non-empty value: `{"OTEL_HEADER_api-key": "..."}`. A value is `422` when it is not such an object, when a key lacks the prefix or does not name an HTTP header, when two keys name the same header in different case, when a value is not a string an HTTP header can carry, or when a key names a header the platform or the connection sets: `Connection`, `Content-Encoding`, `Content-Length`, `Content-Type`, `Expect`, `Host`, `Keep-Alive`, `Proxy-Authorization`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade` or `User-Agent`. An `otlp` secret is sealed under a platform key that only the telemetry forwarder can decrypt with, not under the organization's worker key, and it cannot be attached to an app (`422` `secret-not-attachable`), so its value never reaches a worker. The platform keeps the header names beside the ciphertext.
 type SecretType string
 
 // SecretUpdate defines model for SecretUpdate.
@@ -2972,6 +3061,89 @@ type TaskInvocation struct {
 // TaskStatus `canceled` is a task canceled before any worker started it. It never ran, and it has no `output` or `error`.
 type TaskStatus string
 
+// TelemetryDestination defines model for TelemetryDestination.
+type TelemetryDestination struct {
+	CreatedAt time.Time `json:"createdAt"`
+
+	// Enabled Whether the platform pushes to the destination.
+	Enabled bool `json:"enabled"`
+
+	// Environment The environment that holds the secret.
+	Environment EnvironmentName `json:"environment"`
+
+	// HeaderNames The names of the headers the secret holds. The values are never returned.
+	HeaderNames []string `json:"headerNames"`
+
+	// Kind The protocol a telemetry destination speaks. `otlp` is OTLP over HTTP: metrics are sent to `{url}/v1/metrics` and logs to `{url}/v1/logs`.
+	Kind TelemetryDestinationKind `json:"kind"`
+
+	// LastError Why the latest push of metrics or of logs failed. Omitted while the latest push of each succeeded, and before the first.
+	LastError *TelemetryDestinationError `json:"lastError,omitempty"`
+
+	// LastSuccessAt When the destination last accepted a push or a test. Omitted until one succeeds.
+	LastSuccessAt *time.Time `json:"lastSuccessAt,omitempty"`
+
+	// SecretName The `otlp` secret whose headers are sent with every push.
+	SecretName SecretName `json:"secretName"`
+
+	// UpdatedAt When the destination's configuration last changed. A push result does not move it.
+	UpdatedAt time.Time `json:"updatedAt"`
+
+	// Url The destination's base URL. It must be `https` and printable ASCII, with no query, fragment or credentials in it. Write an international host name in its punycode form. The platform appends `/v1/metrics` and `/v1/logs`. A host that resolves to a private, loopback or link-local address is never dialed.
+	//
+	//
+	// Example: https://otlp.nr-data.net
+	Url TelemetryDestinationUrl `json:"url"`
+}
+
+// TelemetryDestinationError Why the latest push failed. The destination's response is never stored or returned.
+//
+//   - `credentials_unreadable`: the platform could not open the credentials secret.
+//   - `address_refused`: the URL's host resolved to an address the platform does not dial.
+//   - `unreachable`: the destination did not answer, or the platform refused its TLS certificate (expired, self-signed or for another host).
+//   - `rejected`: the destination answered with a `4xx` status, such as a refused credential.
+//   - `failed`: the destination answered with any other status that is not a success, such as a `5xx` or
+//     a redirect, which is never followed; or the platform could not build the request.
+type TelemetryDestinationError string
+
+// TelemetryDestinationKind The protocol a telemetry destination speaks. `otlp` is OTLP over HTTP: metrics are sent to `{url}/v1/metrics` and logs to `{url}/v1/logs`.
+type TelemetryDestinationKind string
+
+// TelemetryDestinationPut defines model for TelemetryDestinationPut.
+type TelemetryDestinationPut struct {
+	// Enabled Whether the platform pushes to the destination. `false` keeps the secret.
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// Environment The environment that holds the secret. `production` when omitted.
+	Environment *EnvironmentName `json:"environment,omitempty"`
+
+	// SecretName The `otlp` secret, in `environment`, whose headers are sent with every push.
+	SecretName SecretName `json:"secretName"`
+
+	// Url The destination's base URL. It must be `https` and printable ASCII, with no query, fragment or credentials in it. Write an international host name in its punycode form. The platform appends `/v1/metrics` and `/v1/logs`. A host that resolves to a private, loopback or link-local address is never dialed.
+	//
+	//
+	// Example: https://otlp.nr-data.net
+	Url TelemetryDestinationUrl `json:"url"`
+}
+
+// TelemetryDestinationTest defines model for TelemetryDestinationTest.
+type TelemetryDestinationTest struct {
+	// Error Why the test failed. Omitted when `status` is `ok`.
+	Error *TelemetryDestinationError `json:"error,omitempty"`
+
+	// Status `ok` when the destination accepted the test record, `failed` otherwise.
+	Status TelemetryDestinationTestStatus `json:"status"`
+}
+
+// TelemetryDestinationTestStatus `ok` when the destination accepted the test record, `failed` otherwise.
+type TelemetryDestinationTestStatus string
+
+// TelemetryDestinationUrl The destination's base URL. It must be `https` and printable ASCII, with no query, fragment or credentials in it. Write an international host name in its punycode form. The platform appends `/v1/metrics` and `/v1/logs`. A host that resolves to a private, loopback or link-local address is never dialed.
+//
+// Example: https://otlp.nr-data.net
+type TelemetryDestinationUrl = string
+
 // TriggeredBy Who performed an action: the authenticated user (JWT) or the API key. `kind` says which, so `id` (that actor's UUID) is resolvable to the right thing. `displayName` is its name captured at write time, so it renders as it was even if the user or key is later renamed. Used as `Build.triggeredBy` and `Version.author`.
 type TriggeredBy struct {
 	DisplayName string             `json:"displayName"`
@@ -3072,16 +3244,16 @@ type UsageSummary struct {
 	Total UsageBucket `json:"total"`
 }
 
-// Version An immutable record of what to deploy. One is created with the app and one on every update, so a rollout always names a version rather than reading configuration that may since have changed. `listVersions` and `getVersion` return this same shape. The version internally pins the exact image digest its build pushed, and everything the version references, the built image and the submitted source, is retained for the life of the version.
+// Version A numbered record of what to deploy. Its build supplies the endpoint paths and, for a container, the declared timeouts as it finishes. One is created with the app and one on every update, so a rollout always names a version rather than reading configuration that may since have changed. `listVersions` and `getVersion` return this same shape. The version internally pins the exact image digest its build pushed, and everything the version references, the built image and the submitted source, is retained for the life of the version.
 // Computed fields:
 //
 //   - `buildDurationMs` is the wall-clock duration of the build this version names.
 //     Null while the build is running or when no completion time is available. A
 //     config-only update carries the image, and therefore this duration, forward.
 //
-//   - `changes` is the structured diff against the previous version. Null on version 1
-//     (no predecessor). A name-only update still inserts a version. `changes` is then
-//     present with `imageChanged` false and no field diffs.
+//   - `changes` is the structured diff against the previous version number. Null on version 1
+//     (no predecessor). A name-only update still creates a version. It copies the image from the pinned version
+//     if there is one, so the image and settings can differ from the previous version number.
 type Version struct {
 	// AppId Immutable app identifier. Unique among the authenticated organization's live apps in one environment: it cannot be changed after creation, it becomes available again once the app it named reaches `deleted`, and the same id may run once in each environment as a separate copy.
 	AppId AppId `json:"appId"`
@@ -3095,7 +3267,7 @@ type Version struct {
 	// BuildId The build that produced this version's image. Both source types build. A `code` source bakes an image around a submitted codebase, a `container` source builds the customer's own wrapper Dockerfile. A version created by an update carries the image, and therefore this build, forward.
 	BuildId *openapi_types.UUID `json:"buildId,omitempty"`
 
-	// Changes Structured diff against the previous version number, not the version `activeVersionId` names. Null on version 1.
+	// Changes Structured diff against the previous version number, not the version `activeVersionId` names. Null on version 1. Endpoint and container timeout diffs depend on which build results have been recorded.
 	Changes   *VersionChanges `json:"changes,omitempty"`
 	CreatedAt time.Time       `json:"createdAt"`
 
@@ -3110,7 +3282,7 @@ type Version struct {
 	VersionNumber int32 `json:"versionNumber"`
 }
 
-// VersionChanges How this version differs from the previous version number, not from the version `activeVersionId` names. Environment-variable *values* never appear, only keys, so a secret-bearing env var cannot leak through the versions list. Numeric worker-config fields are rendered as decimal-free integer strings (the same spelling the event log uses). Empty collections are omitted: a name-only update is `{ "imageChanged": false }`.
+// VersionChanges How this version differs from the previous version number, not from the version `activeVersionId` names. `endpoints` is omitted when either version has a build with no recorded endpoint paths. This includes a `queued` or `building` build awaiting discovery and older builds that never recorded paths. If a build is `failed` or `superseded` without reporting paths, `endpoints` stays absent on that version and the next one. The next version is not compared with the last successful build. When a `container` build reports its `container.yaml` timeouts as it becomes `ready`, `requestTimeoutSecs` and `startupTimeoutSecs` can appear, change, or disappear under `workerConfig` on each version using that build and on the following version. Environment-variable *values* never appear, only keys, so a secret-bearing env var cannot leak through the versions list. Numeric worker-config fields are rendered as decimal-free integer strings (the same spelling the event log uses). Empty collections are omitted. If the image and settings match the previous version number, the only entry is `{ "imageChanged": false }`.
 type VersionChanges struct {
 	// Caches Keys added, removed, or changed between consecutive versions. For environment variables, `changed` is keys whose *value* changed (the value itself is never returned). For endpoints the key is the path. For `caches` (and the deprecated `volumes`) it is `mountPath`. `changed` is omitted on those two (a path either exists or does not).
 	Caches *VersionKeySetDiff `json:"caches,omitempty"`
@@ -3121,7 +3293,7 @@ type VersionChanges struct {
 	// EnvironmentVariables Keys added, removed, or changed between consecutive versions. For environment variables, `changed` is keys whose *value* changed (the value itself is never returned). For endpoints the key is the path. For `caches` (and the deprecated `volumes`) it is `mountPath`. `changed` is omitted on those two (a path either exists or does not).
 	EnvironmentVariables *VersionKeySetDiff `json:"environmentVariables,omitempty"`
 
-	// ImageChanged True when this version names a different image than the previous one (`buildId` or `imageRef` changed). False for a config-only update, which carries the image forward.
+	// ImageChanged True when this version names a different image than the previous one (`buildId` or `imageRef` changed). False when both `buildId` and `imageRef` match.
 	ImageChanged bool `json:"imageChanged"`
 
 	// Volumes Deprecated: the same diff as `caches`, which replaces it.
@@ -3160,7 +3332,7 @@ type Volume struct {
 	// Id Immutable identity of one Volume. A Volume created later under a reused name gets a new id.
 	Id VolumeId `json:"id"`
 
-	// LogicalBytes Logical size of the latest files, zero before the first upload. Not the organization's deduplicated stored bytes, which count shared content once.
+	// LogicalBytes Logical size of the latest files, zero before the first upload. Not the organization's deduplicated stored bytes, which count shared content once. Uploads cannot grow it past `maxMountedBytesPerAppVersion`.
 	LogicalBytes int64 `json:"logicalBytes"`
 
 	// ManifestSha256 Digest of the latest file list, the SHA-256 of the latest manifest. It changes exactly when the latest files change, so a client compares it to see whether they did. It is not an identifier: no route or mount accepts it. Absent before the first upload that adds files.
@@ -3362,7 +3534,7 @@ type VolumeLimits struct {
 	// MaxFilesPerVolume Most files one Volume holds; a Volume has a single current file set and no versions.
 	MaxFilesPerVolume int64 `json:"maxFilesPerVolume"`
 
-	// MaxMountedBytesPerAppVersion Logical bytes of the Volumes one app version mounts, checked at deploy; defaults to 250 GiB, and an organization override raises it up to 1 TiB. Also checked at upload completion, which is refused when it would grow a Volume past the cap of any current app version mounting it. Never checked at worker start, so scale-out and crash replacement never fail on it.
+	// MaxMountedBytesPerAppVersion Logical bytes of the Volumes one app version mounts, checked at deploy; defaults to 250 GiB, and an organization override raises it up to 1 TiB. Also checked at upload completion, which is refused when it would grow a Volume past the cap of any current app version mounting it. It is also each Volume's size cap: an upload whose files would grow a Volume's `logicalBytes` past it is refused, reported as limit `maxVolumeBytes`. A Volume over a lowered cap keeps its files. Never checked at worker start, so scale-out and crash replacement never fail on it.
 	MaxMountedBytesPerAppVersion int64 `json:"maxMountedBytesPerAppVersion"`
 
 	// MaxStoredBytes Organization stored quota in bytes; defaults to and cannot exceed 1 TiB.
@@ -3374,7 +3546,7 @@ type VolumeLimits struct {
 
 // VolumeMount One entry of an app's `mounts`: a Shared Volume (`kind: volume`) or a cache (`kind: cache`).
 // A cache is a node-local directory, as `AppVolume` describes it, declared by its `mountPath` alone: `name` and `readOnly` are refused on it with `422` pointing at that field. Caches are set when the app is created, whichever of `mounts` and the deprecated `volumes` declares them, and an app version holds them as one set. An update that leaves them out of `mounts` keeps them, one that repeats a cache the version has is accepted, and one that sends a cache the version does not have is refused with `422` pointing at that entry's `mountPath`. Cache entries are generally available.
-// A `kind: volume` entry is a Shared Volume of the app's own environment, mounted read-only into every worker of the app version. Beta: Shared Volumes must be enabled for the organization, and these entries may change before general availability. The app version saves the Volume id, not its files: each worker mounts the Volume's latest files as of its creation, so workers created after an upload get the new files while running workers keep theirs until they stop. A rollback restores the app version's image and settings, not earlier Volume files. A missing or deleted Volume, or one that has never had files, refuses the create, update, deploy or rollback with `422`, and a worker never starts with an empty folder in its place. A Volume emptied by removing every file is still mounted: an empty folder is its latest state. Each app version's mounted Volumes must fit `maxMountedBytesPerAppVersion` at their sizes when an update, an environment variable write, a deploy or a rollback makes the version current, or when a create or a source update records it before its build; otherwise `409` with type `volume-limit-exceeded`. The build's rollout does not check again. A version recorded without being made current, such as a rename's, is checked when it is deployed. A Volume mounted at two paths is counted once. Shared Volume entries need a GPU type whose workers can mount Shared Volumes. A create, or an update that sends one or changes the GPU type or `gpusPerWorker`, is refused with `422` pointing at `/mounts` or at the GPU field it changes, and a deploy or rollback with `422` pointing at `/versionNumber`. Any other update that changes the configuration, the environment variables or `appSource`, a resume and an environment variable write are refused with `409`. Shared Volume entries are refused on a GPU type with no pool at the app's worker shape only when the request sends them or changes the GPU type or `gpusPerWorker`; any other request is judged as for an app without mounts. A checkpoint is restored only over the same files: its identity covers each mounted Volume's `manifestSha256`, mount path and mode, so a worker whose mounts differ cold-starts, and a restore never pairs weights held in memory with different files. Caches do not join that identity.
+// A `kind: volume` entry is a Shared Volume of the app's own environment, mounted read-only into every worker of the app version. Beta: these entries may change before general availability. The app version saves the Volume id, not its files: each worker mounts the Volume's latest files as of its creation, so workers created after an upload get the new files while running workers keep theirs until they stop. A rollback restores the app version's image and settings, not earlier Volume files. A missing or deleted Volume, or one that has never had files, refuses the create, update, deploy or rollback with `422`, and a worker never starts with an empty folder in its place. A Volume emptied by removing every file is still mounted: an empty folder is its latest state. Each app version's mounted Volumes must fit `maxMountedBytesPerAppVersion` at their sizes when an update, an environment variable write, a deploy or a rollback makes the version current, or when a create or a source update records it before its build; otherwise `409` with type `volume-limit-exceeded`. The build's rollout does not check again. A version recorded without being made current, such as a rename's, is checked when it is deployed. A Volume mounted at two paths is counted once. Shared Volume entries need a GPU type whose workers can mount Shared Volumes. A create, or an update that sends one or changes the GPU type or `gpusPerWorker`, is refused with `422` pointing at `/mounts` or at the GPU field it changes, and a deploy or rollback with `422` pointing at `/versionNumber`. Any other update that changes the configuration, the environment variables or `appSource`, a resume and an environment variable write are refused with `409`. Shared Volume entries are refused on a GPU type with no pool at the app's worker shape only when the request sends them or changes the GPU type or `gpusPerWorker`; any other request is judged as for an app without mounts. A checkpoint is restored only over the same files: its identity covers each mounted Volume's `manifestSha256`, mount path and mode, so a worker whose mounts differ cold-starts, and a restore never pairs weights held in memory with different files. Caches do not join that identity.
 // The entries of `mounts` and the deprecated `volumes` share the app's 30-entry limit and its path rules: no path may equal or overlap another, whichever list each comes from. A path in both lists is refused with `422` pointing at the `mounts` entry's `mountPath`.
 type VolumeMount struct {
 	// Deleted Set on the app and version reads when the mounted Volume has been deleted since; absent while it is live. Its `name` is then the deleted Volume's, which a new Volume may have taken since: sending these mounts again mounts whichever Volume has that name now, while a deploy or rollback of the version is refused with `422`. Beta: this field may change before general availability.
@@ -3479,7 +3651,7 @@ type VolumeSealedKey = string
 
 // VolumeSettings defines model for VolumeSettings.
 type VolumeSettings struct {
-	// Available Effective access including the saved beta switch, tenancy and organization lifecycle.
+	// Available Whether the organization may use Shared Volumes: true for every active organization, false for one still being set up, disabled or being deleted.
 	Available bool         `json:"available"`
 	Limits    VolumeLimits `json:"limits"`
 	Usage     VolumeUsage  `json:"usage"`
@@ -3502,7 +3674,7 @@ type VolumeUpdate struct {
 
 // VolumeUpload An upload session.
 //
-// Turning the organization's beta access off stops its open sessions as organization disablement does. No new session opens, no part token is issued or renewed, and no file or session completes or publishes: every session route, opening, renewal and both completions included, returns `404` as for an organization without beta access (see `VolumeNotFound`). A part token already issued may still write ciphertext parts through the upload endpoint until it expires or the session is aborted, never past the session's `expiresAt`, but it never authorizes publication. The session lapses at its fixed `expiresAt`, and its unfinished parts are cleaned up as for any expired session. The organization's Volumes, their files and the apps that reference them are kept.
+// Disabling or deleting the organization stops its open sessions. No new session opens, no part token is issued or renewed, and no file or session completes or publishes: every session route, opening, renewal and both completions included, returns `404` as for an organization without Shared Volume access (see `VolumeNotFound`). A part token already issued may still write ciphertext parts through the upload endpoint until it expires or the session is aborted, never past the session's `expiresAt`, but it never authorizes publication. The session lapses at its fixed `expiresAt`, and its unfinished parts are cleaned up as for any expired session. The organization's Volumes, their files and the apps that reference them are kept.
 //
 // The session's fixed deadline is `expiresAt`, and no part token expires later than it. `uploadSessionTtlSeconds` in `GET /v1/volumes-settings` gives the lifetime a new session gets.
 //
@@ -3529,7 +3701,7 @@ type VolumeUploadDetail struct {
 
 	// Upload An upload session.
 	//
-	// Turning the organization's beta access off stops its open sessions as organization disablement does. No new session opens, no part token is issued or renewed, and no file or session completes or publishes: every session route, opening, renewal and both completions included, returns `404` as for an organization without beta access (see `VolumeNotFound`). A part token already issued may still write ciphertext parts through the upload endpoint until it expires or the session is aborted, never past the session's `expiresAt`, but it never authorizes publication. The session lapses at its fixed `expiresAt`, and its unfinished parts are cleaned up as for any expired session. The organization's Volumes, their files and the apps that reference them are kept.
+	// Disabling or deleting the organization stops its open sessions. No new session opens, no part token is issued or renewed, and no file or session completes or publishes: every session route, opening, renewal and both completions included, returns `404` as for an organization without Shared Volume access (see `VolumeNotFound`). A part token already issued may still write ciphertext parts through the upload endpoint until it expires or the session is aborted, never past the session's `expiresAt`, but it never authorizes publication. The session lapses at its fixed `expiresAt`, and its unfinished parts are cleaned up as for any expired session. The organization's Volumes, their files and the apps that reference them are kept.
 	//
 	// The session's fixed deadline is `expiresAt`, and no part token expires later than it. `uploadSessionTtlSeconds` in `GET /v1/volumes-settings` gives the lifetime a new session gets.
 	//
@@ -3611,7 +3783,7 @@ type VolumeUploadResult struct {
 
 	// Upload An upload session.
 	//
-	// Turning the organization's beta access off stops its open sessions as organization disablement does. No new session opens, no part token is issued or renewed, and no file or session completes or publishes: every session route, opening, renewal and both completions included, returns `404` as for an organization without beta access (see `VolumeNotFound`). A part token already issued may still write ciphertext parts through the upload endpoint until it expires or the session is aborted, never past the session's `expiresAt`, but it never authorizes publication. The session lapses at its fixed `expiresAt`, and its unfinished parts are cleaned up as for any expired session. The organization's Volumes, their files and the apps that reference them are kept.
+	// Disabling or deleting the organization stops its open sessions. No new session opens, no part token is issued or renewed, and no file or session completes or publishes: every session route, opening, renewal and both completions included, returns `404` as for an organization without Shared Volume access (see `VolumeNotFound`). A part token already issued may still write ciphertext parts through the upload endpoint until it expires or the session is aborted, never past the session's `expiresAt`, but it never authorizes publication. The session lapses at its fixed `expiresAt`, and its unfinished parts are cleaned up as for any expired session. The organization's Volumes, their files and the apps that reference them are kept.
 	//
 	// The session's fixed deadline is `expiresAt`, and no part token expires later than it. `uploadSessionTtlSeconds` in `GET /v1/volumes-settings` gives the lifetime a new session gets.
 	//
@@ -3684,7 +3856,7 @@ type Worker struct {
 	// LastSeenAt Worker-reported liveness. Omitted until the worker reports. Stays absent until a heartbeat path exists (phase 2).
 	LastSeenAt *time.Time `json:"lastSeenAt,omitempty"`
 
-	// Mounts The Shared Volumes this worker mounts, each with the digest of the files it prepared when it started. A running worker keeps the files it started with until it stops, so after an upload the workers of one app can show different digests: those started before it the old one, those started after it the new one. A checkpoint is restored only on the same digests, mount paths and modes; otherwise the worker cold-starts. Omitted when the worker mounts no Shared Volume, or when Shared Volumes are not available to the organization. Beta: Shared Volumes must be enabled for the organization, and this field may change before general availability.
+	// Mounts The Shared Volumes this worker mounts, each with the digest of the files it prepared when it started. A running worker keeps the files it started with until it stops, so after an upload the workers of one app can show different digests: those started before it the old one, those started after it the new one. A checkpoint is restored only on the same digests, mount paths and modes; otherwise the worker cold-starts. Omitted when the worker mounts no Shared Volume, or when Shared Volumes are not available to the organization. Beta: this field may change before general availability.
 	//
 	//
 	// Example: [{"manifestSha256":"9f2c4e1a7b3d5f8e0c6a2b4d1e3f5a7c9b0d2e4f6a8c1b3d5e7f9a0c2e4b6d8f","mountPath":"/mnt/models","name":"model-weights"}]
@@ -3717,7 +3889,7 @@ type WorkerConfig struct {
 	// ComputeType Worker compute class. GPU is the only supported value. CPU workloads are not supported.
 	ComputeType ComputeType `json:"computeType"`
 
-	// Concurrency Queued tasks one worker runs at the same time, from 1 to 64. One worker keeps up to this many tasks in progress as a continuous batch: when one task finishes, it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is in progress. Set it above 1 only for an application that serves calls side by side, as an LLM server batches them. Autoscaling divides queued work by this value, so each worker counts as this many tasks. It has no effect on `invoke-direct`, which the app's `MAX_CONCURRENCY` sizes.
+	// Concurrency Requests one worker serves at the same time. Set it above 1 only for an application that serves calls side by side, as an LLM server batches them. One worker keeps up to this many queued tasks in progress as a continuous batch: when one task finishes, it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is in progress. Autoscaling divides queued work by this value. A task's execution timeout counts from when the worker takes it, so time it waits behind other tasks in the same worker counts too. On a code app's worker with more than one GPU, every GPU runs each request, and above 1 those requests overlap: the model must keep overlapping requests in step across its GPUs. A queued app runs at most 64 tasks at once: a deploy above 64 fails. For an LLM app whose engine the platform serves directly, this value sets how many requests one worker's engine runs at once, up to 1024, and its queued tasks still reach each worker one at a time. Above 1, it takes priority over the `MAX_CONCURRENCY` environment variable. Sizing a worker with `MAX_CONCURRENCY` is deprecated and will be removed: set this field instead.
 	Concurrency int32      `json:"concurrency"`
 	CreatedAt   *time.Time `json:"createdAt,omitempty"`
 
@@ -3741,10 +3913,10 @@ type WorkerConfig struct {
 	// MinWorkers Floor for scale-down. 0 = scale to zero. At 0 a deploy starts no worker: the first request after it, or after the app scaled to zero, starts one and waits for its start. Set 1 or more to keep that many workers started.
 	MinWorkers int32 `json:"minWorkers"`
 
-	// RequestTimeoutSecs How long the sidecar waits on one forwarded container request. Container-only: a code app keeps the platform MLflow read ceiling, so this field is stored and returned but is not applied to those reads. Bounds the worker, not the synchronous HTTP wait: `invoke-sync` still answers 504 at the platform deadline so the caller can poll. A later `container.yaml` deploy overwrites this with that document's `timeouts.requestSeconds`.
+	// RequestTimeoutSecs How long one request may run on a worker, for a code app and a container app alike. A request still running past it fails, and the worker restarts. Set it above your longest task. When a worker is stopped or removed, it finishes the requests it is running for up to this long. Bounds the worker, not the synchronous HTTP wait: `invoke-sync` still answers 504 at the platform deadline so the caller can poll. A later `container.yaml` deploy overwrites this with that document's `timeouts.requestSeconds`.
 	RequestTimeoutSecs int32 `json:"requestTimeoutSecs"`
 
-	// ScalingDelaySecs Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per queued task, up to `maxWorkers`. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
+	// ScalingDelaySecs Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per `concurrency` queued tasks, up to `maxWorkers`. Demand never drops below the workers the tasks in progress fill (tasks in progress divided by `concurrency`, rounded up). A worker above that is removed after it finishes the tasks it is running, for up to `requestTimeoutSecs`; a task still running then goes back to the queue and runs again on a remaining worker. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
 	ScalingDelaySecs int32 `json:"scalingDelaySecs"`
 
 	// ShmSizeMib The size of the worker's `/dev/shm` in MiB. Defaults to 2048, or the worker's host memory when that is smaller; 2048 is never rejected. Raise it for software that needs more shared memory, such as Unity, Chrome or a PyTorch DataLoader with many workers. It can be at most the worker's host memory, which depends on `gpuType` and `gpusPerWorker`. A larger value is rejected with 422, and the error names the limit. Shared memory in use counts against the worker's memory, so a full `/dev/shm` leaves that much less for the app. Changing it makes the next worker cold-start rather than restore a checkpoint.
@@ -3763,7 +3935,7 @@ type WorkerConfigCreate struct {
 	// ComputeType GPU is the only supported compute type. Omitting the field selects GPU. CPU workloads are not supported. A request that names `cpu` is rejected with 422 before a build or deploy starts.
 	ComputeType *ComputeType `json:"computeType,omitempty"`
 
-	// Concurrency Queued tasks one worker runs at the same time, from 1 to 64. One worker keeps up to this many tasks in progress as a continuous batch: when one task finishes, it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is in progress. Set it above 1 only for an application that serves calls side by side, as an LLM server batches them. Autoscaling divides queued work by this value, so each worker counts as this many tasks. It has no effect on `invoke-direct`, which the app's `MAX_CONCURRENCY` sizes.
+	// Concurrency Requests one worker serves at the same time. Set it above 1 only for an application that serves calls side by side, as an LLM server batches them. One worker keeps up to this many queued tasks in progress as a continuous batch: when one task finishes, it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is in progress. Autoscaling divides queued work by this value. A task's execution timeout counts from when the worker takes it, so time it waits behind other tasks in the same worker counts too. On a code app's worker with more than one GPU, every GPU runs each request, and above 1 those requests overlap: the model must keep overlapping requests in step across its GPUs. A queued app runs at most 64 tasks at once: a deploy above 64 fails. For an LLM app whose engine the platform serves directly, this value sets how many requests one worker's engine runs at once, up to 1024, and its queued tasks still reach each worker one at a time. Above 1, it takes priority over the `MAX_CONCURRENCY` environment variable. Sizing a worker with `MAX_CONCURRENCY` is deprecated and will be removed: set this field instead.
 	Concurrency *int32 `json:"concurrency,omitempty"`
 
 	// FallbackGpuType Substitute GPU type used when the preferred pool has no recorded inventory, or no complete block is free. It is not used when placement contends, a scan reaches its limit, or credit does not cover `gpuType`. A kubernetes preferred pool that names a substitute is admitted by the coordinator webhook, which fails closed, so those pods are not created while the coordinator is down. It must differ from `gpuType` and resolve to admitted capacity in the same cluster and runtime class. It must have a pool in the region the app runs in, for a `global` app and for one that names a region: otherwise a 422 pointing at `/configuration/fallbackGpuType` with detail `fallback GPU type "<id>" has no pool in region "<region>"` (`has no pool outside every region` for an app that runs in no region). It must grant `gpusPerWorker`, and declare memory, ephemeral-storage, and CPU limits that can hold the preferred pool's requests. A kubernetes preferred pool cannot name a coordinator substitute. Charged at the substitute's catalog rate, including when that rate is higher than `gpuType`. A commitment covers only its own GPU type. Omit, send JSON null, or send an empty string for no substitute. Forms bind an unselected dropdown as `""`, which is not a `GpuTypeId`.
@@ -3783,10 +3955,10 @@ type WorkerConfigCreate struct {
 	MinAvailableWorkers *int32 `json:"minAvailableWorkers,omitempty"`
 	MinWorkers          *int32 `json:"minWorkers,omitempty"`
 
-	// RequestTimeoutSecs How long the sidecar waits on one forwarded container request. Container-only. Omit on a container app to take 60s. A code app may still send or omit this field: omit stores 600s for the console, and neither value is applied to MLflow reads, which keep the platform ceiling. A later `container.yaml` deploy overwrites the live value with that document's `timeouts.requestSeconds`. Bounds the worker, not the synchronous HTTP wait.
+	// RequestTimeoutSecs How long one request may run on a worker, for a code app and a container app alike. A request still running past it fails, and the worker restarts. Set it above your longest task. Omit on a container app to take 60s, and on a code app to take 600s. A later `container.yaml` deploy overwrites the live value with that document's `timeouts.requestSeconds`. Bounds the worker, not the synchronous HTTP wait.
 	RequestTimeoutSecs *int32 `json:"requestTimeoutSecs,omitempty"`
 
-	// ScalingDelaySecs Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per queued task, up to `maxWorkers`. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
+	// ScalingDelaySecs Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per `concurrency` queued tasks, up to `maxWorkers`. Demand never drops below the workers the tasks in progress fill (tasks in progress divided by `concurrency`, rounded up). A worker above that is removed after it finishes the tasks it is running, for up to `requestTimeoutSecs`; a task still running then goes back to the queue and runs again on a remaining worker. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
 	ScalingDelaySecs int32 `json:"scalingDelaySecs"`
 
 	// ShmSizeMib The size of the worker's `/dev/shm` in MiB. Defaults to 2048, or the worker's host memory when that is smaller; 2048 is never rejected. Raise it for software that needs more shared memory, such as Unity, Chrome or a PyTorch DataLoader with many workers. It can be at most the worker's host memory, which depends on `gpuType` and `gpusPerWorker`. A larger value is rejected with 422, and the error names the limit. Shared memory in use counts against the worker's memory, so a full `/dev/shm` leaves that much less for the app. Changing it makes the next worker cold-start rather than restore a checkpoint.
@@ -3801,7 +3973,7 @@ type WorkerConfigPatch struct {
 	// AvailableWorkersPct Idle workers held above current demand, as a percentage of that demand, rounded up. Omit to leave unchanged. Send 0 to remove the buffer. Null is refused, because omitting a field and clearing it mean different things here.
 	AvailableWorkersPct *int32 `json:"availableWorkersPct,omitempty"`
 
-	// Concurrency Queued tasks one worker runs at the same time, from 1 to 64. One worker keeps up to this many tasks in progress as a continuous batch: when one task finishes, it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is in progress. Set it above 1 only for an application that serves calls side by side, as an LLM server batches them. Autoscaling divides queued work by this value, so each worker counts as this many tasks. It has no effect on `invoke-direct`, which the app's `MAX_CONCURRENCY` sizes. Omit to leave unchanged.
+	// Concurrency Requests one worker serves at the same time. Set it above 1 only for an application that serves calls side by side, as an LLM server batches them. One worker keeps up to this many queued tasks in progress as a continuous batch: when one task finishes, it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is in progress. Autoscaling divides queued work by this value. A task's execution timeout counts from when the worker takes it, so time it waits behind other tasks in the same worker counts too. On a code app's worker with more than one GPU, every GPU runs each request, and above 1 those requests overlap: the model must keep overlapping requests in step across its GPUs. A queued app runs at most 64 tasks at once: a deploy above 64 fails. For an LLM app whose engine the platform serves directly, this value sets how many requests one worker's engine runs at once, up to 1024, and its queued tasks still reach each worker one at a time. Above 1, it takes priority over the `MAX_CONCURRENCY` environment variable. Sizing a worker with `MAX_CONCURRENCY` is deprecated and will be removed: set this field instead. Omit to leave unchanged.
 	Concurrency *int32 `json:"concurrency,omitempty"`
 
 	// FallbackGpuType Substitute GPU type, used when the preferred pool has no recorded inventory or no complete block is free. It is not used when placement contends, a scan reaches its limit, or credit does not cover `gpuType`. Omit to leave unchanged. Send an empty string to clear. Forms bind an unselected dropdown as `""`. JSON null is rejected: this field is not nullable, so a client that meant to clear must send `""` rather than null. A non-empty value must differ from `gpuType` and resolve to admitted capacity in the same cluster and runtime class. It must have a pool in the region the app runs in, for a `global` app and for one that names a region: otherwise a 422 pointing at `/configuration/fallbackGpuType` with detail `fallback GPU type "<id>" has no pool in region "<region>"` (`has no pool outside every region` for an app that runs in no region). It must grant `gpusPerWorker`, and declare memory, ephemeral-storage, and CPU limits that can hold the preferred pool's requests. A kubernetes preferred pool cannot name a coordinator substitute. A kubernetes preferred pool that names a substitute is admitted by the coordinator webhook, which fails closed, so those pods are not created while the coordinator is down. Charged at the substitute's catalog rate, including when that rate is higher than `gpuType`. A commitment covers only its own GPU type.
@@ -3821,10 +3993,10 @@ type WorkerConfigPatch struct {
 	MinAvailableWorkers *int32 `json:"minAvailableWorkers,omitempty"`
 	MinWorkers          *int32 `json:"minWorkers,omitempty"`
 
-	// RequestTimeoutSecs How long the sidecar waits on one forwarded container request. Omit to leave unchanged. Applied to container workers only. A code app stores the new value but keeps the platform MLflow read ceiling.
+	// RequestTimeoutSecs How long one request may run on a worker, for a code app and a container app alike. A request still running past it fails, and the worker restarts. Omit to leave unchanged.
 	RequestTimeoutSecs *int32 `json:"requestTimeoutSecs,omitempty"`
 
-	// ScalingDelaySecs Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per queued task, up to `maxWorkers`. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
+	// ScalingDelaySecs Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per `concurrency` queued tasks, up to `maxWorkers`. Demand never drops below the workers the tasks in progress fill (tasks in progress divided by `concurrency`, rounded up). A worker above that is removed after it finishes the tasks it is running, for up to `requestTimeoutSecs`; a task still running then goes back to the queue and runs again on a remaining worker. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
 	ScalingDelaySecs *int32 `json:"scalingDelaySecs,omitempty"`
 
 	// ShmSizeMib The size of the worker's `/dev/shm` in MiB. Omit to leave unchanged. Raise it for software that needs more shared memory, such as Unity, Chrome or a PyTorch DataLoader with many workers. It can be at most the worker's host memory, which depends on `gpuType` and `gpusPerWorker`. A larger value is rejected with 422, and the error names the limit. Shared memory in use counts against the worker's memory, so a full `/dev/shm` leaves that much less for the app. Changing it makes the next worker cold-start rather than restore a checkpoint.
@@ -4589,6 +4761,18 @@ type ListSourcesParams struct {
 	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
 
+// DeleteTelemetryDestinationParams defines parameters for DeleteTelemetryDestination.
+type DeleteTelemetryDestinationParams struct {
+	// IfMatch Optional precondition on the resource's current state: the `ETag` from an earlier read of it. The request applies only while that is still the resource's current `ETag`; otherwise it returns `412` and changes nothing. `*` matches any existing resource, so it adds no check beyond the resource existing. Without the header the request applies unconditionally. Send one entity-tag exactly as received, quotes included. A `W/` prefix is accepted and ignored: a proxy that compresses the response may weaken the `ETag` to `W/"..."`, and that weak form names the same state as the strong one. A value that is not `*` or one quoted entity-tag, optionally `W/`-prefixed (a comma-separated list in one header, a bare token), returns `400`. So does a quoted tag this API never issued, such as `"abc"` or `"-5"`. A value longer than 256 characters is refused by request validation with `422`, before the header is read as an entity-tag.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
+// PutTelemetryDestinationParams defines parameters for PutTelemetryDestination.
+type PutTelemetryDestinationParams struct {
+	// IfMatch Optional precondition on the resource's current state: the `ETag` from an earlier read of it. The request applies only while that is still the resource's current `ETag`; otherwise it returns `412` and changes nothing. `*` matches any existing resource, so it adds no check beyond the resource existing. Without the header the request applies unconditionally. Send one entity-tag exactly as received, quotes included. A `W/` prefix is accepted and ignored: a proxy that compresses the response may weaken the `ETag` to `W/"..."`, and that weak form names the same state as the strong one. A value that is not `*` or one quoted entity-tag, optionally `W/`-prefixed (a comma-separated list in one header, a bare token), returns `400`. So does a quoted tag this API never issued, such as `"abc"` or `"-5"`. A value longer than 256 characters is refused by request validation with `422`, before the header is read as an entity-tag.
+	IfMatch *IfMatch `json:"If-Match,omitempty"`
+}
+
 // ListUsageEventsParams defines parameters for ListUsageEvents.
 type ListUsageEventsParams struct {
 	// Limit Maximum number of items to return.
@@ -4814,6 +4998,9 @@ type CopySecretJSONRequestBody = SecretCopy
 
 // CreateSourceUploadJSONRequestBody defines body for CreateSourceUpload for application/json ContentType.
 type CreateSourceUploadJSONRequestBody = SourceUploadCreate
+
+// PutTelemetryDestinationJSONRequestBody defines body for PutTelemetryDestination for application/json ContentType.
+type PutTelemetryDestinationJSONRequestBody = TelemetryDestinationPut
 
 // CreateVolumeJSONRequestBody defines body for CreateVolume for application/json ContentType.
 type CreateVolumeJSONRequestBody = VolumeCreate
@@ -5055,7 +5242,7 @@ type ClientInterface interface {
 
 	// CreateAppWithBody Create an app
 	//
-	// Creates an app together with its worker configuration, environment variables and endpoints, and records version `1`, the immutable description of what to deploy. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
+	// Creates an app with its worker configuration and environment variables and records version `1`. Its build supplies the endpoint paths and, for a container source, the timeouts declared in `container.yaml`. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
 	//
 	// - `code` source: the codebase is submitted to the build pipeline. Once the image is built
 	//   and workers become healthy the app transitions to `active` and `activeVersionId`
@@ -5072,7 +5259,7 @@ type ClientInterface interface {
 	//
 	// `activeVersionId` is null until a rollout completes: a version records what should run, and only a finished deploy says what does.
 	//
-	// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
+	// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` or `otlp` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5081,7 +5268,7 @@ type ClientInterface interface {
 
 	// CreateApp Create an app
 	//
-	// Creates an app together with its worker configuration, environment variables and endpoints, and records version `1`, the immutable description of what to deploy. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
+	// Creates an app with its worker configuration and environment variables and records version `1`. Its build supplies the endpoint paths and, for a container source, the timeouts declared in `container.yaml`. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
 	//
 	// - `code` source: the codebase is submitted to the build pipeline. Once the image is built
 	//   and workers become healthy the app transitions to `active` and `activeVersionId`
@@ -5098,7 +5285,7 @@ type ClientInterface interface {
 	//
 	// `activeVersionId` is null until a rollout completes: a version records what should run, and only a finished deploy says what does.
 	//
-	// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
+	// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` or `otlp` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5124,10 +5311,10 @@ type ClientInterface interface {
 	// UpdateAppWithBody Update an app
 	//
 	// Patches one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Valid in any non-`deleted` status, including `stopped` (changes apply on `resume`). Lifecycle transitions use the dedicated `deploy`, `stop`, `resume`, and `delete` operations. The `environment` parameter selects the copy, and the update changes that copy only. An `appSource` change builds and rolls out that copy alone; the same `sourceId` sent to the copy in another environment is a separate build.
-	// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, `activeVersionId` is restored and the previous configuration keeps serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
+	// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, restoring `activeVersionId` does not by itself confirm which version is serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
 	// `appSource` starts a build and records version N+1 with a new image tag. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue carries the build-then-deploy tail. `activeVersionId` moves only when that rollout completes. A builder rejection (400 where a container document's parser refused it, 422 where it parsed and broke a rule) leaves the app on its current version and writes no version row and no build row. After the builder accepts, version N+1 is recorded even if a concurrent secret deactivation, an env/secret collision, or the 25-deployment attachment ceiling below prevents this request's env/secrets overlay. In that case the previous environmentVariables and attachment set stay in place and are what the new version snapshots, and the `422` the standalone case below returns does not apply here. The request still succeeds.
 	// `environmentVariables` replaces the whole set: a key absent from the map is deleted, and a null value omits that key from the new set. The resolved map is snapshotted onto the new version. On a code source, the build `appSource` starts imports the model file with that map, or with the app's current set when the request carries none, so a variable read at import is there at build time too. Secrets never reach a build.
-	// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
+	// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` or `otlp` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
 	// Endpoints are not a field of this contract: the set belongs to the app source, so it changes only when a new version with a new source builds and deploys. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 	//
 	// Takes any type of body and a specified content type.
@@ -5138,10 +5325,10 @@ type ClientInterface interface {
 	// UpdateApp Update an app
 	//
 	// Patches one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Valid in any non-`deleted` status, including `stopped` (changes apply on `resume`). Lifecycle transitions use the dedicated `deploy`, `stop`, `resume`, and `delete` operations. The `environment` parameter selects the copy, and the update changes that copy only. An `appSource` change builds and rolls out that copy alone; the same `sourceId` sent to the copy in another environment is a separate build.
-	// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, `activeVersionId` is restored and the previous configuration keeps serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
+	// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, restoring `activeVersionId` does not by itself confirm which version is serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
 	// `appSource` starts a build and records version N+1 with a new image tag. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue carries the build-then-deploy tail. `activeVersionId` moves only when that rollout completes. A builder rejection (400 where a container document's parser refused it, 422 where it parsed and broke a rule) leaves the app on its current version and writes no version row and no build row. After the builder accepts, version N+1 is recorded even if a concurrent secret deactivation, an env/secret collision, or the 25-deployment attachment ceiling below prevents this request's env/secrets overlay. In that case the previous environmentVariables and attachment set stay in place and are what the new version snapshots, and the `422` the standalone case below returns does not apply here. The request still succeeds.
 	// `environmentVariables` replaces the whole set: a key absent from the map is deleted, and a null value omits that key from the new set. The resolved map is snapshotted onto the new version. On a code source, the build `appSource` starts imports the model file with that map, or with the app's current set when the request carries none, so a variable read at import is there at build time too. Secrets never reach a build.
-	// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
+	// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` or `otlp` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
 	// Endpoints are not a field of this contract: the set belongs to the app source, so it changes only when a new version with a new source builds and deploys. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 	//
 	// Takes a body of the `application/json` content type.
@@ -5156,7 +5343,7 @@ type ClientInterface interface {
 
 	// DeleteBuild Delete or cancel a build
 	//
-	// Cancels a queued or running build and records it as `superseded`. Deleting a queued or running build ends its current rollout without activating the canceled build, so any previous version keeps serving. A terminal build can be deleted once no live rollout still needs it. Ready builds remain while a version that has not been deleted references them.
+	// Cancels a queued or running build and records it as `superseded`. Deleting a queued or running build ends its current rollout without activating the canceled build or changing the previous pin. A terminal build can be deleted once no live rollout still needs it. Ready builds remain while a version that has not been deleted references them.
 	//
 	// Corresponds with DELETE /v1/apps/{appId}/builds/{buildId} (the `DeleteBuild` operationId).
 	DeleteBuild(ctx context.Context, appId AppId, buildId openapi_types.UUID, params *DeleteBuildParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5172,8 +5359,8 @@ type ClientInterface interface {
 	// To roll back, supply an older `versionNumber`. The operation is identical to a forward deploy. No new version is created and no rebuild happens: the version's existing image is re-applied. Re-deploying the currently active version is permitted and re-applies it.
 	// A successful deploy, including a rollback, does not change `configuration` or `environmentVariables`. They stay on the latest write, so `GET /v1/apps/{appId}` can show values the deployed version does not have. The next configuration or environment-variable change records a new version whose configuration and environment variables come from those stored values, and carries forward the image, endpoints, and caches of the version `activeVersionId` names. So after a rollback, that version keeps the latest stored values, not the deployed version's snapshot, unless the request replaces them. `PATCH /v1/apps/{appId}` overwrites the configuration fields it sends, and replaces the whole environment set when `environmentVariables` is present. One environment-variable write changes only that key. Secrets stay on the app. `changes` diffs the new version against the previous version number, not against the version that was deployed.
 	// A deploy to a `stopped` or `stopping` app records the version and rolls no workload, because no workers are running: the `202` does not imply a rollout there. The recorded version is the one applied when the app resumes.
-	// If the roll of a live app fails, `activeVersionId` is restored to the version that kept serving, so the field keeps naming the running image, and `configuration` and `environmentVariables` are put back to that version's snapshot. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
-	// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, the app continues on the previous version.
+	// When a failed roll restores the previous pin, `configuration` and `environmentVariables` are put back to that version's snapshot. Restoring the pin does not confirm the previous version is serving. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
+	// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, check the deploy event for the outcome and `runtime.answeringVersionId` for the version observed serving.
 	// **Readiness wait**: a version with `minWorkers` above zero becomes active only when that many of its workers can serve. The wait starts when the workload is applied, not when this request arrives. It lasts 10 minutes by default. It continues after that, up to 1 hour, while enough of its workers are still pulling or loading their image to reach `minWorkers`. A first pull of a large image on a node can take this long. If the wait ends first, the rollout fails. It fails before the wait ends when the platform's capacity records prove that no node can run a worker with the version's `gpusPerWorker`, unless the version has one GPU per worker and `minWorkers` 0. The app's `error` event names that cause, such as `no node can run a worker of 8 GPUs`. A first rollout then moves the app to `failed` and the platform stops its workers. To recover, deploy a `ready` version again with this operation once those workers have stopped.
 	// Errors: - Deploy to a `deleting` app returns `409 Conflict` - `versionNumber` not found or not `ready` returns `409 Conflict` - A version whose environment variables include a name an attached OIDC connector sets returns
 	//   `409 Conflict`; detach the connector or deploy a version without the variable.
@@ -5198,8 +5385,8 @@ type ClientInterface interface {
 	// To roll back, supply an older `versionNumber`. The operation is identical to a forward deploy. No new version is created and no rebuild happens: the version's existing image is re-applied. Re-deploying the currently active version is permitted and re-applies it.
 	// A successful deploy, including a rollback, does not change `configuration` or `environmentVariables`. They stay on the latest write, so `GET /v1/apps/{appId}` can show values the deployed version does not have. The next configuration or environment-variable change records a new version whose configuration and environment variables come from those stored values, and carries forward the image, endpoints, and caches of the version `activeVersionId` names. So after a rollback, that version keeps the latest stored values, not the deployed version's snapshot, unless the request replaces them. `PATCH /v1/apps/{appId}` overwrites the configuration fields it sends, and replaces the whole environment set when `environmentVariables` is present. One environment-variable write changes only that key. Secrets stay on the app. `changes` diffs the new version against the previous version number, not against the version that was deployed.
 	// A deploy to a `stopped` or `stopping` app records the version and rolls no workload, because no workers are running: the `202` does not imply a rollout there. The recorded version is the one applied when the app resumes.
-	// If the roll of a live app fails, `activeVersionId` is restored to the version that kept serving, so the field keeps naming the running image, and `configuration` and `environmentVariables` are put back to that version's snapshot. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
-	// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, the app continues on the previous version.
+	// When a failed roll restores the previous pin, `configuration` and `environmentVariables` are put back to that version's snapshot. Restoring the pin does not confirm the previous version is serving. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
+	// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, check the deploy event for the outcome and `runtime.answeringVersionId` for the version observed serving.
 	// **Readiness wait**: a version with `minWorkers` above zero becomes active only when that many of its workers can serve. The wait starts when the workload is applied, not when this request arrives. It lasts 10 minutes by default. It continues after that, up to 1 hour, while enough of its workers are still pulling or loading their image to reach `minWorkers`. A first pull of a large image on a node can take this long. If the wait ends first, the rollout fails. It fails before the wait ends when the platform's capacity records prove that no node can run a worker with the version's `gpusPerWorker`, unless the version has one GPU per worker and `minWorkers` 0. The app's `error` event names that cause, such as `no node can run a worker of 8 GPUs`. A first rollout then moves the app to `failed` and the platform stops its workers. To recover, deploy a `ready` version again with this operation once those workers have stopped.
 	// Errors: - Deploy to a `deleting` app returns `409 Conflict` - `versionNumber` not found or not `ready` returns `409 Conflict` - A version whose environment variables include a name an attached OIDC connector sets returns
 	//   `409 Conflict`; detach the connector or deploy a version without the variable.
@@ -5330,7 +5517,7 @@ type ClientInterface interface {
 
 	// StartAsyncTaskWithBody Start a new async task
 	//
-	// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+	// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5339,7 +5526,7 @@ type ClientInterface interface {
 
 	// StartAsyncTask Start a new async task
 	//
-	// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+	// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5366,7 +5553,7 @@ type ClientInterface interface {
 
 	// StartSyncTaskWithBody Start a new sync task
 	//
-	// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+	// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5375,7 +5562,7 @@ type ClientInterface interface {
 
 	// StartSyncTask Start a new sync task
 	//
-	// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+	// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5446,7 +5633,7 @@ type ClientInterface interface {
 	// Records that a secret of the app's environment is attached to the app under a resolved env-var name, and rolls the app's live deployment in place so a running worker picks up the value without waiting for an unrelated deploy. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this attach is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live records the attachment only. The next resume reads the attach set fresh. Returns `409` if the secret is already attached, or if another attach would use the same env-var name.
 	// The resolved name (`envVarName`, or `secretName` when omitted) must not already exist as a plain environment variable on this app (`deployment_configs.key`). Only one value can reach the app under a name, so the server rejects the collision with `422` instead of letting one value silently shadow the other. The reverse check applies when setting a plain environment variable.
 	// An app holds at most 100 environment bindings in total, plain environment variables plus attached secrets, the same combined ceiling as create and the single-key env-var route. Attaching when the app is already at that limit returns `422`.
-	// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` secret returns `422` `secret-not-attachable`: a registry login is not an environment variable.
+	// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`: neither is an environment variable.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5458,7 +5645,7 @@ type ClientInterface interface {
 	// Records that a secret of the app's environment is attached to the app under a resolved env-var name, and rolls the app's live deployment in place so a running worker picks up the value without waiting for an unrelated deploy. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this attach is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live records the attachment only. The next resume reads the attach set fresh. Returns `409` if the secret is already attached, or if another attach would use the same env-var name.
 	// The resolved name (`envVarName`, or `secretName` when omitted) must not already exist as a plain environment variable on this app (`deployment_configs.key`). Only one value can reach the app under a name, so the server rejects the collision with `422` instead of letting one value silently shadow the other. The reverse check applies when setting a plain environment variable.
 	// An app holds at most 100 environment bindings in total, plain environment variables plus attached secrets, the same combined ceiling as create and the single-key env-var route. Attaching when the app is already at that limit returns `422`.
-	// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` secret returns `422` `secret-not-attachable`: a registry login is not an environment variable.
+	// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`: neither is an environment variable.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5481,7 +5668,7 @@ type ClientInterface interface {
 
 	// ListTasks List tasks for an app
 	//
-	// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
+	// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here, except for an app Runware moved to another serving plane: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a task id that ran on both planes is listed once for each. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
 	//
 	// Corresponds with GET /v1/apps/{appId}/tasks (the `ListTasks` operationId).
 	ListTasks(ctx context.Context, appId AppId, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5502,7 +5689,7 @@ type ClientInterface interface {
 
 	// CancelTask Cancel a queued task
 	//
-	// Cancels a task that no worker has started. Its status becomes `canceled`, a caller waiting on it with `invoke-sync` gets it back as `canceled`, and it does not run while its record exists. The task's queued message stays in the queue until a worker takes it and skips it, so a queue that holds only canceled tasks can still start a worker, which is billed for the time it runs. An app resumed after the record has expired, 24 hours by default, can run the task. To clear the queue too, cancel all queued tasks with `POST /v1/apps/{appId}/tasks/cancel`. Canceling a canceled task returns it again. A queued task is found by id for an hour after it was submitted, by default. After that the call returns `404`, and canceling all queued tasks is the way to clear it. A task that is already running, completed or failed returns `409` typed `task-not-cancelable` and is not changed. A task no worker has started, on an app whose workers cannot yet be shown to skip a canceled task, returns `409` typed `task-cancel-unsupported` and is not changed; cancel all queued tasks for that app instead. A task already canceled, and an unknown task, are answered the same on every app. Works on a stopped app.
+	// Cancels a task that no worker has started. Its status becomes `canceled`, a caller waiting on it with `invoke-sync` gets it back as `canceled`, and it does not run while its record exists. An app Runware moved to another serving plane is the exception: until the move completes, a task id submitted on both planes is canceled on the new plane alone, so its copy still queued on the old plane can run and is billed, after a `canceled` or a `409` answer alike. After a `canceled` answer a read of the id answers `canceled` while the canceled record exists, 24 hours by default, and can then return the old plane's result; after a `409` it shows the new plane's copy while that copy's result exists, 24 hours by default, and can then return the old plane's result. The task's queued message stays in the queue until a worker takes it and skips it, so a queue that holds only canceled tasks can still start a worker, which is billed for the time it runs. An app resumed after the record has expired, 24 hours by default, can run the task. To clear the queue too, cancel all queued tasks with `POST /v1/apps/{appId}/tasks/cancel`. Canceling a canceled task returns it again. A queued task is found by id for an hour after it was submitted, by default. After that the call returns `404`, and canceling all queued tasks is the way to clear it. A task that is already running, completed or failed returns `409` typed `task-not-cancelable` and is not changed. A task no worker has started, on an app whose workers cannot yet be shown to skip a canceled task, returns `409` typed `task-cancel-unsupported` and is not changed; cancel all queued tasks for that app instead. A task already canceled, and an unknown task, are answered the same on every app. Works on a stopped app.
 	//
 	// Corresponds with POST /v1/apps/{appId}/tasks/{taskId}/cancel (the `CancelTask` operationId).
 	CancelTask(ctx context.Context, appId AppId, taskId TaskId, params *CancelTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5514,7 +5701,7 @@ type ClientInterface interface {
 
 	// DeleteVersion Delete a version
 	//
-	// Deletes an unused version while retaining its immutable history. Deleted versions are omitted from version lists, return `404` from version reads, and cannot be deployed. Returns `409` while the app is deleting, or when the version is active, is the app's only remaining version, has a non-stopped worker, or is targeted by a live rollout. Deleting an already deleted version returns `404`. This operation does not remove the version's OCI image.
+	// Deletes an unused version without erasing its record. Deleted versions are omitted from version lists, return `404` from version reads, and cannot be deployed. Returns `409` while the app is deleting, or when the version is active, is the app's only remaining version, has a non-stopped worker, or is targeted by a live rollout. Deleting an already deleted version returns `404`. This operation does not remove the version's OCI image.
 	//
 	// Corresponds with DELETE /v1/apps/{appId}/versions/{versionNumber} (the `DeleteVersion` operationId).
 	DeleteVersion(ctx context.Context, appId AppId, versionNumber int32, params *DeleteVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5640,7 +5827,7 @@ type ClientInterface interface {
 
 	// ListGpuTypes List supported GPU types and their pricing
 	//
-	// Returns the global GPU type catalog and pricing. The request requires authentication. Customer principals receive only GPU types with capacity currently offered to customers. A type whose hardware is not yet cleared for customer workloads is omitted. The Runware principal receives the full catalog, including retired types and types not yet offered. Retired entries carry `deletedAt`. Each entry's `pricing` is the price currently in effect.
+	// Returns the global GPU type catalog and pricing. The request requires authentication. Customer principals receive only GPU types with capacity currently offered to customers. A type whose hardware is not yet cleared for customer workloads is omitted. Members of the Runware platform organization can see the full catalog, including retired types and types not yet offered. Retired entries carry `deletedAt`. Each entry's `pricing` is the price currently in effect.
 	//
 	// Corresponds with GET /v1/gpu-types (the `ListGpuTypes` operationId).
 	ListGpuTypes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5654,7 +5841,7 @@ type ClientInterface interface {
 
 	// GetLogEntries Read one page of a named log query
 	//
-	// Returns one page of log entries in the requested `sort` order, newest first by default, with opaque cursors for the neighboring pages when they exist. `nextCursor` continues in the `sort` order and `prevCursor` goes back against it, so a client can walk a window in either direction from either end. A cursor is only valid for the `sort` it was issued under. Reusing one under the other ordering returns `400`. Query ids and their supported selectors are listed by the insights catalog. `environment` selects the copy `deployment` names; without `deployment` the page spans every app in that environment, including apps deleted within the window. One gap: when creating an app in another environment fails after its build has started, the lines that build already logged can appear in `production`'s page for the window. Without `deployment`, a `422` asks for one when scoping the read would name more than 100 app copies, counting deleted ones: when both this environment's copies and the other environments' pass 100.
+	// Returns one page of log entries in the requested `sort` order, newest first by default, with opaque cursors for the neighboring pages when they exist. `nextCursor` continues in the `sort` order and `prevCursor` goes back against it, so a client can walk a window in either direction from either end. A cursor is only valid for the `sort` it was issued under. Reusing one under the other ordering returns `400`. Query ids and their supported selectors are listed by the insights catalog. `environment` selects the copy `deployment` names; without `deployment` the page spans every app in that environment, including apps deleted within the window. One gap: when creating an app in another environment fails after its build has started, the lines that build already logged can appear in `production`'s page for the window. Without `deployment`, a `422` asks for one when scoping the read would name more than 100 app copies, counting deleted ones: when both this environment's copies and the other environments' pass 100. A key limited to environments is asked for one as soon as this environment's copies alone pass 100.
 	//
 	// Corresponds with GET /v1/logs/queries/{queryId}/entries (the `GetLogEntries` operationId).
 	GetLogEntries(ctx context.Context, queryId QueryId, params *GetLogEntriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5697,7 +5884,7 @@ type ClientInterface interface {
 	//
 	// Three queries serve one app's overview, all over `window=24h` at `step_s` 300 and all requiring the public app id: `app_traffic_24h` returns `requests`, `client_errors` (4xx) and `server_errors` (5xx) as request counts. `app_worker_seconds_24h` returns `startup`, `execution` and `idle` as worker-seconds, whose three values in a bucket sum to that bucket's worker time, and `app_cold_starts_24h` returns `cold_starts` as a count. They report counts and totals rather than rates or ratios, so a per-minute figure is a bucket value divided by `step_s / 60` and a 24h ratio is one summed axis over another, summing first and dividing once, because averaging a per-bucket ratio across the axis does not give the 24h ratio. These queries are absent from `listInsightsQueries`: they back the overview rather than the Metrics tab. Other windows are not available for them.
 	//
-	// `environment` selects the copy the public app id names. A query expanded by app returns only apps live in that environment. A query that names no app and expands by nothing reports the whole organization, every environment included.
+	// `environment` selects the copy the public app id names. A query expanded by app returns only apps live in that environment. A query that names no app and expands by nothing reports the whole organization, every environment included. A key limited to environments must name `appId` or `deployment`: without either, the answer is `403` with type `https://docs.runware.ai/serverless/errors#limited-key-forbidden`.
 	//
 	// Corresponds with GET /v1/metrics/queries/{queryId}/series (the `GetMetricSeries` operationId).
 	GetMetricSeries(ctx context.Context, queryId QueryId, params *GetMetricSeriesParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5786,6 +5973,7 @@ type ClientInterface interface {
 	// CreateSecretBatchWithBody Create secrets
 	//
 	// Creates secrets in the environment named by `environment`, `production` when omitted. An item that names its own `environments` is created once in each of them instead, and then every item must name them and `environment` must be omitted (`422` otherwise). A name may appear in several items as long as no environment receives it twice. The batch is one write: every secret is created, or none are. Returns `409` when any name is already in use in an environment it is sent to, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting item: its `name`, or the entry of its `environments` when the item names them. List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. A name sent twice to one environment is `422`. This route does not attach a secret to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// A batch that holds an `otlp` secret is accepted only from a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update, and nothing is created.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5795,6 +5983,7 @@ type ClientInterface interface {
 	// CreateSecretBatch Create secrets
 	//
 	// Creates secrets in the environment named by `environment`, `production` when omitted. An item that names its own `environments` is created once in each of them instead, and then every item must name them and `environment` must be omitted (`422` otherwise). A name may appear in several items as long as no environment receives it twice. The batch is one write: every secret is created, or none are. Returns `409` when any name is already in use in an environment it is sent to, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting item: its `name`, or the entry of its `environments` when the item names them. List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. A name sent twice to one environment is `422`. This route does not attach a secret to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// A batch that holds an `otlp` secret is accepted only from a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update, and nothing is created.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5811,6 +6000,7 @@ type ClientInterface interface {
 	// CreateSecretWithBody Create a secret
 	//
 	// Creates a secret in the environment named by `environment`, `production` when omitted. A secret of the same name in another environment is a different secret. To copy one into another environment, use `POST /v1/secrets/{secretName}/copy`. Returns `409` if the name is already in use in the environment, including when a secret of that name is `pending_destroy`. A live secret's `detail` is "a secret with this name already exists in the environment". A name held by a deleted secret awaiting cleanup uses `detail` "this name is reserved by a deleted secret that is still awaiting cleanup". List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. Recreate-while-deleting may later reuse the pending row with the new value (same name, new ciphertext). An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// An `otlp` secret is created only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5820,6 +6010,7 @@ type ClientInterface interface {
 	// CreateSecret Create a secret
 	//
 	// Creates a secret in the environment named by `environment`, `production` when omitted. A secret of the same name in another environment is a different secret. To copy one into another environment, use `POST /v1/secrets/{secretName}/copy`. Returns `409` if the name is already in use in the environment, including when a secret of that name is `pending_destroy`. A live secret's `detail` is "a secret with this name already exists in the environment". A name held by a deleted secret awaiting cleanup uses `detail` "this name is reserved by a deleted secret that is still awaiting cleanup". List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. Recreate-while-deleting may later reuse the pending row with the new value (same name, new ciphertext). An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// An `otlp` secret is created only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5828,7 +6019,8 @@ type ClientInterface interface {
 
 	// DeleteSecret Delete a secret
 	//
-	// Soft-deletes a secret: marks the row `pending_destroy` and bumps revision. This API does not hard-delete the row. Returns `409` while any app still attaches it. Cascade-detach is not performed here. Detach each holder with `DELETE .../apps/{id}/secrets/{name}` first, which rolls the deployments it names in place. A background sweep removes the row and releases the name once no running worker can still hold the value, rather than assuming every roll a detach started actually landed. A deployment that was not live when detached has nothing to roll until it resumes, so the sweep is the actual backstop, not the detach. While the row remains `pending_destroy` the name stays reserved in the environment, so create may return `409` (already in use in the environment) even though list no longer shows the secret. Retries on an already-pending name are safe when no attachments remain (`204`). They still return `409` while attached.
+	// Soft-deletes a secret: marks the row `pending_destroy` and bumps revision. This API does not hard-delete the row, except an `otlp` secret: no worker holds one, so it is removed at once and its name is free again. An `otlp` secret returns `409` while a telemetry destination sends with it. Returns `409` while any app still attaches it. Cascade-detach is not performed here. Detach each holder with `DELETE .../apps/{id}/secrets/{name}` first, which rolls the deployments it names in place. A background sweep removes the row and releases the name once no running worker can still hold the value, rather than assuming every roll a detach started actually landed. A deployment that was not live when detached has nothing to roll until it resumes, so the sweep is the actual backstop, not the detach. While the row remains `pending_destroy` the name stays reserved in the environment, so create may return `409` (already in use in the environment) even though list no longer shows the secret. Retries on an already-pending name are safe when no attachments remain (`204`). They still return `409` while attached.
+	// An `otlp` secret is deleted only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 	//
 	// Corresponds with DELETE /v1/secrets/{secretName} (the `DeleteSecret` operationId).
 	DeleteSecret(ctx context.Context, secretName SecretName, params *DeleteSecretParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5836,6 +6028,7 @@ type ClientInterface interface {
 	// UpdateSecretWithBody Update a secret
 	//
 	// Re-encrypts the value under the same name (no rename). A secret of the same name in another environment is not changed. Rolls every live deployment that attaches this secret in place so a running worker picks up the new value. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this change is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live picks it up on its next deploy for another reason. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// An `otlp` secret is replaced only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, because the telemetry destination that names the secret sends every environment's telemetry with it.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5845,6 +6038,7 @@ type ClientInterface interface {
 	// UpdateSecret Update a secret
 	//
 	// Re-encrypts the value under the same name (no rename). A secret of the same name in another environment is not changed. Rolls every live deployment that attaches this secret in place so a running worker picks up the new value. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this change is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live picks it up on its next deploy for another reason. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// An `otlp` secret is replaced only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, because the telemetry destination that names the secret sends every environment's telemetry with it.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5853,7 +6047,7 @@ type ClientInterface interface {
 
 	// ListSecretApps List the apps that use a secret
 	//
-	// Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
+	// Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` or `otlp` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
 	//
 	// Corresponds with GET /v1/secrets/{secretName}/apps (the `ListSecretApps` operationId).
 	ListSecretApps(ctx context.Context, secretName SecretName, params *ListSecretAppsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5861,6 +6055,7 @@ type ClientInterface interface {
 	// CopySecretWithBody Copy a secret to other environments
 	//
 	// Creates a secret in each of `targetEnvironments` with the name, type, metadata and value of this secret. The value is copied inside the platform and never returned. Each copy is a separate secret: changing or deleting one leaves this secret and the other copies unchanged. The copy is one write: every target gets the secret, or none does. Returns `404` when the environment named by `environment` holds no active secret of this name, or when any of the environments does not exist. Returns `409` when the name is already in use in a target environment, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting entry of `targetEnvironments`. Returns `422` when `targetEnvironments` includes the secret's own environment. This route does not attach a copy to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. Like every secret write, it needs an active serverless tenancy: an organization whose tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// An `otlp` secret is copied only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5870,6 +6065,7 @@ type ClientInterface interface {
 	// CopySecret Copy a secret to other environments
 	//
 	// Creates a secret in each of `targetEnvironments` with the name, type, metadata and value of this secret. The value is copied inside the platform and never returned. Each copy is a separate secret: changing or deleting one leaves this secret and the other copies unchanged. The copy is one write: every target gets the secret, or none does. Returns `404` when the environment named by `environment` holds no active secret of this name, or when any of the environments does not exist. Returns `409` when the name is already in use in a target environment, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting entry of `targetEnvironments`. Returns `422` when `targetEnvironments` includes the secret's own environment. This route does not attach a copy to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. Like every secret write, it needs an active serverless tenancy: an organization whose tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// An `otlp` secret is copied only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5931,6 +6127,50 @@ type ClientInterface interface {
 	// Corresponds with GET /v1/sources/{sourceId} (the `GetSource` operationId).
 	GetSource(ctx context.Context, sourceId SourceId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeleteTelemetryDestination Delete a telemetry destination
+	//
+	// Deletes the destination and destroys its credentials secret, so the sealed headers are gone with it. The push stops within about 15 seconds. To stop the push and keep the secret, save the destination with `enabled: false` instead. A delete that concurrent saves keep getting ahead of returns `503` with nothing deleted; retry it.
+	// Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to delete only the destination that was read: one saved since returns `412` with nothing deleted. Without `If-Match`, or with `If-Match: *`, the delete applies to whatever destination exists. A destination that does not exist returns `404` for a well-formed `If-Match` or none. A malformed `If-Match` returns `400`.
+	//
+	// Corresponds with DELETE /v1/telemetry-destinations/{destinationKind} (the `DeleteTelemetryDestination` operationId).
+	DeleteTelemetryDestination(ctx context.Context, destinationKind TelemetryDestinationKind, params *DeleteTelemetryDestinationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTelemetryDestination Get a telemetry destination
+	//
+	// The organization's destination of this kind: its URL, the secret that holds its credentials, the names of the headers in that secret, and the result of the latest push. A header value is never returned.
+	//
+	// Corresponds with GET /v1/telemetry-destinations/{destinationKind} (the `GetTelemetryDestination` operationId).
+	GetTelemetryDestination(ctx context.Context, destinationKind TelemetryDestinationKind, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutTelemetryDestinationWithBody Save a telemetry destination
+	//
+	// Creates the organization's destination of this kind, or replaces its URL, its credentials secret and whether it is enabled. An organization has one destination of each kind. The platform then sends the same metrics and logs the Metrics and Logs tabs show to the URL, with the headers the secret holds, starting within about 15 seconds.
+	// `secretName` names an `otlp` secret in `environment`; any other type is `422`. The destination holds no credential of its own, so a change of URL or of `enabled` keeps the secret as it is. `enabled: false` stops the push and keeps the secret, and a later `enabled: true` resumes with it.
+	// Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to guard a read-modify-write: the change applies only if the destination is unchanged since that read, and otherwise returns `412` with nothing changed. Without `If-Match` the change applies unconditionally and creates the destination when there is none. `If-Match: *` matches any destination that exists, so it replaces one and returns `412` when there is none. A malformed `If-Match` returns `400`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PUT /v1/telemetry-destinations/{destinationKind} (the `PutTelemetryDestination` operationId).
+	PutTelemetryDestinationWithBody(ctx context.Context, destinationKind TelemetryDestinationKind, params *PutTelemetryDestinationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PutTelemetryDestination Save a telemetry destination
+	//
+	// Creates the organization's destination of this kind, or replaces its URL, its credentials secret and whether it is enabled. An organization has one destination of each kind. The platform then sends the same metrics and logs the Metrics and Logs tabs show to the URL, with the headers the secret holds, starting within about 15 seconds.
+	// `secretName` names an `otlp` secret in `environment`; any other type is `422`. The destination holds no credential of its own, so a change of URL or of `enabled` keeps the secret as it is. `enabled: false` stops the push and keeps the secret, and a later `enabled: true` resumes with it.
+	// Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to guard a read-modify-write: the change applies only if the destination is unchanged since that read, and otherwise returns `412` with nothing changed. Without `If-Match` the change applies unconditionally and creates the destination when there is none. `If-Match: *` matches any destination that exists, so it replaces one and returns `412` when there is none. A malformed `If-Match` returns `400`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PUT /v1/telemetry-destinations/{destinationKind} (the `PutTelemetryDestination` operationId).
+	PutTelemetryDestination(ctx context.Context, destinationKind TelemetryDestinationKind, params *PutTelemetryDestinationParams, body PutTelemetryDestinationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// TestTelemetryDestination Test a telemetry destination
+	//
+	// Sends one log record from a service named `runware.test` to the destination, with the headers its secret holds, and reports whether the destination accepted it. The record goes straight to the destination and does not wait for the organization's own logs. A disabled destination can be tested. An organization can run one test every five seconds; a sooner one is a `429`. The destination's response body is never returned: it can repeat a header back.
+	//
+	// Corresponds with POST /v1/telemetry-destinations/{destinationKind}/test (the `TestTelemetryDestination` operationId).
+	TestTelemetryDestination(ctx context.Context, destinationKind TelemetryDestinationKind, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListUsageEvents List usage events
 	//
 	// Append-only billing telemetry. One row per worker state transition. `appId` narrows the page to one app, the copy `environment` selects (`production` by default); without `appId` the page spans the organization and `environment` narrows nothing.
@@ -5980,7 +6220,7 @@ type ClientInterface interface {
 	//
 	// Verify `signature` with the platform verification keys built into the client's release, never with keys read through this API, and take every value you use from the verified `statement`. Refuse a statement that names an organization other than the one the client is configured with, an unknown label or KEM identifier, a passed not-after, or a sequence number lower than the highest the client has accepted for that organization.
 	//
-	// Turning the organization's beta access on creates its first key pair; until it exists this route answers `409` typed `volume-key-pair-not-ready`, which a client retries with backoff. After a rotation it returns the newest key pair, and a session opened with the previous one still works within that key pair's not-after.
+	// Once the organization has created its first Volume, the first read of this route creates the organization's first key pair and returns it, normally within seconds. Before that, and while the key pair cannot be created yet, this route answers `409` typed `volume-key-pair-not-ready`, which a client retries with backoff. After a rotation it returns the newest key pair, and a session opened with the previous one still works within that key pair's not-after.
 	//
 	// Draft: the statement's byte encoding and the pinned KEM identifier are fixed with the encryption format.
 	//
@@ -6051,7 +6291,7 @@ type ClientInterface interface {
 	//
 	// The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
 	//
-	// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+	// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -6064,7 +6304,7 @@ type ClientInterface interface {
 	//
 	// The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
 	//
-	// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+	// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -6090,7 +6330,7 @@ type ClientInterface interface {
 	//
 	// Files must not change during an upload: a client that finds a declared file changed aborts the whole session, and rerunning the upload opens a new one.
 	//
-	// An organization whose Shared Volume beta access is off, including one whose access was turned off, opens no new session: this returns `404` as for any organization without beta access (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
+	// An organization without Shared Volume access, because it is not active, opens no new session: this returns `404` (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
 	//
 	// Draft: the upload schemas are not frozen.
 	//
@@ -6111,7 +6351,7 @@ type ClientInterface interface {
 	//
 	// Files must not change during an upload: a client that finds a declared file changed aborts the whole session, and rerunning the upload opens a new one.
 	//
-	// An organization whose Shared Volume beta access is off, including one whose access was turned off, opens no new session: this returns `404` as for any organization without beta access (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
+	// An organization without Shared Volume access, because it is not active, opens no new session: this returns `404` (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
 	//
 	// Draft: the upload schemas are not frozen.
 	//
@@ -6136,11 +6376,11 @@ type ClientInterface interface {
 
 	// CompleteVolumeUpload Apply the upload to the latest files
 	//
-	// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
+	// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past its size cap (`maxVolumeBytes`, whose cap is `maxMountedBytesPerAppVersion`), which a session completed since the declaration can cause, or past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
 	//
 	// Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. An upload removes no file: `POST /v1/volumes/{volumeName}/files/remove` does. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
 	//
-	// A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Turning beta access off, organization disablement and purge all stop completion, and a part token never authorizes it. With beta access off this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
+	// A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Organization disablement and purge both stop completion, and a part token never authorizes it. Then this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Corresponds with POST /v1/volumes/{volumeName}/uploads/{uploadId}/complete (the `CompleteVolumeUpload` operationId).
 	CompleteVolumeUpload(ctx context.Context, volumeName VolumeName, uploadId VolumeUploadId, params *CompleteVolumeUploadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6157,7 +6397,7 @@ type ClientInterface interface {
 	//
 	// Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 	//
-	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default), new content that would take stored bytes past `maxStoredBytes`, and files that would grow the Volume past its size cap return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A Volume's size cap is `maxMountedBytesPerAppVersion`, reported as limit `maxVolumeBytes`: its latest files, with this session's files in place of those at the same paths, must fit it. Only growth is refused, so a Volume over a lowered cap still takes uploads that do not grow it. A batch that uploads any content, a zero-byte file included, is also refused while the organization retains more than `maxRetainedBytes`, reported as limit `retainedBytes` with `cap` set to it and no pointer; a batch that only reuses content is not, and an admitted batch can take the retained bytes past the cap. Retained content is content a Volume that is not deleted no longer holds (files replaced or removed), which is kept, plus content of a deleted Volume or of an ended upload for a day after the delete or the end. `maxRetainedBytes` is four times `maxStoredBytes` unless Runware sets an override for the organization, at most 16 TiB. Removing files from a Volume retains more; deleting a Volume no longer needed frees what only it held a day after the delete. Completion checks the size again. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 	//
 	// Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 	//
@@ -6182,7 +6422,7 @@ type ClientInterface interface {
 	//
 	// Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 	//
-	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default), new content that would take stored bytes past `maxStoredBytes`, and files that would grow the Volume past its size cap return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A Volume's size cap is `maxMountedBytesPerAppVersion`, reported as limit `maxVolumeBytes`: its latest files, with this session's files in place of those at the same paths, must fit it. Only growth is refused, so a Volume over a lowered cap still takes uploads that do not grow it. A batch that uploads any content, a zero-byte file included, is also refused while the organization retains more than `maxRetainedBytes`, reported as limit `retainedBytes` with `cap` set to it and no pointer; a batch that only reuses content is not, and an admitted batch can take the retained bytes past the cap. Retained content is content a Volume that is not deleted no longer holds (files replaced or removed), which is kept, plus content of a deleted Volume or of an ended upload for a day after the delete or the end. `maxRetainedBytes` is four times `maxStoredBytes` unless Runware sets an override for the organization, at most 16 TiB. Removing files from a Volume retains more; deleting a Volume no longer needed frees what only it held a day after the delete. Completion checks the size again. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 	//
 	// Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 	//
@@ -6199,7 +6439,7 @@ type ClientInterface interface {
 	//
 	// Submits the CRC64/NVME the client computed over the whole ciphertext, authentication tags included, and every part of the layout with the acknowledgement the upload endpoint returned for it. Use only acknowledgements the upload endpoint returned to the client; a resumed client keeps them in its resume state. This API maps the acknowledgements to the stored parts, completes the object without overwriting an existing one and requires the full-object CRC64/NVME storage computed to equal the submitted one; only a match makes the file `verified`, and only a verified file can be published. The CRC is a transfer check: the plaintext SHA-256 is verified when a worker prepares the file.
 	//
-	// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. With the organization's beta access off this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
+	// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. Without the organization's Shared Volume access this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -6210,7 +6450,7 @@ type ClientInterface interface {
 	//
 	// Submits the CRC64/NVME the client computed over the whole ciphertext, authentication tags included, and every part of the layout with the acknowledgement the upload endpoint returned for it. Use only acknowledgements the upload endpoint returned to the client; a resumed client keeps them in its resume state. This API maps the acknowledgements to the stored parts, completes the object without overwriting an existing one and requires the full-object CRC64/NVME storage computed to equal the submitted one; only a match makes the file `verified`, and only a verified file can be published. The CRC is a transfer check: the plaintext SHA-256 is verified when a worker prepares the file.
 	//
-	// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. With the organization's beta access off this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
+	// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. Without the organization's Shared Volume access this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -6219,7 +6459,7 @@ type ClientInterface interface {
 
 	// RenewVolumeUploadFilePartsWithBody Renew part tokens
 	//
-	// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization, beta access and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Turning beta access off, disabling the organization or deleting it all stop renewal, and the session's deadline does too. With beta access off this returns `404`, the answer an organization without beta access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
+	// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Disabling the organization or deleting it stops renewal, and the session's deadline does too. Then this returns `404`, the answer an organization without Shared Volume access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -6228,7 +6468,7 @@ type ClientInterface interface {
 
 	// RenewVolumeUploadFileParts Renew part tokens
 	//
-	// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization, beta access and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Turning beta access off, disabling the organization or deleting it all stop renewal, and the session's deadline does too. With beta access off this returns `404`, the answer an organization without beta access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
+	// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Disabling the organization or deleting it stops renewal, and the session's deadline does too. Then this returns `404`, the answer an organization without Shared Volume access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -6274,7 +6514,7 @@ func (c *Client) ListApps(ctx context.Context, params *ListAppsParams, reqEditor
 
 // CreateAppWithBody Create an app
 //
-// Creates an app together with its worker configuration, environment variables and endpoints, and records version `1`, the immutable description of what to deploy. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
+// Creates an app with its worker configuration and environment variables and records version `1`. Its build supplies the endpoint paths and, for a container source, the timeouts declared in `container.yaml`. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
 //
 //   - `code` source: the codebase is submitted to the build pipeline. Once the image is built
 //     and workers become healthy the app transitions to `active` and `activeVersionId`
@@ -6290,7 +6530,7 @@ func (c *Client) ListApps(ctx context.Context, params *ListAppsParams, reqEditor
 //
 // `activeVersionId` is null until a rollout completes: a version records what should run, and only a finished deploy says what does.
 //
-// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
+// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` or `otlp` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6309,7 +6549,7 @@ func (c *Client) CreateAppWithBody(ctx context.Context, params *CreateAppParams,
 
 // CreateApp Create an app
 //
-// Creates an app together with its worker configuration, environment variables and endpoints, and records version `1`, the immutable description of what to deploy. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
+// Creates an app with its worker configuration and environment variables and records version `1`. Its build supplies the endpoint paths and, for a container source, the timeouts declared in `container.yaml`. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
 //
 //   - `code` source: the codebase is submitted to the build pipeline. Once the image is built
 //     and workers become healthy the app transitions to `active` and `activeVersionId`
@@ -6325,7 +6565,7 @@ func (c *Client) CreateAppWithBody(ctx context.Context, params *CreateAppParams,
 //
 // `activeVersionId` is null until a rollout completes: a version records what should run, and only a finished deploy says what does.
 //
-// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
+// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` or `otlp` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -6381,10 +6621,10 @@ func (c *Client) GetApp(ctx context.Context, appId AppId, params *GetAppParams, 
 // UpdateAppWithBody Update an app
 //
 // Patches one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Valid in any non-`deleted` status, including `stopped` (changes apply on `resume`). Lifecycle transitions use the dedicated `deploy`, `stop`, `resume`, and `delete` operations. The `environment` parameter selects the copy, and the update changes that copy only. An `appSource` change builds and rolls out that copy alone; the same `sourceId` sent to the copy in another environment is a separate build.
-// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, `activeVersionId` is restored and the previous configuration keeps serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
+// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, restoring `activeVersionId` does not by itself confirm which version is serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
 // `appSource` starts a build and records version N+1 with a new image tag. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue carries the build-then-deploy tail. `activeVersionId` moves only when that rollout completes. A builder rejection (400 where a container document's parser refused it, 422 where it parsed and broke a rule) leaves the app on its current version and writes no version row and no build row. After the builder accepts, version N+1 is recorded even if a concurrent secret deactivation, an env/secret collision, or the 25-deployment attachment ceiling below prevents this request's env/secrets overlay. In that case the previous environmentVariables and attachment set stay in place and are what the new version snapshots, and the `422` the standalone case below returns does not apply here. The request still succeeds.
 // `environmentVariables` replaces the whole set: a key absent from the map is deleted, and a null value omits that key from the new set. The resolved map is snapshotted onto the new version. On a code source, the build `appSource` starts imports the model file with that map, or with the app's current set when the request carries none, so a variable read at import is there at build time too. Secrets never reach a build.
-// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
+// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` or `otlp` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
 // Endpoints are not a field of this contract: the set belongs to the app source, so it changes only when a new version with a new source builds and deploys. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 //
 // Takes any type of body and a specified content type.
@@ -6405,10 +6645,10 @@ func (c *Client) UpdateAppWithBody(ctx context.Context, appId AppId, params *Upd
 // UpdateApp Update an app
 //
 // Patches one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Valid in any non-`deleted` status, including `stopped` (changes apply on `resume`). Lifecycle transitions use the dedicated `deploy`, `stop`, `resume`, and `delete` operations. The `environment` parameter selects the copy, and the update changes that copy only. An `appSource` change builds and rolls out that copy alone; the same `sourceId` sent to the copy in another environment is a separate build.
-// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, `activeVersionId` is restored and the previous configuration keeps serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
+// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, restoring `activeVersionId` does not by itself confirm which version is serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
 // `appSource` starts a build and records version N+1 with a new image tag. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue carries the build-then-deploy tail. `activeVersionId` moves only when that rollout completes. A builder rejection (400 where a container document's parser refused it, 422 where it parsed and broke a rule) leaves the app on its current version and writes no version row and no build row. After the builder accepts, version N+1 is recorded even if a concurrent secret deactivation, an env/secret collision, or the 25-deployment attachment ceiling below prevents this request's env/secrets overlay. In that case the previous environmentVariables and attachment set stay in place and are what the new version snapshots, and the `422` the standalone case below returns does not apply here. The request still succeeds.
 // `environmentVariables` replaces the whole set: a key absent from the map is deleted, and a null value omits that key from the new set. The resolved map is snapshotted onto the new version. On a code source, the build `appSource` starts imports the model file with that map, or with the app's current set when the request carries none, so a variable read at import is there at build time too. Secrets never reach a build.
-// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
+// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` or `otlp` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
 // Endpoints are not a field of this contract: the set belongs to the app source, so it changes only when a new version with a new source builds and deploys. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 //
 // Takes a body of the `application/json` content type.
@@ -6443,7 +6683,7 @@ func (c *Client) ListBuilds(ctx context.Context, appId AppId, params *ListBuilds
 
 // DeleteBuild Delete or cancel a build
 //
-// Cancels a queued or running build and records it as `superseded`. Deleting a queued or running build ends its current rollout without activating the canceled build, so any previous version keeps serving. A terminal build can be deleted once no live rollout still needs it. Ready builds remain while a version that has not been deleted references them.
+// Cancels a queued or running build and records it as `superseded`. Deleting a queued or running build ends its current rollout without activating the canceled build or changing the previous pin. A terminal build can be deleted once no live rollout still needs it. Ready builds remain while a version that has not been deleted references them.
 //
 // Corresponds with DELETE /v1/apps/{appId}/builds/{buildId} (the `DeleteBuild` operationId).
 func (c *Client) DeleteBuild(ctx context.Context, appId AppId, buildId openapi_types.UUID, params *DeleteBuildParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -6479,8 +6719,8 @@ func (c *Client) GetBuild(ctx context.Context, appId AppId, buildId openapi_type
 // To roll back, supply an older `versionNumber`. The operation is identical to a forward deploy. No new version is created and no rebuild happens: the version's existing image is re-applied. Re-deploying the currently active version is permitted and re-applies it.
 // A successful deploy, including a rollback, does not change `configuration` or `environmentVariables`. They stay on the latest write, so `GET /v1/apps/{appId}` can show values the deployed version does not have. The next configuration or environment-variable change records a new version whose configuration and environment variables come from those stored values, and carries forward the image, endpoints, and caches of the version `activeVersionId` names. So after a rollback, that version keeps the latest stored values, not the deployed version's snapshot, unless the request replaces them. `PATCH /v1/apps/{appId}` overwrites the configuration fields it sends, and replaces the whole environment set when `environmentVariables` is present. One environment-variable write changes only that key. Secrets stay on the app. `changes` diffs the new version against the previous version number, not against the version that was deployed.
 // A deploy to a `stopped` or `stopping` app records the version and rolls no workload, because no workers are running: the `202` does not imply a rollout there. The recorded version is the one applied when the app resumes.
-// If the roll of a live app fails, `activeVersionId` is restored to the version that kept serving, so the field keeps naming the running image, and `configuration` and `environmentVariables` are put back to that version's snapshot. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
-// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, the app continues on the previous version.
+// When a failed roll restores the previous pin, `configuration` and `environmentVariables` are put back to that version's snapshot. Restoring the pin does not confirm the previous version is serving. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
+// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, check the deploy event for the outcome and `runtime.answeringVersionId` for the version observed serving.
 // **Readiness wait**: a version with `minWorkers` above zero becomes active only when that many of its workers can serve. The wait starts when the workload is applied, not when this request arrives. It lasts 10 minutes by default. It continues after that, up to 1 hour, while enough of its workers are still pulling or loading their image to reach `minWorkers`. A first pull of a large image on a node can take this long. If the wait ends first, the rollout fails. It fails before the wait ends when the platform's capacity records prove that no node can run a worker with the version's `gpusPerWorker`, unless the version has one GPU per worker and `minWorkers` 0. The app's `error` event names that cause, such as `no node can run a worker of 8 GPUs`. A first rollout then moves the app to `failed` and the platform stops its workers. To recover, deploy a `ready` version again with this operation once those workers have stopped.
 // Errors: - Deploy to a `deleting` app returns `409 Conflict` - `versionNumber` not found or not `ready` returns `409 Conflict` - A version whose environment variables include a name an attached OIDC connector sets returns
 //
@@ -6516,8 +6756,8 @@ func (c *Client) DeployVersionWithBody(ctx context.Context, appId AppId, params 
 // To roll back, supply an older `versionNumber`. The operation is identical to a forward deploy. No new version is created and no rebuild happens: the version's existing image is re-applied. Re-deploying the currently active version is permitted and re-applies it.
 // A successful deploy, including a rollback, does not change `configuration` or `environmentVariables`. They stay on the latest write, so `GET /v1/apps/{appId}` can show values the deployed version does not have. The next configuration or environment-variable change records a new version whose configuration and environment variables come from those stored values, and carries forward the image, endpoints, and caches of the version `activeVersionId` names. So after a rollback, that version keeps the latest stored values, not the deployed version's snapshot, unless the request replaces them. `PATCH /v1/apps/{appId}` overwrites the configuration fields it sends, and replaces the whole environment set when `environmentVariables` is present. One environment-variable write changes only that key. Secrets stay on the app. `changes` diffs the new version against the previous version number, not against the version that was deployed.
 // A deploy to a `stopped` or `stopping` app records the version and rolls no workload, because no workers are running: the `202` does not imply a rollout there. The recorded version is the one applied when the app resumes.
-// If the roll of a live app fails, `activeVersionId` is restored to the version that kept serving, so the field keeps naming the running image, and `configuration` and `environmentVariables` are put back to that version's snapshot. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
-// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, the app continues on the previous version.
+// When a failed roll restores the previous pin, `configuration` and `environmentVariables` are put back to that version's snapshot. Restoring the pin does not confirm the previous version is serving. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
+// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, check the deploy event for the outcome and `runtime.answeringVersionId` for the version observed serving.
 // **Readiness wait**: a version with `minWorkers` above zero becomes active only when that many of its workers can serve. The wait starts when the workload is applied, not when this request arrives. It lasts 10 minutes by default. It continues after that, up to 1 hour, while enough of its workers are still pulling or loading their image to reach `minWorkers`. A first pull of a large image on a node can take this long. If the wait ends first, the rollout fails. It fails before the wait ends when the platform's capacity records prove that no node can run a worker with the version's `gpusPerWorker`, unless the version has one GPU per worker and `minWorkers` 0. The app's `error` event names that cause, such as `no node can run a worker of 8 GPUs`. A first rollout then moves the app to `failed` and the platform stops its workers. To recover, deploy a `ready` version again with this operation once those workers have stopped.
 // Errors: - Deploy to a `deleting` app returns `409 Conflict` - `versionNumber` not found or not `ready` returns `409 Conflict` - A version whose environment variables include a name an attached OIDC connector sets returns
 //
@@ -6779,7 +7019,7 @@ func (c *Client) StartDefaultAsyncTask(ctx context.Context, appId AppId, params 
 
 // StartAsyncTaskWithBody Start a new async task
 //
-// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6798,7 +7038,7 @@ func (c *Client) StartAsyncTaskWithBody(ctx context.Context, appId AppId, endpoi
 
 // StartAsyncTask Start a new async task
 //
-// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -6855,7 +7095,7 @@ func (c *Client) StartDefaultSyncTask(ctx context.Context, appId AppId, params *
 
 // StartSyncTaskWithBody Start a new sync task
 //
-// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -6874,7 +7114,7 @@ func (c *Client) StartSyncTaskWithBody(ctx context.Context, appId AppId, endpoin
 
 // StartSyncTask Start a new sync task
 //
-// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -7035,7 +7275,7 @@ func (c *Client) ListAppSecrets(ctx context.Context, appId AppId, params *ListAp
 // Records that a secret of the app's environment is attached to the app under a resolved env-var name, and rolls the app's live deployment in place so a running worker picks up the value without waiting for an unrelated deploy. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this attach is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live records the attachment only. The next resume reads the attach set fresh. Returns `409` if the secret is already attached, or if another attach would use the same env-var name.
 // The resolved name (`envVarName`, or `secretName` when omitted) must not already exist as a plain environment variable on this app (`deployment_configs.key`). Only one value can reach the app under a name, so the server rejects the collision with `422` instead of letting one value silently shadow the other. The reverse check applies when setting a plain environment variable.
 // An app holds at most 100 environment bindings in total, plain environment variables plus attached secrets, the same combined ceiling as create and the single-key env-var route. Attaching when the app is already at that limit returns `422`.
-// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` secret returns `422` `secret-not-attachable`: a registry login is not an environment variable.
+// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`: neither is an environment variable.
 //
 // Takes any type of body and a specified content type.
 //
@@ -7057,7 +7297,7 @@ func (c *Client) AttachAppSecretWithBody(ctx context.Context, appId AppId, param
 // Records that a secret of the app's environment is attached to the app under a resolved env-var name, and rolls the app's live deployment in place so a running worker picks up the value without waiting for an unrelated deploy. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this attach is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live records the attachment only. The next resume reads the attach set fresh. Returns `409` if the secret is already attached, or if another attach would use the same env-var name.
 // The resolved name (`envVarName`, or `secretName` when omitted) must not already exist as a plain environment variable on this app (`deployment_configs.key`). Only one value can reach the app under a name, so the server rejects the collision with `422` instead of letting one value silently shadow the other. The reverse check applies when setting a plain environment variable.
 // An app holds at most 100 environment bindings in total, plain environment variables plus attached secrets, the same combined ceiling as create and the single-key env-var route. Attaching when the app is already at that limit returns `422`.
-// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` secret returns `422` `secret-not-attachable`: a registry login is not an environment variable.
+// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`: neither is an environment variable.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -7110,7 +7350,7 @@ func (c *Client) StopApp(ctx context.Context, appId AppId, params *StopAppParams
 
 // ListTasks List tasks for an app
 //
-// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
+// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here, except for an app Runware moved to another serving plane: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a task id that ran on both planes is listed once for each. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
 //
 // Corresponds with GET /v1/apps/{appId}/tasks (the `ListTasks` operationId).
 func (c *Client) ListTasks(ctx context.Context, appId AppId, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7161,7 +7401,7 @@ func (c *Client) GetTask(ctx context.Context, appId AppId, taskId TaskId, params
 
 // CancelTask Cancel a queued task
 //
-// Cancels a task that no worker has started. Its status becomes `canceled`, a caller waiting on it with `invoke-sync` gets it back as `canceled`, and it does not run while its record exists. The task's queued message stays in the queue until a worker takes it and skips it, so a queue that holds only canceled tasks can still start a worker, which is billed for the time it runs. An app resumed after the record has expired, 24 hours by default, can run the task. To clear the queue too, cancel all queued tasks with `POST /v1/apps/{appId}/tasks/cancel`. Canceling a canceled task returns it again. A queued task is found by id for an hour after it was submitted, by default. After that the call returns `404`, and canceling all queued tasks is the way to clear it. A task that is already running, completed or failed returns `409` typed `task-not-cancelable` and is not changed. A task no worker has started, on an app whose workers cannot yet be shown to skip a canceled task, returns `409` typed `task-cancel-unsupported` and is not changed; cancel all queued tasks for that app instead. A task already canceled, and an unknown task, are answered the same on every app. Works on a stopped app.
+// Cancels a task that no worker has started. Its status becomes `canceled`, a caller waiting on it with `invoke-sync` gets it back as `canceled`, and it does not run while its record exists. An app Runware moved to another serving plane is the exception: until the move completes, a task id submitted on both planes is canceled on the new plane alone, so its copy still queued on the old plane can run and is billed, after a `canceled` or a `409` answer alike. After a `canceled` answer a read of the id answers `canceled` while the canceled record exists, 24 hours by default, and can then return the old plane's result; after a `409` it shows the new plane's copy while that copy's result exists, 24 hours by default, and can then return the old plane's result. The task's queued message stays in the queue until a worker takes it and skips it, so a queue that holds only canceled tasks can still start a worker, which is billed for the time it runs. An app resumed after the record has expired, 24 hours by default, can run the task. To clear the queue too, cancel all queued tasks with `POST /v1/apps/{appId}/tasks/cancel`. Canceling a canceled task returns it again. A queued task is found by id for an hour after it was submitted, by default. After that the call returns `404`, and canceling all queued tasks is the way to clear it. A task that is already running, completed or failed returns `409` typed `task-not-cancelable` and is not changed. A task no worker has started, on an app whose workers cannot yet be shown to skip a canceled task, returns `409` typed `task-cancel-unsupported` and is not changed; cancel all queued tasks for that app instead. A task already canceled, and an unknown task, are answered the same on every app. Works on a stopped app.
 //
 // Corresponds with POST /v1/apps/{appId}/tasks/{taskId}/cancel (the `CancelTask` operationId).
 func (c *Client) CancelTask(ctx context.Context, appId AppId, taskId TaskId, params *CancelTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7193,7 +7433,7 @@ func (c *Client) ListVersions(ctx context.Context, appId AppId, params *ListVers
 
 // DeleteVersion Delete a version
 //
-// Deletes an unused version while retaining its immutable history. Deleted versions are omitted from version lists, return `404` from version reads, and cannot be deployed. Returns `409` while the app is deleting, or when the version is active, is the app's only remaining version, has a non-stopped worker, or is targeted by a live rollout. Deleting an already deleted version returns `404`. This operation does not remove the version's OCI image.
+// Deletes an unused version without erasing its record. Deleted versions are omitted from version lists, return `404` from version reads, and cannot be deployed. Returns `409` while the app is deleting, or when the version is active, is the app's only remaining version, has a non-stopped worker, or is targeted by a live rollout. Deleting an already deleted version returns `404`. This operation does not remove the version's OCI image.
 //
 // Corresponds with DELETE /v1/apps/{appId}/versions/{versionNumber} (the `DeleteVersion` operationId).
 func (c *Client) DeleteVersion(ctx context.Context, appId AppId, versionNumber int32, params *DeleteVersionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7479,7 +7719,7 @@ func (c *Client) UpdateEnvironment(ctx context.Context, environmentName Environm
 
 // ListGpuTypes List supported GPU types and their pricing
 //
-// Returns the global GPU type catalog and pricing. The request requires authentication. Customer principals receive only GPU types with capacity currently offered to customers. A type whose hardware is not yet cleared for customer workloads is omitted. The Runware principal receives the full catalog, including retired types and types not yet offered. Retired entries carry `deletedAt`. Each entry's `pricing` is the price currently in effect.
+// Returns the global GPU type catalog and pricing. The request requires authentication. Customer principals receive only GPU types with capacity currently offered to customers. A type whose hardware is not yet cleared for customer workloads is omitted. Members of the Runware platform organization can see the full catalog, including retired types and types not yet offered. Retired entries carry `deletedAt`. Each entry's `pricing` is the price currently in effect.
 //
 // Corresponds with GET /v1/gpu-types (the `ListGpuTypes` operationId).
 func (c *Client) ListGpuTypes(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7513,7 +7753,7 @@ func (c *Client) GetGpuType(ctx context.Context, gpuTypeId GpuTypeId, reqEditors
 
 // GetLogEntries Read one page of a named log query
 //
-// Returns one page of log entries in the requested `sort` order, newest first by default, with opaque cursors for the neighboring pages when they exist. `nextCursor` continues in the `sort` order and `prevCursor` goes back against it, so a client can walk a window in either direction from either end. A cursor is only valid for the `sort` it was issued under. Reusing one under the other ordering returns `400`. Query ids and their supported selectors are listed by the insights catalog. `environment` selects the copy `deployment` names; without `deployment` the page spans every app in that environment, including apps deleted within the window. One gap: when creating an app in another environment fails after its build has started, the lines that build already logged can appear in `production`'s page for the window. Without `deployment`, a `422` asks for one when scoping the read would name more than 100 app copies, counting deleted ones: when both this environment's copies and the other environments' pass 100.
+// Returns one page of log entries in the requested `sort` order, newest first by default, with opaque cursors for the neighboring pages when they exist. `nextCursor` continues in the `sort` order and `prevCursor` goes back against it, so a client can walk a window in either direction from either end. A cursor is only valid for the `sort` it was issued under. Reusing one under the other ordering returns `400`. Query ids and their supported selectors are listed by the insights catalog. `environment` selects the copy `deployment` names; without `deployment` the page spans every app in that environment, including apps deleted within the window. One gap: when creating an app in another environment fails after its build has started, the lines that build already logged can appear in `production`'s page for the window. Without `deployment`, a `422` asks for one when scoping the read would name more than 100 app copies, counting deleted ones: when both this environment's copies and the other environments' pass 100. A key limited to environments is asked for one as soon as this environment's copies alone pass 100.
 //
 // Corresponds with GET /v1/logs/queries/{queryId}/entries (the `GetLogEntries` operationId).
 func (c *Client) GetLogEntries(ctx context.Context, queryId QueryId, params *GetLogEntriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7586,7 +7826,7 @@ func (c *Client) ListInsightsQueries(ctx context.Context, reqEditors ...RequestE
 //
 // Three queries serve one app's overview, all over `window=24h` at `step_s` 300 and all requiring the public app id: `app_traffic_24h` returns `requests`, `client_errors` (4xx) and `server_errors` (5xx) as request counts. `app_worker_seconds_24h` returns `startup`, `execution` and `idle` as worker-seconds, whose three values in a bucket sum to that bucket's worker time, and `app_cold_starts_24h` returns `cold_starts` as a count. They report counts and totals rather than rates or ratios, so a per-minute figure is a bucket value divided by `step_s / 60` and a 24h ratio is one summed axis over another, summing first and dividing once, because averaging a per-bucket ratio across the axis does not give the 24h ratio. These queries are absent from `listInsightsQueries`: they back the overview rather than the Metrics tab. Other windows are not available for them.
 //
-// `environment` selects the copy the public app id names. A query expanded by app returns only apps live in that environment. A query that names no app and expands by nothing reports the whole organization, every environment included.
+// `environment` selects the copy the public app id names. A query expanded by app returns only apps live in that environment. A query that names no app and expands by nothing reports the whole organization, every environment included. A key limited to environments must name `appId` or `deployment`: without either, the answer is `403` with type `https://docs.runware.ai/serverless/errors#limited-key-forbidden`.
 //
 // Corresponds with GET /v1/metrics/queries/{queryId}/series (the `GetMetricSeries` operationId).
 func (c *Client) GetMetricSeries(ctx context.Context, queryId QueryId, params *GetMetricSeriesParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7775,6 +8015,7 @@ func (c *Client) ListReservedCapacity(ctx context.Context, params *ListReservedC
 // CreateSecretBatchWithBody Create secrets
 //
 // Creates secrets in the environment named by `environment`, `production` when omitted. An item that names its own `environments` is created once in each of them instead, and then every item must name them and `environment` must be omitted (`422` otherwise). A name may appear in several items as long as no environment receives it twice. The batch is one write: every secret is created, or none are. Returns `409` when any name is already in use in an environment it is sent to, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting item: its `name`, or the entry of its `environments` when the item names them. List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. A name sent twice to one environment is `422`. This route does not attach a secret to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// A batch that holds an `otlp` secret is accepted only from a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update, and nothing is created.
 //
 // Takes any type of body and a specified content type.
 //
@@ -7794,6 +8035,7 @@ func (c *Client) CreateSecretBatchWithBody(ctx context.Context, params *CreateSe
 // CreateSecretBatch Create secrets
 //
 // Creates secrets in the environment named by `environment`, `production` when omitted. An item that names its own `environments` is created once in each of them instead, and then every item must name them and `environment` must be omitted (`422` otherwise). A name may appear in several items as long as no environment receives it twice. The batch is one write: every secret is created, or none are. Returns `409` when any name is already in use in an environment it is sent to, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting item: its `name`, or the entry of its `environments` when the item names them. List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. A name sent twice to one environment is `422`. This route does not attach a secret to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// A batch that holds an `otlp` secret is accepted only from a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update, and nothing is created.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -7830,6 +8072,7 @@ func (c *Client) ListSecrets(ctx context.Context, params *ListSecretsParams, req
 // CreateSecretWithBody Create a secret
 //
 // Creates a secret in the environment named by `environment`, `production` when omitted. A secret of the same name in another environment is a different secret. To copy one into another environment, use `POST /v1/secrets/{secretName}/copy`. Returns `409` if the name is already in use in the environment, including when a secret of that name is `pending_destroy`. A live secret's `detail` is "a secret with this name already exists in the environment". A name held by a deleted secret awaiting cleanup uses `detail` "this name is reserved by a deleted secret that is still awaiting cleanup". List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. Recreate-while-deleting may later reuse the pending row with the new value (same name, new ciphertext). An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// An `otlp` secret is created only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 //
 // Takes any type of body and a specified content type.
 //
@@ -7849,6 +8092,7 @@ func (c *Client) CreateSecretWithBody(ctx context.Context, params *CreateSecretP
 // CreateSecret Create a secret
 //
 // Creates a secret in the environment named by `environment`, `production` when omitted. A secret of the same name in another environment is a different secret. To copy one into another environment, use `POST /v1/secrets/{secretName}/copy`. Returns `409` if the name is already in use in the environment, including when a secret of that name is `pending_destroy`. A live secret's `detail` is "a secret with this name already exists in the environment". A name held by a deleted secret awaiting cleanup uses `detail` "this name is reserved by a deleted secret that is still awaiting cleanup". List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. Recreate-while-deleting may later reuse the pending row with the new value (same name, new ciphertext). An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// An `otlp` secret is created only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -7867,7 +8111,8 @@ func (c *Client) CreateSecret(ctx context.Context, params *CreateSecretParams, b
 
 // DeleteSecret Delete a secret
 //
-// Soft-deletes a secret: marks the row `pending_destroy` and bumps revision. This API does not hard-delete the row. Returns `409` while any app still attaches it. Cascade-detach is not performed here. Detach each holder with `DELETE .../apps/{id}/secrets/{name}` first, which rolls the deployments it names in place. A background sweep removes the row and releases the name once no running worker can still hold the value, rather than assuming every roll a detach started actually landed. A deployment that was not live when detached has nothing to roll until it resumes, so the sweep is the actual backstop, not the detach. While the row remains `pending_destroy` the name stays reserved in the environment, so create may return `409` (already in use in the environment) even though list no longer shows the secret. Retries on an already-pending name are safe when no attachments remain (`204`). They still return `409` while attached.
+// Soft-deletes a secret: marks the row `pending_destroy` and bumps revision. This API does not hard-delete the row, except an `otlp` secret: no worker holds one, so it is removed at once and its name is free again. An `otlp` secret returns `409` while a telemetry destination sends with it. Returns `409` while any app still attaches it. Cascade-detach is not performed here. Detach each holder with `DELETE .../apps/{id}/secrets/{name}` first, which rolls the deployments it names in place. A background sweep removes the row and releases the name once no running worker can still hold the value, rather than assuming every roll a detach started actually landed. A deployment that was not live when detached has nothing to roll until it resumes, so the sweep is the actual backstop, not the detach. While the row remains `pending_destroy` the name stays reserved in the environment, so create may return `409` (already in use in the environment) even though list no longer shows the secret. Retries on an already-pending name are safe when no attachments remain (`204`). They still return `409` while attached.
+// An `otlp` secret is deleted only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 //
 // Corresponds with DELETE /v1/secrets/{secretName} (the `DeleteSecret` operationId).
 func (c *Client) DeleteSecret(ctx context.Context, secretName SecretName, params *DeleteSecretParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7885,6 +8130,7 @@ func (c *Client) DeleteSecret(ctx context.Context, secretName SecretName, params
 // UpdateSecretWithBody Update a secret
 //
 // Re-encrypts the value under the same name (no rename). A secret of the same name in another environment is not changed. Rolls every live deployment that attaches this secret in place so a running worker picks up the new value. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this change is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live picks it up on its next deploy for another reason. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// An `otlp` secret is replaced only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, because the telemetry destination that names the secret sends every environment's telemetry with it.
 //
 // Takes any type of body and a specified content type.
 //
@@ -7904,6 +8150,7 @@ func (c *Client) UpdateSecretWithBody(ctx context.Context, secretName SecretName
 // UpdateSecret Update a secret
 //
 // Re-encrypts the value under the same name (no rename). A secret of the same name in another environment is not changed. Rolls every live deployment that attaches this secret in place so a running worker picks up the new value. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this change is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live picks it up on its next deploy for another reason. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// An `otlp` secret is replaced only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, because the telemetry destination that names the secret sends every environment's telemetry with it.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -7922,7 +8169,7 @@ func (c *Client) UpdateSecret(ctx context.Context, secretName SecretName, params
 
 // ListSecretApps List the apps that use a secret
 //
-// Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
+// Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` or `otlp` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
 //
 // Corresponds with GET /v1/secrets/{secretName}/apps (the `ListSecretApps` operationId).
 func (c *Client) ListSecretApps(ctx context.Context, secretName SecretName, params *ListSecretAppsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7940,6 +8187,7 @@ func (c *Client) ListSecretApps(ctx context.Context, secretName SecretName, para
 // CopySecretWithBody Copy a secret to other environments
 //
 // Creates a secret in each of `targetEnvironments` with the name, type, metadata and value of this secret. The value is copied inside the platform and never returned. Each copy is a separate secret: changing or deleting one leaves this secret and the other copies unchanged. The copy is one write: every target gets the secret, or none does. Returns `404` when the environment named by `environment` holds no active secret of this name, or when any of the environments does not exist. Returns `409` when the name is already in use in a target environment, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting entry of `targetEnvironments`. Returns `422` when `targetEnvironments` includes the secret's own environment. This route does not attach a copy to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. Like every secret write, it needs an active serverless tenancy: an organization whose tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// An `otlp` secret is copied only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 //
 // Takes any type of body and a specified content type.
 //
@@ -7959,6 +8207,7 @@ func (c *Client) CopySecretWithBody(ctx context.Context, secretName SecretName, 
 // CopySecret Copy a secret to other environments
 //
 // Creates a secret in each of `targetEnvironments` with the name, type, metadata and value of this secret. The value is copied inside the platform and never returned. Each copy is a separate secret: changing or deleting one leaves this secret and the other copies unchanged. The copy is one write: every target gets the secret, or none does. Returns `404` when the environment named by `environment` holds no active secret of this name, or when any of the environments does not exist. Returns `409` when the name is already in use in a target environment, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting entry of `targetEnvironments`. Returns `422` when `targetEnvironments` includes the secret's own environment. This route does not attach a copy to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. Like every secret write, it needs an active serverless tenancy: an organization whose tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// An `otlp` secret is copied only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -8100,6 +8349,100 @@ func (c *Client) GetSource(ctx context.Context, sourceId SourceId, reqEditors ..
 	return c.Client.Do(req)
 }
 
+// DeleteTelemetryDestination Delete a telemetry destination
+//
+// Deletes the destination and destroys its credentials secret, so the sealed headers are gone with it. The push stops within about 15 seconds. To stop the push and keep the secret, save the destination with `enabled: false` instead. A delete that concurrent saves keep getting ahead of returns `503` with nothing deleted; retry it.
+// Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to delete only the destination that was read: one saved since returns `412` with nothing deleted. Without `If-Match`, or with `If-Match: *`, the delete applies to whatever destination exists. A destination that does not exist returns `404` for a well-formed `If-Match` or none. A malformed `If-Match` returns `400`.
+//
+// Corresponds with DELETE /v1/telemetry-destinations/{destinationKind} (the `DeleteTelemetryDestination` operationId).
+func (c *Client) DeleteTelemetryDestination(ctx context.Context, destinationKind TelemetryDestinationKind, params *DeleteTelemetryDestinationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteTelemetryDestinationRequest(c.Server, destinationKind, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTelemetryDestination Get a telemetry destination
+//
+// The organization's destination of this kind: its URL, the secret that holds its credentials, the names of the headers in that secret, and the result of the latest push. A header value is never returned.
+//
+// Corresponds with GET /v1/telemetry-destinations/{destinationKind} (the `GetTelemetryDestination` operationId).
+func (c *Client) GetTelemetryDestination(ctx context.Context, destinationKind TelemetryDestinationKind, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTelemetryDestinationRequest(c.Server, destinationKind)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutTelemetryDestinationWithBody Save a telemetry destination
+//
+// Creates the organization's destination of this kind, or replaces its URL, its credentials secret and whether it is enabled. An organization has one destination of each kind. The platform then sends the same metrics and logs the Metrics and Logs tabs show to the URL, with the headers the secret holds, starting within about 15 seconds.
+// `secretName` names an `otlp` secret in `environment`; any other type is `422`. The destination holds no credential of its own, so a change of URL or of `enabled` keeps the secret as it is. `enabled: false` stops the push and keeps the secret, and a later `enabled: true` resumes with it.
+// Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to guard a read-modify-write: the change applies only if the destination is unchanged since that read, and otherwise returns `412` with nothing changed. Without `If-Match` the change applies unconditionally and creates the destination when there is none. `If-Match: *` matches any destination that exists, so it replaces one and returns `412` when there is none. A malformed `If-Match` returns `400`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PUT /v1/telemetry-destinations/{destinationKind} (the `PutTelemetryDestination` operationId).
+func (c *Client) PutTelemetryDestinationWithBody(ctx context.Context, destinationKind TelemetryDestinationKind, params *PutTelemetryDestinationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutTelemetryDestinationRequestWithBody(c.Server, destinationKind, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PutTelemetryDestination Save a telemetry destination
+//
+// Creates the organization's destination of this kind, or replaces its URL, its credentials secret and whether it is enabled. An organization has one destination of each kind. The platform then sends the same metrics and logs the Metrics and Logs tabs show to the URL, with the headers the secret holds, starting within about 15 seconds.
+// `secretName` names an `otlp` secret in `environment`; any other type is `422`. The destination holds no credential of its own, so a change of URL or of `enabled` keeps the secret as it is. `enabled: false` stops the push and keeps the secret, and a later `enabled: true` resumes with it.
+// Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to guard a read-modify-write: the change applies only if the destination is unchanged since that read, and otherwise returns `412` with nothing changed. Without `If-Match` the change applies unconditionally and creates the destination when there is none. `If-Match: *` matches any destination that exists, so it replaces one and returns `412` when there is none. A malformed `If-Match` returns `400`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PUT /v1/telemetry-destinations/{destinationKind} (the `PutTelemetryDestination` operationId).
+func (c *Client) PutTelemetryDestination(ctx context.Context, destinationKind TelemetryDestinationKind, params *PutTelemetryDestinationParams, body PutTelemetryDestinationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPutTelemetryDestinationRequest(c.Server, destinationKind, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// TestTelemetryDestination Test a telemetry destination
+//
+// Sends one log record from a service named `runware.test` to the destination, with the headers its secret holds, and reports whether the destination accepted it. The record goes straight to the destination and does not wait for the organization's own logs. A disabled destination can be tested. An organization can run one test every five seconds; a sooner one is a `429`. The destination's response body is never returned: it can repeat a header back.
+//
+// Corresponds with POST /v1/telemetry-destinations/{destinationKind}/test (the `TestTelemetryDestination` operationId).
+func (c *Client) TestTelemetryDestination(ctx context.Context, destinationKind TelemetryDestinationKind, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewTestTelemetryDestinationRequest(c.Server, destinationKind)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListUsageEvents List usage events
 //
 // Append-only billing telemetry. One row per worker state transition. `appId` narrows the page to one app, the copy `environment` selects (`production` by default); without `appId` the page spans the organization and `environment` narrows nothing.
@@ -8199,7 +8542,7 @@ func (c *Client) CreateVolume(ctx context.Context, params *CreateVolumeParams, b
 //
 // Verify `signature` with the platform verification keys built into the client's release, never with keys read through this API, and take every value you use from the verified `statement`. Refuse a statement that names an organization other than the one the client is configured with, an unknown label or KEM identifier, a passed not-after, or a sequence number lower than the highest the client has accepted for that organization.
 //
-// Turning the organization's beta access on creates its first key pair; until it exists this route answers `409` typed `volume-key-pair-not-ready`, which a client retries with backoff. After a rotation it returns the newest key pair, and a session opened with the previous one still works within that key pair's not-after.
+// Once the organization has created its first Volume, the first read of this route creates the organization's first key pair and returns it, normally within seconds. Before that, and while the key pair cannot be created yet, this route answers `409` typed `volume-key-pair-not-ready`, which a client retries with backoff. After a rotation it returns the newest key pair, and a session opened with the previous one still works within that key pair's not-after.
 //
 // Draft: the statement's byte encoding and the pinned KEM identifier are fixed with the encryption format.
 //
@@ -8340,7 +8683,7 @@ func (c *Client) ListVolumeFiles(ctx context.Context, volumeName VolumeName, par
 //
 // The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
 //
-// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
 //
 // Takes any type of body and a specified content type.
 //
@@ -8363,7 +8706,7 @@ func (c *Client) RemoveVolumeFilesWithBody(ctx context.Context, volumeName Volum
 //
 // The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
 //
-// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -8409,7 +8752,7 @@ func (c *Client) GetVolumeReferences(ctx context.Context, volumeName VolumeName,
 //
 // Files must not change during an upload: a client that finds a declared file changed aborts the whole session, and rerunning the upload opens a new one.
 //
-// An organization whose Shared Volume beta access is off, including one whose access was turned off, opens no new session: this returns `404` as for any organization without beta access (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
+// An organization without Shared Volume access, because it is not active, opens no new session: this returns `404` (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
 //
 // Draft: the upload schemas are not frozen.
 //
@@ -8440,7 +8783,7 @@ func (c *Client) CreateVolumeUploadWithBody(ctx context.Context, volumeName Volu
 //
 // Files must not change during an upload: a client that finds a declared file changed aborts the whole session, and rerunning the upload opens a new one.
 //
-// An organization whose Shared Volume beta access is off, including one whose access was turned off, opens no new session: this returns `404` as for any organization without beta access (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
+// An organization without Shared Volume access, because it is not active, opens no new session: this returns `404` (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
 //
 // Draft: the upload schemas are not frozen.
 //
@@ -8495,11 +8838,11 @@ func (c *Client) GetVolumeUpload(ctx context.Context, volumeName VolumeName, upl
 
 // CompleteVolumeUpload Apply the upload to the latest files
 //
-// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
+// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past its size cap (`maxVolumeBytes`, whose cap is `maxMountedBytesPerAppVersion`), which a session completed since the declaration can cause, or past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
 //
 // Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. An upload removes no file: `POST /v1/volumes/{volumeName}/files/remove` does. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
 //
-// A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Turning beta access off, organization disablement and purge all stop completion, and a part token never authorizes it. With beta access off this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
+// A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Organization disablement and purge both stop completion, and a part token never authorizes it. Then this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
 //
 // Corresponds with POST /v1/volumes/{volumeName}/uploads/{uploadId}/complete (the `CompleteVolumeUpload` operationId).
 func (c *Client) CompleteVolumeUpload(ctx context.Context, volumeName VolumeName, uploadId VolumeUploadId, params *CompleteVolumeUploadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8526,7 +8869,7 @@ func (c *Client) CompleteVolumeUpload(ctx context.Context, volumeName VolumeName
 //
 // Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 //
-// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default), new content that would take stored bytes past `maxStoredBytes`, and files that would grow the Volume past its size cap return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A Volume's size cap is `maxMountedBytesPerAppVersion`, reported as limit `maxVolumeBytes`: its latest files, with this session's files in place of those at the same paths, must fit it. Only growth is refused, so a Volume over a lowered cap still takes uploads that do not grow it. A batch that uploads any content, a zero-byte file included, is also refused while the organization retains more than `maxRetainedBytes`, reported as limit `retainedBytes` with `cap` set to it and no pointer; a batch that only reuses content is not, and an admitted batch can take the retained bytes past the cap. Retained content is content a Volume that is not deleted no longer holds (files replaced or removed), which is kept, plus content of a deleted Volume or of an ended upload for a day after the delete or the end. `maxRetainedBytes` is four times `maxStoredBytes` unless Runware sets an override for the organization, at most 16 TiB. Removing files from a Volume retains more; deleting a Volume no longer needed frees what only it held a day after the delete. Completion checks the size again. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 //
 // Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 //
@@ -8561,7 +8904,7 @@ func (c *Client) DeclareVolumeUploadFilesWithBody(ctx context.Context, volumeNam
 //
 // Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 //
-// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default), new content that would take stored bytes past `maxStoredBytes`, and files that would grow the Volume past its size cap return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A Volume's size cap is `maxMountedBytesPerAppVersion`, reported as limit `maxVolumeBytes`: its latest files, with this session's files in place of those at the same paths, must fit it. Only growth is refused, so a Volume over a lowered cap still takes uploads that do not grow it. A batch that uploads any content, a zero-byte file included, is also refused while the organization retains more than `maxRetainedBytes`, reported as limit `retainedBytes` with `cap` set to it and no pointer; a batch that only reuses content is not, and an admitted batch can take the retained bytes past the cap. Retained content is content a Volume that is not deleted no longer holds (files replaced or removed), which is kept, plus content of a deleted Volume or of an ended upload for a day after the delete or the end. `maxRetainedBytes` is four times `maxStoredBytes` unless Runware sets an override for the organization, at most 16 TiB. Removing files from a Volume retains more; deleting a Volume no longer needed frees what only it held a day after the delete. Completion checks the size again. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 //
 // Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 //
@@ -8588,7 +8931,7 @@ func (c *Client) DeclareVolumeUploadFiles(ctx context.Context, volumeName Volume
 //
 // Submits the CRC64/NVME the client computed over the whole ciphertext, authentication tags included, and every part of the layout with the acknowledgement the upload endpoint returned for it. Use only acknowledgements the upload endpoint returned to the client; a resumed client keeps them in its resume state. This API maps the acknowledgements to the stored parts, completes the object without overwriting an existing one and requires the full-object CRC64/NVME storage computed to equal the submitted one; only a match makes the file `verified`, and only a verified file can be published. The CRC is a transfer check: the plaintext SHA-256 is verified when a worker prepares the file.
 //
-// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. With the organization's beta access off this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
+// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. Without the organization's Shared Volume access this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
 //
 // Takes any type of body and a specified content type.
 //
@@ -8609,7 +8952,7 @@ func (c *Client) CompleteVolumeUploadFileWithBody(ctx context.Context, volumeNam
 //
 // Submits the CRC64/NVME the client computed over the whole ciphertext, authentication tags included, and every part of the layout with the acknowledgement the upload endpoint returned for it. Use only acknowledgements the upload endpoint returned to the client; a resumed client keeps them in its resume state. This API maps the acknowledgements to the stored parts, completes the object without overwriting an existing one and requires the full-object CRC64/NVME storage computed to equal the submitted one; only a match makes the file `verified`, and only a verified file can be published. The CRC is a transfer check: the plaintext SHA-256 is verified when a worker prepares the file.
 //
-// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. With the organization's beta access off this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
+// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. Without the organization's Shared Volume access this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -8628,7 +8971,7 @@ func (c *Client) CompleteVolumeUploadFile(ctx context.Context, volumeName Volume
 
 // RenewVolumeUploadFilePartsWithBody Renew part tokens
 //
-// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization, beta access and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Turning beta access off, disabling the organization or deleting it all stop renewal, and the session's deadline does too. With beta access off this returns `404`, the answer an organization without beta access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
+// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Disabling the organization or deleting it stops renewal, and the session's deadline does too. Then this returns `404`, the answer an organization without Shared Volume access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
 //
 // Takes any type of body and a specified content type.
 //
@@ -8647,7 +8990,7 @@ func (c *Client) RenewVolumeUploadFilePartsWithBody(ctx context.Context, volumeN
 
 // RenewVolumeUploadFileParts Renew part tokens
 //
-// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization, beta access and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Turning beta access off, disabling the organization or deleting it all stop renewal, and the session's deadline does too. With beta access off this returns `404`, the answer an organization without beta access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
+// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Disabling the organization or deleting it stops renewal, and the session's deadline does too. Then this returns `404`, the answer an organization without Shared Volume access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -13771,6 +14114,185 @@ func NewGetSourceRequest(server string, sourceId SourceId) (*http.Request, error
 	return req, nil
 }
 
+// NewDeleteTelemetryDestinationRequest constructs an http.Request for the DeleteTelemetryDestination method
+func NewDeleteTelemetryDestinationRequest(server string, destinationKind TelemetryDestinationKind, params *DeleteTelemetryDestinationParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "destinationKind", destinationKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/telemetry-destinations/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetTelemetryDestinationRequest constructs an http.Request for the GetTelemetryDestination method
+func NewGetTelemetryDestinationRequest(server string, destinationKind TelemetryDestinationKind) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "destinationKind", destinationKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/telemetry-destinations/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPutTelemetryDestinationRequest calls the generic PutTelemetryDestination builder with application/json body
+func NewPutTelemetryDestinationRequest(server string, destinationKind TelemetryDestinationKind, params *PutTelemetryDestinationParams, body PutTelemetryDestinationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPutTelemetryDestinationRequestWithBody(server, destinationKind, params, "application/json", bodyReader)
+}
+
+// NewPutTelemetryDestinationRequestWithBody constructs an http.Request for the PutTelemetryDestination method, with any body, and a specified content type
+func NewPutTelemetryDestinationRequestWithBody(server string, destinationKind TelemetryDestinationKind, params *PutTelemetryDestinationParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "destinationKind", destinationKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/telemetry-destinations/%s", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		if params.IfMatch != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewTestTelemetryDestinationRequest constructs an http.Request for the TestTelemetryDestination method
+func NewTestTelemetryDestinationRequest(server string, destinationKind TelemetryDestinationKind) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "destinationKind", destinationKind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/telemetry-destinations/%s/test", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListUsageEventsRequest constructs an http.Request for the ListUsageEvents method
 func NewListUsageEventsRequest(server string, params *ListUsageEventsParams) (*http.Request, error) {
 	var err error
@@ -15307,7 +15829,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateAppWithBodyWithResponse Create an app
 	//
-	// Creates an app together with its worker configuration, environment variables and endpoints, and records version `1`, the immutable description of what to deploy. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
+	// Creates an app with its worker configuration and environment variables and records version `1`. Its build supplies the endpoint paths and, for a container source, the timeouts declared in `container.yaml`. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
 	//
 	// - `code` source: the codebase is submitted to the build pipeline. Once the image is built
 	//   and workers become healthy the app transitions to `active` and `activeVersionId`
@@ -15324,7 +15846,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// `activeVersionId` is null until a rollout completes: a version records what should run, and only a finished deploy says what does.
 	//
-	// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
+	// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` or `otlp` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15333,7 +15855,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateAppWithResponse Create an app
 	//
-	// Creates an app together with its worker configuration, environment variables and endpoints, and records version `1`, the immutable description of what to deploy. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
+	// Creates an app with its worker configuration and environment variables and records version `1`. Its build supplies the endpoint paths and, for a container source, the timeouts declared in `container.yaml`. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
 	//
 	// - `code` source: the codebase is submitted to the build pipeline. Once the image is built
 	//   and workers become healthy the app transitions to `active` and `activeVersionId`
@@ -15350,7 +15872,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// `activeVersionId` is null until a rollout completes: a version records what should run, and only a finished deploy says what does.
 	//
-	// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
+	// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` or `otlp` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15380,10 +15902,10 @@ type ClientWithResponsesInterface interface {
 	// UpdateAppWithBodyWithResponse Update an app
 	//
 	// Patches one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Valid in any non-`deleted` status, including `stopped` (changes apply on `resume`). Lifecycle transitions use the dedicated `deploy`, `stop`, `resume`, and `delete` operations. The `environment` parameter selects the copy, and the update changes that copy only. An `appSource` change builds and rolls out that copy alone; the same `sourceId` sent to the copy in another environment is a separate build.
-	// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, `activeVersionId` is restored and the previous configuration keeps serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
+	// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, restoring `activeVersionId` does not by itself confirm which version is serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
 	// `appSource` starts a build and records version N+1 with a new image tag. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue carries the build-then-deploy tail. `activeVersionId` moves only when that rollout completes. A builder rejection (400 where a container document's parser refused it, 422 where it parsed and broke a rule) leaves the app on its current version and writes no version row and no build row. After the builder accepts, version N+1 is recorded even if a concurrent secret deactivation, an env/secret collision, or the 25-deployment attachment ceiling below prevents this request's env/secrets overlay. In that case the previous environmentVariables and attachment set stay in place and are what the new version snapshots, and the `422` the standalone case below returns does not apply here. The request still succeeds.
 	// `environmentVariables` replaces the whole set: a key absent from the map is deleted, and a null value omits that key from the new set. The resolved map is snapshotted onto the new version. On a code source, the build `appSource` starts imports the model file with that map, or with the app's current set when the request carries none, so a variable read at import is there at build time too. Secrets never reach a build.
-	// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
+	// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` or `otlp` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
 	// Endpoints are not a field of this contract: the set belongs to the app source, so it changes only when a new version with a new source builds and deploys. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -15394,10 +15916,10 @@ type ClientWithResponsesInterface interface {
 	// UpdateAppWithResponse Update an app
 	//
 	// Patches one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Valid in any non-`deleted` status, including `stopped` (changes apply on `resume`). Lifecycle transitions use the dedicated `deploy`, `stop`, `resume`, and `delete` operations. The `environment` parameter selects the copy, and the update changes that copy only. An `appSource` change builds and rolls out that copy alone; the same `sourceId` sent to the copy in another environment is a separate build.
-	// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, `activeVersionId` is restored and the previous configuration keeps serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
+	// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, restoring `activeVersionId` does not by itself confirm which version is serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
 	// `appSource` starts a build and records version N+1 with a new image tag. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue carries the build-then-deploy tail. `activeVersionId` moves only when that rollout completes. A builder rejection (400 where a container document's parser refused it, 422 where it parsed and broke a rule) leaves the app on its current version and writes no version row and no build row. After the builder accepts, version N+1 is recorded even if a concurrent secret deactivation, an env/secret collision, or the 25-deployment attachment ceiling below prevents this request's env/secrets overlay. In that case the previous environmentVariables and attachment set stay in place and are what the new version snapshots, and the `422` the standalone case below returns does not apply here. The request still succeeds.
 	// `environmentVariables` replaces the whole set: a key absent from the map is deleted, and a null value omits that key from the new set. The resolved map is snapshotted onto the new version. On a code source, the build `appSource` starts imports the model file with that map, or with the app's current set when the request carries none, so a variable read at import is there at build time too. Secrets never reach a build.
-	// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
+	// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` or `otlp` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
 	// Endpoints are not a field of this contract: the set belongs to the app source, so it changes only when a new version with a new source builds and deploys. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -15414,7 +15936,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteBuildWithResponse Delete or cancel a build
 	//
-	// Cancels a queued or running build and records it as `superseded`. Deleting a queued or running build ends its current rollout without activating the canceled build, so any previous version keeps serving. A terminal build can be deleted once no live rollout still needs it. Ready builds remain while a version that has not been deleted references them.
+	// Cancels a queued or running build and records it as `superseded`. Deleting a queued or running build ends its current rollout without activating the canceled build or changing the previous pin. A terminal build can be deleted once no live rollout still needs it. Ready builds remain while a version that has not been deleted references them.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -15434,8 +15956,8 @@ type ClientWithResponsesInterface interface {
 	// To roll back, supply an older `versionNumber`. The operation is identical to a forward deploy. No new version is created and no rebuild happens: the version's existing image is re-applied. Re-deploying the currently active version is permitted and re-applies it.
 	// A successful deploy, including a rollback, does not change `configuration` or `environmentVariables`. They stay on the latest write, so `GET /v1/apps/{appId}` can show values the deployed version does not have. The next configuration or environment-variable change records a new version whose configuration and environment variables come from those stored values, and carries forward the image, endpoints, and caches of the version `activeVersionId` names. So after a rollback, that version keeps the latest stored values, not the deployed version's snapshot, unless the request replaces them. `PATCH /v1/apps/{appId}` overwrites the configuration fields it sends, and replaces the whole environment set when `environmentVariables` is present. One environment-variable write changes only that key. Secrets stay on the app. `changes` diffs the new version against the previous version number, not against the version that was deployed.
 	// A deploy to a `stopped` or `stopping` app records the version and rolls no workload, because no workers are running: the `202` does not imply a rollout there. The recorded version is the one applied when the app resumes.
-	// If the roll of a live app fails, `activeVersionId` is restored to the version that kept serving, so the field keeps naming the running image, and `configuration` and `environmentVariables` are put back to that version's snapshot. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
-	// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, the app continues on the previous version.
+	// When a failed roll restores the previous pin, `configuration` and `environmentVariables` are put back to that version's snapshot. Restoring the pin does not confirm the previous version is serving. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
+	// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, check the deploy event for the outcome and `runtime.answeringVersionId` for the version observed serving.
 	// **Readiness wait**: a version with `minWorkers` above zero becomes active only when that many of its workers can serve. The wait starts when the workload is applied, not when this request arrives. It lasts 10 minutes by default. It continues after that, up to 1 hour, while enough of its workers are still pulling or loading their image to reach `minWorkers`. A first pull of a large image on a node can take this long. If the wait ends first, the rollout fails. It fails before the wait ends when the platform's capacity records prove that no node can run a worker with the version's `gpusPerWorker`, unless the version has one GPU per worker and `minWorkers` 0. The app's `error` event names that cause, such as `no node can run a worker of 8 GPUs`. A first rollout then moves the app to `failed` and the platform stops its workers. To recover, deploy a `ready` version again with this operation once those workers have stopped.
 	// Errors: - Deploy to a `deleting` app returns `409 Conflict` - `versionNumber` not found or not `ready` returns `409 Conflict` - A version whose environment variables include a name an attached OIDC connector sets returns
 	//   `409 Conflict`; detach the connector or deploy a version without the variable.
@@ -15460,8 +15982,8 @@ type ClientWithResponsesInterface interface {
 	// To roll back, supply an older `versionNumber`. The operation is identical to a forward deploy. No new version is created and no rebuild happens: the version's existing image is re-applied. Re-deploying the currently active version is permitted and re-applies it.
 	// A successful deploy, including a rollback, does not change `configuration` or `environmentVariables`. They stay on the latest write, so `GET /v1/apps/{appId}` can show values the deployed version does not have. The next configuration or environment-variable change records a new version whose configuration and environment variables come from those stored values, and carries forward the image, endpoints, and caches of the version `activeVersionId` names. So after a rollback, that version keeps the latest stored values, not the deployed version's snapshot, unless the request replaces them. `PATCH /v1/apps/{appId}` overwrites the configuration fields it sends, and replaces the whole environment set when `environmentVariables` is present. One environment-variable write changes only that key. Secrets stay on the app. `changes` diffs the new version against the previous version number, not against the version that was deployed.
 	// A deploy to a `stopped` or `stopping` app records the version and rolls no workload, because no workers are running: the `202` does not imply a rollout there. The recorded version is the one applied when the app resumes.
-	// If the roll of a live app fails, `activeVersionId` is restored to the version that kept serving, so the field keeps naming the running image, and `configuration` and `environmentVariables` are put back to that version's snapshot. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
-	// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, the app continues on the previous version.
+	// When a failed roll restores the previous pin, `configuration` and `environmentVariables` are put back to that version's snapshot. Restoring the pin does not confirm the previous version is serving. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
+	// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, check the deploy event for the outcome and `runtime.answeringVersionId` for the version observed serving.
 	// **Readiness wait**: a version with `minWorkers` above zero becomes active only when that many of its workers can serve. The wait starts when the workload is applied, not when this request arrives. It lasts 10 minutes by default. It continues after that, up to 1 hour, while enough of its workers are still pulling or loading their image to reach `minWorkers`. A first pull of a large image on a node can take this long. If the wait ends first, the rollout fails. It fails before the wait ends when the platform's capacity records prove that no node can run a worker with the version's `gpusPerWorker`, unless the version has one GPU per worker and `minWorkers` 0. The app's `error` event names that cause, such as `no node can run a worker of 8 GPUs`. A first rollout then moves the app to `failed` and the platform stops its workers. To recover, deploy a `ready` version again with this operation once those workers have stopped.
 	// Errors: - Deploy to a `deleting` app returns `409 Conflict` - `versionNumber` not found or not `ready` returns `409 Conflict` - A version whose environment variables include a name an attached OIDC connector sets returns
 	//   `409 Conflict`; detach the connector or deploy a version without the variable.
@@ -15608,7 +16130,7 @@ type ClientWithResponsesInterface interface {
 
 	// StartAsyncTaskWithBodyWithResponse Start a new async task
 	//
-	// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+	// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15617,7 +16139,7 @@ type ClientWithResponsesInterface interface {
 
 	// StartAsyncTaskWithResponse Start a new async task
 	//
-	// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+	// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15644,7 +16166,7 @@ type ClientWithResponsesInterface interface {
 
 	// StartSyncTaskWithBodyWithResponse Start a new sync task
 	//
-	// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+	// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15653,7 +16175,7 @@ type ClientWithResponsesInterface interface {
 
 	// StartSyncTaskWithResponse Start a new sync task
 	//
-	// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+	// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15736,7 +16258,7 @@ type ClientWithResponsesInterface interface {
 	// Records that a secret of the app's environment is attached to the app under a resolved env-var name, and rolls the app's live deployment in place so a running worker picks up the value without waiting for an unrelated deploy. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this attach is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live records the attachment only. The next resume reads the attach set fresh. Returns `409` if the secret is already attached, or if another attach would use the same env-var name.
 	// The resolved name (`envVarName`, or `secretName` when omitted) must not already exist as a plain environment variable on this app (`deployment_configs.key`). Only one value can reach the app under a name, so the server rejects the collision with `422` instead of letting one value silently shadow the other. The reverse check applies when setting a plain environment variable.
 	// An app holds at most 100 environment bindings in total, plain environment variables plus attached secrets, the same combined ceiling as create and the single-key env-var route. Attaching when the app is already at that limit returns `422`.
-	// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` secret returns `422` `secret-not-attachable`: a registry login is not an environment variable.
+	// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`: neither is an environment variable.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15748,7 +16270,7 @@ type ClientWithResponsesInterface interface {
 	// Records that a secret of the app's environment is attached to the app under a resolved env-var name, and rolls the app's live deployment in place so a running worker picks up the value without waiting for an unrelated deploy. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this attach is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live records the attachment only. The next resume reads the attach set fresh. Returns `409` if the secret is already attached, or if another attach would use the same env-var name.
 	// The resolved name (`envVarName`, or `secretName` when omitted) must not already exist as a plain environment variable on this app (`deployment_configs.key`). Only one value can reach the app under a name, so the server rejects the collision with `422` instead of letting one value silently shadow the other. The reverse check applies when setting a plain environment variable.
 	// An app holds at most 100 environment bindings in total, plain environment variables plus attached secrets, the same combined ceiling as create and the single-key env-var route. Attaching when the app is already at that limit returns `422`.
-	// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` secret returns `422` `secret-not-attachable`: a registry login is not an environment variable.
+	// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`: neither is an environment variable.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15775,7 +16297,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListTasksWithResponse List tasks for an app
 	//
-	// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
+	// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here, except for an app Runware moved to another serving plane: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a task id that ran on both planes is listed once for each. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -15802,7 +16324,7 @@ type ClientWithResponsesInterface interface {
 
 	// CancelTaskWithResponse Cancel a queued task
 	//
-	// Cancels a task that no worker has started. Its status becomes `canceled`, a caller waiting on it with `invoke-sync` gets it back as `canceled`, and it does not run while its record exists. The task's queued message stays in the queue until a worker takes it and skips it, so a queue that holds only canceled tasks can still start a worker, which is billed for the time it runs. An app resumed after the record has expired, 24 hours by default, can run the task. To clear the queue too, cancel all queued tasks with `POST /v1/apps/{appId}/tasks/cancel`. Canceling a canceled task returns it again. A queued task is found by id for an hour after it was submitted, by default. After that the call returns `404`, and canceling all queued tasks is the way to clear it. A task that is already running, completed or failed returns `409` typed `task-not-cancelable` and is not changed. A task no worker has started, on an app whose workers cannot yet be shown to skip a canceled task, returns `409` typed `task-cancel-unsupported` and is not changed; cancel all queued tasks for that app instead. A task already canceled, and an unknown task, are answered the same on every app. Works on a stopped app.
+	// Cancels a task that no worker has started. Its status becomes `canceled`, a caller waiting on it with `invoke-sync` gets it back as `canceled`, and it does not run while its record exists. An app Runware moved to another serving plane is the exception: until the move completes, a task id submitted on both planes is canceled on the new plane alone, so its copy still queued on the old plane can run and is billed, after a `canceled` or a `409` answer alike. After a `canceled` answer a read of the id answers `canceled` while the canceled record exists, 24 hours by default, and can then return the old plane's result; after a `409` it shows the new plane's copy while that copy's result exists, 24 hours by default, and can then return the old plane's result. The task's queued message stays in the queue until a worker takes it and skips it, so a queue that holds only canceled tasks can still start a worker, which is billed for the time it runs. An app resumed after the record has expired, 24 hours by default, can run the task. To clear the queue too, cancel all queued tasks with `POST /v1/apps/{appId}/tasks/cancel`. Canceling a canceled task returns it again. A queued task is found by id for an hour after it was submitted, by default. After that the call returns `404`, and canceling all queued tasks is the way to clear it. A task that is already running, completed or failed returns `409` typed `task-not-cancelable` and is not changed. A task no worker has started, on an app whose workers cannot yet be shown to skip a canceled task, returns `409` typed `task-cancel-unsupported` and is not changed; cancel all queued tasks for that app instead. A task already canceled, and an unknown task, are answered the same on every app. Works on a stopped app.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -15818,7 +16340,7 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteVersionWithResponse Delete a version
 	//
-	// Deletes an unused version while retaining its immutable history. Deleted versions are omitted from version lists, return `404` from version reads, and cannot be deployed. Returns `409` while the app is deleting, or when the version is active, is the app's only remaining version, has a non-stopped worker, or is targeted by a live rollout. Deleting an already deleted version returns `404`. This operation does not remove the version's OCI image.
+	// Deletes an unused version without erasing its record. Deleted versions are omitted from version lists, return `404` from version reads, and cannot be deployed. Returns `409` while the app is deleting, or when the version is active, is the app's only remaining version, has a non-stopped worker, or is targeted by a live rollout. Deleting an already deleted version returns `404`. This operation does not remove the version's OCI image.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -15964,7 +16486,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListGpuTypesWithResponse List supported GPU types and their pricing
 	//
-	// Returns the global GPU type catalog and pricing. The request requires authentication. Customer principals receive only GPU types with capacity currently offered to customers. A type whose hardware is not yet cleared for customer workloads is omitted. The Runware principal receives the full catalog, including retired types and types not yet offered. Retired entries carry `deletedAt`. Each entry's `pricing` is the price currently in effect.
+	// Returns the global GPU type catalog and pricing. The request requires authentication. Customer principals receive only GPU types with capacity currently offered to customers. A type whose hardware is not yet cleared for customer workloads is omitted. Members of the Runware platform organization can see the full catalog, including retired types and types not yet offered. Retired entries carry `deletedAt`. Each entry's `pricing` is the price currently in effect.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -15982,7 +16504,7 @@ type ClientWithResponsesInterface interface {
 
 	// GetLogEntriesWithResponse Read one page of a named log query
 	//
-	// Returns one page of log entries in the requested `sort` order, newest first by default, with opaque cursors for the neighboring pages when they exist. `nextCursor` continues in the `sort` order and `prevCursor` goes back against it, so a client can walk a window in either direction from either end. A cursor is only valid for the `sort` it was issued under. Reusing one under the other ordering returns `400`. Query ids and their supported selectors are listed by the insights catalog. `environment` selects the copy `deployment` names; without `deployment` the page spans every app in that environment, including apps deleted within the window. One gap: when creating an app in another environment fails after its build has started, the lines that build already logged can appear in `production`'s page for the window. Without `deployment`, a `422` asks for one when scoping the read would name more than 100 app copies, counting deleted ones: when both this environment's copies and the other environments' pass 100.
+	// Returns one page of log entries in the requested `sort` order, newest first by default, with opaque cursors for the neighboring pages when they exist. `nextCursor` continues in the `sort` order and `prevCursor` goes back against it, so a client can walk a window in either direction from either end. A cursor is only valid for the `sort` it was issued under. Reusing one under the other ordering returns `400`. Query ids and their supported selectors are listed by the insights catalog. `environment` selects the copy `deployment` names; without `deployment` the page spans every app in that environment, including apps deleted within the window. One gap: when creating an app in another environment fails after its build has started, the lines that build already logged can appear in `production`'s page for the window. Without `deployment`, a `422` asks for one when scoping the read would name more than 100 app copies, counting deleted ones: when both this environment's copies and the other environments' pass 100. A key limited to environments is asked for one as soon as this environment's copies alone pass 100.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -16031,7 +16553,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Three queries serve one app's overview, all over `window=24h` at `step_s` 300 and all requiring the public app id: `app_traffic_24h` returns `requests`, `client_errors` (4xx) and `server_errors` (5xx) as request counts. `app_worker_seconds_24h` returns `startup`, `execution` and `idle` as worker-seconds, whose three values in a bucket sum to that bucket's worker time, and `app_cold_starts_24h` returns `cold_starts` as a count. They report counts and totals rather than rates or ratios, so a per-minute figure is a bucket value divided by `step_s / 60` and a 24h ratio is one summed axis over another, summing first and dividing once, because averaging a per-bucket ratio across the axis does not give the 24h ratio. These queries are absent from `listInsightsQueries`: they back the overview rather than the Metrics tab. Other windows are not available for them.
 	//
-	// `environment` selects the copy the public app id names. A query expanded by app returns only apps live in that environment. A query that names no app and expands by nothing reports the whole organization, every environment included.
+	// `environment` selects the copy the public app id names. A query expanded by app returns only apps live in that environment. A query that names no app and expands by nothing reports the whole organization, every environment included. A key limited to environments must name `appId` or `deployment`: without either, the answer is `403` with type `https://docs.runware.ai/serverless/errors#limited-key-forbidden`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -16132,6 +16654,7 @@ type ClientWithResponsesInterface interface {
 	// CreateSecretBatchWithBodyWithResponse Create secrets
 	//
 	// Creates secrets in the environment named by `environment`, `production` when omitted. An item that names its own `environments` is created once in each of them instead, and then every item must name them and `environment` must be omitted (`422` otherwise). A name may appear in several items as long as no environment receives it twice. The batch is one write: every secret is created, or none are. Returns `409` when any name is already in use in an environment it is sent to, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting item: its `name`, or the entry of its `environments` when the item names them. List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. A name sent twice to one environment is `422`. This route does not attach a secret to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// A batch that holds an `otlp` secret is accepted only from a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update, and nothing is created.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16141,6 +16664,7 @@ type ClientWithResponsesInterface interface {
 	// CreateSecretBatchWithResponse Create secrets
 	//
 	// Creates secrets in the environment named by `environment`, `production` when omitted. An item that names its own `environments` is created once in each of them instead, and then every item must name them and `environment` must be omitted (`422` otherwise). A name may appear in several items as long as no environment receives it twice. The batch is one write: every secret is created, or none are. Returns `409` when any name is already in use in an environment it is sent to, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting item: its `name`, or the entry of its `environments` when the item names them. List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. A name sent twice to one environment is `422`. This route does not attach a secret to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// A batch that holds an `otlp` secret is accepted only from a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update, and nothing is created.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16159,6 +16683,7 @@ type ClientWithResponsesInterface interface {
 	// CreateSecretWithBodyWithResponse Create a secret
 	//
 	// Creates a secret in the environment named by `environment`, `production` when omitted. A secret of the same name in another environment is a different secret. To copy one into another environment, use `POST /v1/secrets/{secretName}/copy`. Returns `409` if the name is already in use in the environment, including when a secret of that name is `pending_destroy`. A live secret's `detail` is "a secret with this name already exists in the environment". A name held by a deleted secret awaiting cleanup uses `detail` "this name is reserved by a deleted secret that is still awaiting cleanup". List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. Recreate-while-deleting may later reuse the pending row with the new value (same name, new ciphertext). An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// An `otlp` secret is created only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16168,6 +16693,7 @@ type ClientWithResponsesInterface interface {
 	// CreateSecretWithResponse Create a secret
 	//
 	// Creates a secret in the environment named by `environment`, `production` when omitted. A secret of the same name in another environment is a different secret. To copy one into another environment, use `POST /v1/secrets/{secretName}/copy`. Returns `409` if the name is already in use in the environment, including when a secret of that name is `pending_destroy`. A live secret's `detail` is "a secret with this name already exists in the environment". A name held by a deleted secret awaiting cleanup uses `detail` "this name is reserved by a deleted secret that is still awaiting cleanup". List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. Recreate-while-deleting may later reuse the pending row with the new value (same name, new ciphertext). An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// An `otlp` secret is created only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16176,7 +16702,8 @@ type ClientWithResponsesInterface interface {
 
 	// DeleteSecretWithResponse Delete a secret
 	//
-	// Soft-deletes a secret: marks the row `pending_destroy` and bumps revision. This API does not hard-delete the row. Returns `409` while any app still attaches it. Cascade-detach is not performed here. Detach each holder with `DELETE .../apps/{id}/secrets/{name}` first, which rolls the deployments it names in place. A background sweep removes the row and releases the name once no running worker can still hold the value, rather than assuming every roll a detach started actually landed. A deployment that was not live when detached has nothing to roll until it resumes, so the sweep is the actual backstop, not the detach. While the row remains `pending_destroy` the name stays reserved in the environment, so create may return `409` (already in use in the environment) even though list no longer shows the secret. Retries on an already-pending name are safe when no attachments remain (`204`). They still return `409` while attached.
+	// Soft-deletes a secret: marks the row `pending_destroy` and bumps revision. This API does not hard-delete the row, except an `otlp` secret: no worker holds one, so it is removed at once and its name is free again. An `otlp` secret returns `409` while a telemetry destination sends with it. Returns `409` while any app still attaches it. Cascade-detach is not performed here. Detach each holder with `DELETE .../apps/{id}/secrets/{name}` first, which rolls the deployments it names in place. A background sweep removes the row and releases the name once no running worker can still hold the value, rather than assuming every roll a detach started actually landed. A deployment that was not live when detached has nothing to roll until it resumes, so the sweep is the actual backstop, not the detach. While the row remains `pending_destroy` the name stays reserved in the environment, so create may return `409` (already in use in the environment) even though list no longer shows the secret. Retries on an already-pending name are safe when no attachments remain (`204`). They still return `409` while attached.
+	// An `otlp` secret is deleted only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -16186,6 +16713,7 @@ type ClientWithResponsesInterface interface {
 	// UpdateSecretWithBodyWithResponse Update a secret
 	//
 	// Re-encrypts the value under the same name (no rename). A secret of the same name in another environment is not changed. Rolls every live deployment that attaches this secret in place so a running worker picks up the new value. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this change is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live picks it up on its next deploy for another reason. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// An `otlp` secret is replaced only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, because the telemetry destination that names the secret sends every environment's telemetry with it.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16195,6 +16723,7 @@ type ClientWithResponsesInterface interface {
 	// UpdateSecretWithResponse Update a secret
 	//
 	// Re-encrypts the value under the same name (no rename). A secret of the same name in another environment is not changed. Rolls every live deployment that attaches this secret in place so a running worker picks up the new value. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this change is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live picks it up on its next deploy for another reason. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// An `otlp` secret is replaced only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, because the telemetry destination that names the secret sends every environment's telemetry with it.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16203,7 +16732,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListSecretAppsWithResponse List the apps that use a secret
 	//
-	// Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
+	// Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` or `otlp` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -16213,6 +16742,7 @@ type ClientWithResponsesInterface interface {
 	// CopySecretWithBodyWithResponse Copy a secret to other environments
 	//
 	// Creates a secret in each of `targetEnvironments` with the name, type, metadata and value of this secret. The value is copied inside the platform and never returned. Each copy is a separate secret: changing or deleting one leaves this secret and the other copies unchanged. The copy is one write: every target gets the secret, or none does. Returns `404` when the environment named by `environment` holds no active secret of this name, or when any of the environments does not exist. Returns `409` when the name is already in use in a target environment, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting entry of `targetEnvironments`. Returns `422` when `targetEnvironments` includes the secret's own environment. This route does not attach a copy to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. Like every secret write, it needs an active serverless tenancy: an organization whose tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// An `otlp` secret is copied only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16222,6 +16752,7 @@ type ClientWithResponsesInterface interface {
 	// CopySecretWithResponse Copy a secret to other environments
 	//
 	// Creates a secret in each of `targetEnvironments` with the name, type, metadata and value of this secret. The value is copied inside the platform and never returned. Each copy is a separate secret: changing or deleting one leaves this secret and the other copies unchanged. The copy is one write: every target gets the secret, or none does. Returns `404` when the environment named by `environment` holds no active secret of this name, or when any of the environments does not exist. Returns `409` when the name is already in use in a target environment, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting entry of `targetEnvironments`. Returns `422` when `targetEnvironments` includes the secret's own environment. This route does not attach a copy to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. Like every secret write, it needs an active serverless tenancy: an organization whose tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+	// An `otlp` secret is copied only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16293,6 +16824,56 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /v1/sources/{sourceId} (the `GetSource` operationId).
 	GetSourceWithResponse(ctx context.Context, sourceId SourceId, reqEditors ...RequestEditorFn) (*GetSourceResponse, error)
 
+	// DeleteTelemetryDestinationWithResponse Delete a telemetry destination
+	//
+	// Deletes the destination and destroys its credentials secret, so the sealed headers are gone with it. The push stops within about 15 seconds. To stop the push and keep the secret, save the destination with `enabled: false` instead. A delete that concurrent saves keep getting ahead of returns `503` with nothing deleted; retry it.
+	// Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to delete only the destination that was read: one saved since returns `412` with nothing deleted. Without `If-Match`, or with `If-Match: *`, the delete applies to whatever destination exists. A destination that does not exist returns `404` for a well-formed `If-Match` or none. A malformed `If-Match` returns `400`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /v1/telemetry-destinations/{destinationKind} (the `DeleteTelemetryDestination` operationId).
+	DeleteTelemetryDestinationWithResponse(ctx context.Context, destinationKind TelemetryDestinationKind, params *DeleteTelemetryDestinationParams, reqEditors ...RequestEditorFn) (*DeleteTelemetryDestinationResponse, error)
+
+	// GetTelemetryDestinationWithResponse Get a telemetry destination
+	//
+	// The organization's destination of this kind: its URL, the secret that holds its credentials, the names of the headers in that secret, and the result of the latest push. A header value is never returned.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /v1/telemetry-destinations/{destinationKind} (the `GetTelemetryDestination` operationId).
+	GetTelemetryDestinationWithResponse(ctx context.Context, destinationKind TelemetryDestinationKind, reqEditors ...RequestEditorFn) (*GetTelemetryDestinationResponse, error)
+
+	// PutTelemetryDestinationWithBodyWithResponse Save a telemetry destination
+	//
+	// Creates the organization's destination of this kind, or replaces its URL, its credentials secret and whether it is enabled. An organization has one destination of each kind. The platform then sends the same metrics and logs the Metrics and Logs tabs show to the URL, with the headers the secret holds, starting within about 15 seconds.
+	// `secretName` names an `otlp` secret in `environment`; any other type is `422`. The destination holds no credential of its own, so a change of URL or of `enabled` keeps the secret as it is. `enabled: false` stops the push and keeps the secret, and a later `enabled: true` resumes with it.
+	// Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to guard a read-modify-write: the change applies only if the destination is unchanged since that read, and otherwise returns `412` with nothing changed. Without `If-Match` the change applies unconditionally and creates the destination when there is none. `If-Match: *` matches any destination that exists, so it replaces one and returns `412` when there is none. A malformed `If-Match` returns `400`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/telemetry-destinations/{destinationKind} (the `PutTelemetryDestination` operationId).
+	PutTelemetryDestinationWithBodyWithResponse(ctx context.Context, destinationKind TelemetryDestinationKind, params *PutTelemetryDestinationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutTelemetryDestinationResponse, error)
+
+	// PutTelemetryDestinationWithResponse Save a telemetry destination
+	//
+	// Creates the organization's destination of this kind, or replaces its URL, its credentials secret and whether it is enabled. An organization has one destination of each kind. The platform then sends the same metrics and logs the Metrics and Logs tabs show to the URL, with the headers the secret holds, starting within about 15 seconds.
+	// `secretName` names an `otlp` secret in `environment`; any other type is `422`. The destination holds no credential of its own, so a change of URL or of `enabled` keeps the secret as it is. `enabled: false` stops the push and keeps the secret, and a later `enabled: true` resumes with it.
+	// Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to guard a read-modify-write: the change applies only if the destination is unchanged since that read, and otherwise returns `412` with nothing changed. Without `If-Match` the change applies unconditionally and creates the destination when there is none. `If-Match: *` matches any destination that exists, so it replaces one and returns `412` when there is none. A malformed `If-Match` returns `400`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PUT /v1/telemetry-destinations/{destinationKind} (the `PutTelemetryDestination` operationId).
+	PutTelemetryDestinationWithResponse(ctx context.Context, destinationKind TelemetryDestinationKind, params *PutTelemetryDestinationParams, body PutTelemetryDestinationJSONRequestBody, reqEditors ...RequestEditorFn) (*PutTelemetryDestinationResponse, error)
+
+	// TestTelemetryDestinationWithResponse Test a telemetry destination
+	//
+	// Sends one log record from a service named `runware.test` to the destination, with the headers its secret holds, and reports whether the destination accepted it. The record goes straight to the destination and does not wait for the organization's own logs. A disabled destination can be tested. An organization can run one test every five seconds; a sooner one is a `429`. The destination's response body is never returned: it can repeat a header back.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/telemetry-destinations/{destinationKind}/test (the `TestTelemetryDestination` operationId).
+	TestTelemetryDestinationWithResponse(ctx context.Context, destinationKind TelemetryDestinationKind, reqEditors ...RequestEditorFn) (*TestTelemetryDestinationResponse, error)
+
 	// ListUsageEventsWithResponse List usage events
 	//
 	// Append-only billing telemetry. One row per worker state transition. `appId` narrows the page to one app, the copy `environment` selects (`production` by default); without `appId` the page spans the organization and `environment` narrows nothing.
@@ -16348,7 +16929,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Verify `signature` with the platform verification keys built into the client's release, never with keys read through this API, and take every value you use from the verified `statement`. Refuse a statement that names an organization other than the one the client is configured with, an unknown label or KEM identifier, a passed not-after, or a sequence number lower than the highest the client has accepted for that organization.
 	//
-	// Turning the organization's beta access on creates its first key pair; until it exists this route answers `409` typed `volume-key-pair-not-ready`, which a client retries with backoff. After a rotation it returns the newest key pair, and a session opened with the previous one still works within that key pair's not-after.
+	// Once the organization has created its first Volume, the first read of this route creates the organization's first key pair and returns it, normally within seconds. Before that, and while the key pair cannot be created yet, this route answers `409` typed `volume-key-pair-not-ready`, which a client retries with backoff. After a rotation it returns the newest key pair, and a session opened with the previous one still works within that key pair's not-after.
 	//
 	// Draft: the statement's byte encoding and the pinned KEM identifier are fixed with the encryption format.
 	//
@@ -16429,7 +17010,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
 	//
-	// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+	// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16442,7 +17023,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
 	//
-	// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+	// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16470,7 +17051,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Files must not change during an upload: a client that finds a declared file changed aborts the whole session, and rerunning the upload opens a new one.
 	//
-	// An organization whose Shared Volume beta access is off, including one whose access was turned off, opens no new session: this returns `404` as for any organization without beta access (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
+	// An organization without Shared Volume access, because it is not active, opens no new session: this returns `404` (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
 	//
 	// Draft: the upload schemas are not frozen.
 	//
@@ -16491,7 +17072,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Files must not change during an upload: a client that finds a declared file changed aborts the whole session, and rerunning the upload opens a new one.
 	//
-	// An organization whose Shared Volume beta access is off, including one whose access was turned off, opens no new session: this returns `404` as for any organization without beta access (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
+	// An organization without Shared Volume access, because it is not active, opens no new session: this returns `404` (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
 	//
 	// Draft: the upload schemas are not frozen.
 	//
@@ -16520,11 +17101,11 @@ type ClientWithResponsesInterface interface {
 
 	// CompleteVolumeUploadWithResponse Apply the upload to the latest files
 	//
-	// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
+	// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past its size cap (`maxVolumeBytes`, whose cap is `maxMountedBytesPerAppVersion`), which a session completed since the declaration can cause, or past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
 	//
 	// Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. An upload removes no file: `POST /v1/volumes/{volumeName}/files/remove` does. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
 	//
-	// A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Turning beta access off, organization disablement and purge all stop completion, and a part token never authorizes it. With beta access off this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
+	// A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Organization disablement and purge both stop completion, and a part token never authorizes it. Then this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -16543,7 +17124,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 	//
-	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default), new content that would take stored bytes past `maxStoredBytes`, and files that would grow the Volume past its size cap return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A Volume's size cap is `maxMountedBytesPerAppVersion`, reported as limit `maxVolumeBytes`: its latest files, with this session's files in place of those at the same paths, must fit it. Only growth is refused, so a Volume over a lowered cap still takes uploads that do not grow it. A batch that uploads any content, a zero-byte file included, is also refused while the organization retains more than `maxRetainedBytes`, reported as limit `retainedBytes` with `cap` set to it and no pointer; a batch that only reuses content is not, and an admitted batch can take the retained bytes past the cap. Retained content is content a Volume that is not deleted no longer holds (files replaced or removed), which is kept, plus content of a deleted Volume or of an ended upload for a day after the delete or the end. `maxRetainedBytes` is four times `maxStoredBytes` unless Runware sets an override for the organization, at most 16 TiB. Removing files from a Volume retains more; deleting a Volume no longer needed frees what only it held a day after the delete. Completion checks the size again. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 	//
 	// Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 	//
@@ -16568,7 +17149,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 	//
-	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+	// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default), new content that would take stored bytes past `maxStoredBytes`, and files that would grow the Volume past its size cap return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A Volume's size cap is `maxMountedBytesPerAppVersion`, reported as limit `maxVolumeBytes`: its latest files, with this session's files in place of those at the same paths, must fit it. Only growth is refused, so a Volume over a lowered cap still takes uploads that do not grow it. A batch that uploads any content, a zero-byte file included, is also refused while the organization retains more than `maxRetainedBytes`, reported as limit `retainedBytes` with `cap` set to it and no pointer; a batch that only reuses content is not, and an admitted batch can take the retained bytes past the cap. Retained content is content a Volume that is not deleted no longer holds (files replaced or removed), which is kept, plus content of a deleted Volume or of an ended upload for a day after the delete or the end. `maxRetainedBytes` is four times `maxStoredBytes` unless Runware sets an override for the organization, at most 16 TiB. Removing files from a Volume retains more; deleting a Volume no longer needed frees what only it held a day after the delete. Completion checks the size again. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 	//
 	// Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 	//
@@ -16585,7 +17166,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Submits the CRC64/NVME the client computed over the whole ciphertext, authentication tags included, and every part of the layout with the acknowledgement the upload endpoint returned for it. Use only acknowledgements the upload endpoint returned to the client; a resumed client keeps them in its resume state. This API maps the acknowledgements to the stored parts, completes the object without overwriting an existing one and requires the full-object CRC64/NVME storage computed to equal the submitted one; only a match makes the file `verified`, and only a verified file can be published. The CRC is a transfer check: the plaintext SHA-256 is verified when a worker prepares the file.
 	//
-	// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. With the organization's beta access off this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
+	// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. Without the organization's Shared Volume access this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16596,7 +17177,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Submits the CRC64/NVME the client computed over the whole ciphertext, authentication tags included, and every part of the layout with the acknowledgement the upload endpoint returned for it. Use only acknowledgements the upload endpoint returned to the client; a resumed client keeps them in its resume state. This API maps the acknowledgements to the stored parts, completes the object without overwriting an existing one and requires the full-object CRC64/NVME storage computed to equal the submitted one; only a match makes the file `verified`, and only a verified file can be published. The CRC is a transfer check: the plaintext SHA-256 is verified when a worker prepares the file.
 	//
-	// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. With the organization's beta access off this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
+	// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. Without the organization's Shared Volume access this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16605,7 +17186,7 @@ type ClientWithResponsesInterface interface {
 
 	// RenewVolumeUploadFilePartsWithBodyWithResponse Renew part tokens
 	//
-	// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization, beta access and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Turning beta access off, disabling the organization or deleting it all stop renewal, and the session's deadline does too. With beta access off this returns `404`, the answer an organization without beta access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
+	// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Disabling the organization or deleting it stops renewal, and the session's deadline does too. Then this returns `404`, the answer an organization without Shared Volume access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16614,7 +17195,7 @@ type ClientWithResponsesInterface interface {
 
 	// RenewVolumeUploadFilePartsWithResponse Renew part tokens
 	//
-	// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization, beta access and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Turning beta access off, disabling the organization or deleting it all stop renewal, and the session's deadline does too. With beta access off this returns `404`, the answer an organization without beta access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
+	// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Disabling the organization or deleting it stops renewal, and the session's deadline does too. Then this returns `404`, the answer an organization without Shared Volume access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16629,6 +17210,8 @@ type GetAppSummaryResponse struct {
 	JSON200 *AppSummary
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -16647,6 +17230,11 @@ func (r GetAppSummaryResponse) GetJSON200() *AppSummary {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetAppSummaryResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetAppSummaryResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -16715,6 +17303,8 @@ type ListAppsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -16746,6 +17336,11 @@ func (r ListAppsResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListAppsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListAppsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -16929,6 +17524,8 @@ type DeleteAppResponse struct {
 	JSON202 *App
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -16947,6 +17544,11 @@ func (r DeleteAppResponse) GetJSON202() *App {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r DeleteAppResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteAppResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -17005,6 +17607,8 @@ type GetAppResponse struct {
 	JSON200 *App
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -17023,6 +17627,11 @@ func (r GetAppResponse) GetJSON200() *App {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetAppResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetAppResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -17216,6 +17825,8 @@ type ListBuildsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -17247,6 +17858,11 @@ func (r ListBuildsResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListBuildsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListBuildsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -17305,6 +17921,8 @@ type DeleteBuildResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -17327,6 +17945,11 @@ func (r DeleteBuildResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r DeleteBuildResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteBuildResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -17397,6 +18020,8 @@ type GetBuildResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -17420,6 +18045,11 @@ func (r GetBuildResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetBuildResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetBuildResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -17603,6 +18233,8 @@ type ListEndpointsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -17631,6 +18263,11 @@ func (r ListEndpointsResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListEndpointsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListEndpointsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -17691,6 +18328,8 @@ type GetEndpointResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -17714,6 +18353,11 @@ func (r GetEndpointResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetEndpointResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetEndpointResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -17779,6 +18423,8 @@ type ListAppEnvironmentVariablesResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -17807,6 +18453,11 @@ func (r ListAppEnvironmentVariablesResponse) GetApplicationproblemJSON400() *Bad
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListAppEnvironmentVariablesResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListAppEnvironmentVariablesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -18071,6 +18722,8 @@ type ListAppErrorsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -18107,6 +18760,11 @@ func (r ListAppErrorsResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListAppErrorsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListAppErrorsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -18187,6 +18845,8 @@ type ListAppEventsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -18215,6 +18875,11 @@ func (r ListAppEventsResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListAppEventsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListAppEventsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -18985,6 +19650,8 @@ type ListAppOidcConnectorsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -19010,6 +19677,11 @@ func (r ListAppOidcConnectorsResponse) GetApplicationproblemJSON400() *BadReques
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListAppOidcConnectorsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListAppOidcConnectorsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -19389,6 +20061,8 @@ type GetAppOidcConnectorTestResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -19412,6 +20086,11 @@ func (r GetAppOidcConnectorTestResponse) GetApplicationproblemJSON400() *BadRequ
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetAppOidcConnectorTestResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetAppOidcConnectorTestResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -19574,6 +20253,8 @@ type ListAppSecretsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -19602,6 +20283,11 @@ func (r ListAppSecretsResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListAppSecretsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListAppSecretsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -19840,6 +20526,8 @@ type StopAppResponse struct {
 	JSON202 *App
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -19860,6 +20548,11 @@ func (r StopAppResponse) GetJSON202() *App {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r StopAppResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r StopAppResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -19930,6 +20623,8 @@ type ListTasksResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -19960,6 +20655,11 @@ func (r ListTasksResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListTasksResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListTasksResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -20023,6 +20723,8 @@ type CancelQueuedTasksResponse struct {
 	JSON200 *CanceledTasks
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -20043,6 +20745,11 @@ func (r CancelQueuedTasksResponse) GetJSON200() *CanceledTasks {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r CancelQueuedTasksResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CancelQueuedTasksResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -20106,6 +20813,8 @@ type GetTaskResponse struct {
 	JSON200 *Task
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -20126,6 +20835,11 @@ func (r GetTaskResponse) GetJSON200() *Task {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetTaskResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetTaskResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -20189,6 +20903,8 @@ type CancelTaskResponse struct {
 	JSON200 *Task
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -20211,6 +20927,11 @@ func (r CancelTaskResponse) GetJSON200() *Task {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r CancelTaskResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CancelTaskResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -20289,6 +21010,8 @@ type ListVersionsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -20320,6 +21043,11 @@ func (r ListVersionsResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListVersionsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListVersionsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -20470,6 +21198,8 @@ type GetVersionResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -20493,6 +21223,11 @@ func (r GetVersionResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetVersionResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetVersionResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -20558,6 +21293,8 @@ type ListWorkersResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -20586,6 +21323,11 @@ func (r ListWorkersResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListWorkersResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListWorkersResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -20646,6 +21388,8 @@ type GetWorkerResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -20669,6 +21413,11 @@ func (r GetWorkerResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetWorkerResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetWorkerResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -20734,6 +21483,8 @@ type ListAuditLogsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *ValidationError
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
@@ -20760,6 +21511,11 @@ func (r ListAuditLogsResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListAuditLogsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListAuditLogsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
@@ -20823,6 +21579,8 @@ type GetCreditPoolResponse struct {
 	JSON200 *CreditPool
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *ProblemDetails
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
@@ -20843,6 +21601,11 @@ func (r GetCreditPoolResponse) GetJSON200() *CreditPool {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetCreditPoolResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetCreditPoolResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -20896,6 +21659,8 @@ type GetEnvironmentDefaultsResponse struct {
 	JSON200 *EnvironmentDefaults
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *InternalServerError
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -20910,6 +21675,11 @@ func (r GetEnvironmentDefaultsResponse) GetJSON200() *EnvironmentDefaults {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetEnvironmentDefaultsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetEnvironmentDefaultsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
@@ -21055,6 +21825,8 @@ type ListEnvironmentsResponse struct {
 	JSON200 *EnvironmentList
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *ValidationError
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
@@ -21071,6 +21843,11 @@ func (r ListEnvironmentsResponse) GetJSON200() *EnvironmentList {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListEnvironmentsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListEnvironmentsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
@@ -21311,6 +22088,8 @@ type GetEnvironmentResponse struct {
 	JSON200 *Environment
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -21329,6 +22108,11 @@ func (r GetEnvironmentResponse) GetJSON200() *Environment {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetEnvironmentResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetEnvironmentResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -21491,6 +22275,8 @@ type ListGpuTypesResponse struct {
 	JSON200 *GpuTypeList
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *InternalServerError
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -21505,6 +22291,11 @@ func (r ListGpuTypesResponse) GetJSON200() *GpuTypeList {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListGpuTypesResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListGpuTypesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
@@ -21553,6 +22344,8 @@ type GetGpuTypeResponse struct {
 	JSON200 *GpuType
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -21571,6 +22364,11 @@ func (r GetGpuTypeResponse) GetJSON200() *GpuType {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetGpuTypeResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetGpuTypeResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -21636,6 +22434,8 @@ type GetLogEntriesResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -21667,6 +22467,11 @@ func (r GetLogEntriesResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetLogEntriesResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetLogEntriesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -21745,6 +22550,8 @@ type TailLogEntriesResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -21771,6 +22578,11 @@ func (r TailLogEntriesResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r TailLogEntriesResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r TailLogEntriesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -21844,6 +22656,8 @@ type ListInsightsQueriesResponse struct {
 	JSON200 *QueryCatalog
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *InternalServerError
 	// ApplicationproblemJSON502 the response for an HTTP 502 `application/problem+json` response
@@ -21862,6 +22676,11 @@ func (r ListInsightsQueriesResponse) GetJSON200() *QueryCatalog {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListInsightsQueriesResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListInsightsQueriesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
@@ -21927,6 +22746,8 @@ type GetMetricSeriesResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -21958,6 +22779,11 @@ func (r GetMetricSeriesResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetMetricSeriesResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetMetricSeriesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -22038,6 +22864,8 @@ type ListOidcConnectorsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *ValidationError
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
@@ -22064,6 +22892,11 @@ func (r ListOidcConnectorsResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListOidcConnectorsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListOidcConnectorsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
@@ -22332,6 +23165,8 @@ type GetOidcConnectorResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -22357,6 +23192,11 @@ func (r GetOidcConnectorResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetOidcConnectorResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetOidcConnectorResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -22540,6 +23380,8 @@ type ListRegionsResponse struct {
 	JSON200 *RegionList
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *InternalServerError
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -22554,6 +23396,11 @@ func (r ListRegionsResponse) GetJSON200() *RegionList {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListRegionsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListRegionsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
@@ -22606,6 +23453,8 @@ type ListReservedCapacityResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *ValidationError
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
@@ -22629,6 +23478,11 @@ func (r ListReservedCapacityResponse) GetApplicationproblemJSON400() *BadRequest
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListReservedCapacityResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListReservedCapacityResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
@@ -22800,6 +23654,8 @@ type ListSecretsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -22828,6 +23684,11 @@ func (r ListSecretsResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListSecretsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListSecretsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -23184,6 +24045,8 @@ type ListSecretAppsResponse struct {
 	JSON200 *SecretApps
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -23202,6 +24065,11 @@ func (r ListSecretAppsResponse) GetJSON200() *SecretApps {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListSecretAppsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListSecretAppsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -23482,6 +24350,8 @@ type DeleteSourceUploadResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -23502,6 +24372,11 @@ func (r DeleteSourceUploadResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r DeleteSourceUploadResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteSourceUploadResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -23567,6 +24442,8 @@ type GetSourceUploadResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -23590,6 +24467,11 @@ func (r GetSourceUploadResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetSourceUploadResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetSourceUploadResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -23759,6 +24641,8 @@ type ListSourcesResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
 	ApplicationproblemJSON422 *ValidationError
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
@@ -23785,6 +24669,11 @@ func (r ListSourcesResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListSourcesResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListSourcesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
@@ -23840,6 +24729,8 @@ type GetSourceResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -23863,6 +24754,11 @@ func (r GetSourceResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetSourceResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetSourceResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -23914,6 +24810,422 @@ func (r GetSourceResponse) ContentType() string {
 	return ""
 }
 
+type DeleteTelemetryDestinationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ValidationError
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *InternalServerError
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ServiceUnavailable
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r DeleteTelemetryDestinationResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r DeleteTelemetryDestinationResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteTelemetryDestinationResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r DeleteTelemetryDestinationResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r DeleteTelemetryDestinationResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r DeleteTelemetryDestinationResponse) GetApplicationproblemJSON422() *ValidationError {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r DeleteTelemetryDestinationResponse) GetApplicationproblemJSON500() *InternalServerError {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r DeleteTelemetryDestinationResponse) GetApplicationproblemJSON503() *ServiceUnavailable {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteTelemetryDestinationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteTelemetryDestinationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteTelemetryDestinationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteTelemetryDestinationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetTelemetryDestinationResponse200Headers the declared response headers of an HTTP 200 response for GetTelemetryDestination
+type GetTelemetryDestinationResponse200Headers struct {
+	ETag string
+}
+
+type GetTelemetryDestinationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TelemetryDestination
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ValidationError
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *InternalServerError
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ServiceUnavailable
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *GetTelemetryDestinationResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTelemetryDestinationResponse) GetJSON200() *TelemetryDestination {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r GetTelemetryDestinationResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r GetTelemetryDestinationResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetTelemetryDestinationResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r GetTelemetryDestinationResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r GetTelemetryDestinationResponse) GetApplicationproblemJSON422() *ValidationError {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r GetTelemetryDestinationResponse) GetApplicationproblemJSON500() *InternalServerError {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r GetTelemetryDestinationResponse) GetApplicationproblemJSON503() *ServiceUnavailable {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTelemetryDestinationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTelemetryDestinationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTelemetryDestinationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTelemetryDestinationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// PutTelemetryDestinationResponse200Headers the declared response headers of an HTTP 200 response for PutTelemetryDestination
+type PutTelemetryDestinationResponse200Headers struct {
+	ETag string
+}
+
+type PutTelemetryDestinationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TelemetryDestination
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON412 the response for an HTTP 412 `application/problem+json` response
+	ApplicationproblemJSON412 *PreconditionFailed
+	// ApplicationproblemJSON413 the response for an HTTP 413 `application/problem+json` response
+	ApplicationproblemJSON413 *PayloadTooLarge
+	// ApplicationproblemJSON415 the response for an HTTP 415 `application/problem+json` response
+	ApplicationproblemJSON415 *UnsupportedMediaType
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ValidationError
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *InternalServerError
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ServiceUnavailable
+	// Headers200 the parsed response headers for an HTTP 200 response
+	Headers200 *PutTelemetryDestinationResponse200Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r PutTelemetryDestinationResponse) GetJSON200() *TelemetryDestination {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r PutTelemetryDestinationResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r PutTelemetryDestinationResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r PutTelemetryDestinationResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r PutTelemetryDestinationResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON412 returns the response for an HTTP 412 `application/problem+json` response
+func (r PutTelemetryDestinationResponse) GetApplicationproblemJSON412() *PreconditionFailed {
+	return r.ApplicationproblemJSON412
+}
+
+// GetApplicationproblemJSON413 returns the response for an HTTP 413 `application/problem+json` response
+func (r PutTelemetryDestinationResponse) GetApplicationproblemJSON413() *PayloadTooLarge {
+	return r.ApplicationproblemJSON413
+}
+
+// GetApplicationproblemJSON415 returns the response for an HTTP 415 `application/problem+json` response
+func (r PutTelemetryDestinationResponse) GetApplicationproblemJSON415() *UnsupportedMediaType {
+	return r.ApplicationproblemJSON415
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r PutTelemetryDestinationResponse) GetApplicationproblemJSON422() *ValidationError {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r PutTelemetryDestinationResponse) GetApplicationproblemJSON500() *InternalServerError {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r PutTelemetryDestinationResponse) GetApplicationproblemJSON503() *ServiceUnavailable {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r PutTelemetryDestinationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PutTelemetryDestinationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PutTelemetryDestinationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PutTelemetryDestinationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// TestTelemetryDestinationResponse429Headers the declared response headers of an HTTP 429 response for TestTelemetryDestination
+type TestTelemetryDestinationResponse429Headers struct {
+	RetryAfter int32
+}
+
+type TestTelemetryDestinationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *TelemetryDestinationTest
+	// ApplicationproblemJSON400 the response for an HTTP 400 `application/problem+json` response
+	ApplicationproblemJSON400 *BadRequest
+	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
+	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
+	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
+	ApplicationproblemJSON404 *NotFound
+	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
+	ApplicationproblemJSON422 *ValidationError
+	// ApplicationproblemJSON429 the response for an HTTP 429 `application/problem+json` response
+	ApplicationproblemJSON429 *TooManyRequests
+	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
+	ApplicationproblemJSON500 *InternalServerError
+	// ApplicationproblemJSON502 the response for an HTTP 502 `application/problem+json` response
+	ApplicationproblemJSON502 *BadGateway
+	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
+	ApplicationproblemJSON503 *ServiceUnavailable
+	// Headers429 the parsed response headers for an HTTP 429 response
+	Headers429 *TestTelemetryDestinationResponse429Headers
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r TestTelemetryDestinationResponse) GetJSON200() *TelemetryDestinationTest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSON400 returns the response for an HTTP 400 `application/problem+json` response
+func (r TestTelemetryDestinationResponse) GetApplicationproblemJSON400() *BadRequest {
+	return r.ApplicationproblemJSON400
+}
+
+// GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
+func (r TestTelemetryDestinationResponse) GetApplicationproblemJSON401() *Unauthorized {
+	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r TestTelemetryDestinationResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
+}
+
+// GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
+func (r TestTelemetryDestinationResponse) GetApplicationproblemJSON404() *NotFound {
+	return r.ApplicationproblemJSON404
+}
+
+// GetApplicationproblemJSON422 returns the response for an HTTP 422 `application/problem+json` response
+func (r TestTelemetryDestinationResponse) GetApplicationproblemJSON422() *ValidationError {
+	return r.ApplicationproblemJSON422
+}
+
+// GetApplicationproblemJSON429 returns the response for an HTTP 429 `application/problem+json` response
+func (r TestTelemetryDestinationResponse) GetApplicationproblemJSON429() *TooManyRequests {
+	return r.ApplicationproblemJSON429
+}
+
+// GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
+func (r TestTelemetryDestinationResponse) GetApplicationproblemJSON500() *InternalServerError {
+	return r.ApplicationproblemJSON500
+}
+
+// GetApplicationproblemJSON502 returns the response for an HTTP 502 `application/problem+json` response
+func (r TestTelemetryDestinationResponse) GetApplicationproblemJSON502() *BadGateway {
+	return r.ApplicationproblemJSON502
+}
+
+// GetApplicationproblemJSON503 returns the response for an HTTP 503 `application/problem+json` response
+func (r TestTelemetryDestinationResponse) GetApplicationproblemJSON503() *ServiceUnavailable {
+	return r.ApplicationproblemJSON503
+}
+
+// GetBody returns the raw response body bytes
+func (r TestTelemetryDestinationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r TestTelemetryDestinationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r TestTelemetryDestinationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r TestTelemetryDestinationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListUsageEventsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -23928,6 +25240,8 @@ type ListUsageEventsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -23956,6 +25270,11 @@ func (r ListUsageEventsResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListUsageEventsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListUsageEventsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -24016,6 +25335,8 @@ type GetUsageSummaryResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *NotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -24039,6 +25360,11 @@ func (r GetUsageSummaryResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetUsageSummaryResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetUsageSummaryResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -24099,6 +25425,8 @@ type ListVolumesResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -24124,6 +25452,11 @@ func (r ListVolumesResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListVolumesResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListVolumesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -24189,6 +25522,8 @@ type CreateVolumeResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -24220,6 +25555,11 @@ func (r CreateVolumeResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r CreateVolumeResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateVolumeResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -24298,6 +25638,8 @@ type GetVolumeKeyPairResponse struct {
 	JSON200 *VolumeKeyPairStatement
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -24318,6 +25660,11 @@ func (r GetVolumeKeyPairResponse) GetJSON200() *VolumeKeyPairStatement {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetVolumeKeyPairResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetVolumeKeyPairResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -24386,6 +25733,8 @@ type GetVolumeSettingsResponse struct {
 	JSON200 *VolumeSettings
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON500 the response for an HTTP 500 `application/problem+json` response
 	ApplicationproblemJSON500 *InternalServerError
 	// ApplicationproblemJSON503 the response for an HTTP 503 `application/problem+json` response
@@ -24402,6 +25751,11 @@ func (r GetVolumeSettingsResponse) GetJSON200() *VolumeSettings {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetVolumeSettingsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetVolumeSettingsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON500 returns the response for an HTTP 500 `application/problem+json` response
@@ -24450,6 +25804,8 @@ type DeleteVolumeResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -24470,6 +25826,11 @@ func (r DeleteVolumeResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r DeleteVolumeResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeleteVolumeResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -24533,6 +25894,8 @@ type GetVolumeResponse struct {
 	JSON200 *Volume
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -24553,6 +25916,11 @@ func (r GetVolumeResponse) GetJSON200() *Volume {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetVolumeResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetVolumeResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -24618,6 +25986,8 @@ type UpdateVolumeResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -24649,6 +26019,11 @@ func (r UpdateVolumeResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r UpdateVolumeResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r UpdateVolumeResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -24729,6 +26104,8 @@ type ListVolumeFilesResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -24754,6 +26131,11 @@ func (r ListVolumeFilesResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r ListVolumeFilesResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r ListVolumeFilesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -24819,6 +26201,8 @@ type RemoveVolumeFilesResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -24850,6 +26234,11 @@ func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RemoveVolumeFilesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -24930,6 +26319,8 @@ type GetVolumeReferencesResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -24955,6 +26346,11 @@ func (r GetVolumeReferencesResponse) GetApplicationproblemJSON400() *BadRequest 
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetVolumeReferencesResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetVolumeReferencesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -25020,6 +26416,8 @@ type CreateVolumeUploadResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -25051,6 +26449,11 @@ func (r CreateVolumeUploadResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r CreateVolumeUploadResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CreateVolumeUploadResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -25129,6 +26532,8 @@ type AbortVolumeUploadResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -25151,6 +26556,11 @@ func (r AbortVolumeUploadResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r AbortVolumeUploadResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r AbortVolumeUploadResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -25221,6 +26631,8 @@ type GetVolumeUploadResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON422 the response for an HTTP 422 `application/problem+json` response
@@ -25246,6 +26658,11 @@ func (r GetVolumeUploadResponse) GetApplicationproblemJSON400() *BadRequest {
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r GetVolumeUploadResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r GetVolumeUploadResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -25311,6 +26728,8 @@ type CompleteVolumeUploadResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -25338,6 +26757,11 @@ func (r CompleteVolumeUploadResponse) GetApplicationproblemJSON400() *BadRequest
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r CompleteVolumeUploadResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CompleteVolumeUploadResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -25408,6 +26832,8 @@ type DeclareVolumeUploadFilesResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -25439,6 +26865,11 @@ func (r DeclareVolumeUploadFilesResponse) GetApplicationproblemJSON400() *BadReq
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r DeclareVolumeUploadFilesResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r DeclareVolumeUploadFilesResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -25519,6 +26950,8 @@ type CompleteVolumeUploadFileResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -25550,6 +26983,11 @@ func (r CompleteVolumeUploadFileResponse) GetApplicationproblemJSON400() *BadReq
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r CompleteVolumeUploadFileResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r CompleteVolumeUploadFileResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -25630,6 +27068,8 @@ type RenewVolumeUploadFilePartsResponse struct {
 	ApplicationproblemJSON400 *BadRequest
 	// ApplicationproblemJSON401 the response for an HTTP 401 `application/problem+json` response
 	ApplicationproblemJSON401 *Unauthorized
+	// ApplicationproblemJSON403 the response for an HTTP 403 `application/problem+json` response
+	ApplicationproblemJSON403 *Forbidden
 	// ApplicationproblemJSON404 the response for an HTTP 404 `application/problem+json` response
 	ApplicationproblemJSON404 *VolumeNotFound
 	// ApplicationproblemJSON409 the response for an HTTP 409 `application/problem+json` response
@@ -25661,6 +27101,11 @@ func (r RenewVolumeUploadFilePartsResponse) GetApplicationproblemJSON400() *BadR
 // GetApplicationproblemJSON401 returns the response for an HTTP 401 `application/problem+json` response
 func (r RenewVolumeUploadFilePartsResponse) GetApplicationproblemJSON401() *Unauthorized {
 	return r.ApplicationproblemJSON401
+}
+
+// GetApplicationproblemJSON403 returns the response for an HTTP 403 `application/problem+json` response
+func (r RenewVolumeUploadFilePartsResponse) GetApplicationproblemJSON403() *Forbidden {
+	return r.ApplicationproblemJSON403
 }
 
 // GetApplicationproblemJSON404 returns the response for an HTTP 404 `application/problem+json` response
@@ -25766,7 +27211,7 @@ func (c *ClientWithResponses) ListAppsWithResponse(ctx context.Context, params *
 
 // CreateAppWithBodyWithResponse Create an app
 //
-// Creates an app together with its worker configuration, environment variables and endpoints, and records version `1`, the immutable description of what to deploy. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
+// Creates an app with its worker configuration and environment variables and records version `1`. Its build supplies the endpoint paths and, for a container source, the timeouts declared in `container.yaml`. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
 //
 //   - `code` source: the codebase is submitted to the build pipeline. Once the image is built
 //     and workers become healthy the app transitions to `active` and `activeVersionId`
@@ -25782,7 +27227,7 @@ func (c *ClientWithResponses) ListAppsWithResponse(ctx context.Context, params *
 //
 // `activeVersionId` is null until a rollout completes: a version records what should run, and only a finished deploy says what does.
 //
-// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
+// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` or `otlp` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -25797,7 +27242,7 @@ func (c *ClientWithResponses) CreateAppWithBodyWithResponse(ctx context.Context,
 
 // CreateAppWithResponse Create an app
 //
-// Creates an app together with its worker configuration, environment variables and endpoints, and records version `1`, the immutable description of what to deploy. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
+// Creates an app with its worker configuration and environment variables and records version `1`. Its build supplies the endpoint paths and, for a container source, the timeouts declared in `container.yaml`. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
 //
 //   - `code` source: the codebase is submitted to the build pipeline. Once the image is built
 //     and workers become healthy the app transitions to `active` and `activeVersionId`
@@ -25813,7 +27258,7 @@ func (c *ClientWithResponses) CreateAppWithBodyWithResponse(ctx context.Context,
 //
 // `activeVersionId` is null until a rollout completes: a version records what should run, and only a finished deploy says what does.
 //
-// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
+// `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` or `otlp` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -25861,10 +27306,10 @@ func (c *ClientWithResponses) GetAppWithResponse(ctx context.Context, appId AppI
 // UpdateAppWithBodyWithResponse Update an app
 //
 // Patches one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Valid in any non-`deleted` status, including `stopped` (changes apply on `resume`). Lifecycle transitions use the dedicated `deploy`, `stop`, `resume`, and `delete` operations. The `environment` parameter selects the copy, and the update changes that copy only. An `appSource` change builds and rolls out that copy alone; the same `sourceId` sent to the copy in another environment is a separate build.
-// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, `activeVersionId` is restored and the previous configuration keeps serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
+// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, restoring `activeVersionId` does not by itself confirm which version is serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
 // `appSource` starts a build and records version N+1 with a new image tag. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue carries the build-then-deploy tail. `activeVersionId` moves only when that rollout completes. A builder rejection (400 where a container document's parser refused it, 422 where it parsed and broke a rule) leaves the app on its current version and writes no version row and no build row. After the builder accepts, version N+1 is recorded even if a concurrent secret deactivation, an env/secret collision, or the 25-deployment attachment ceiling below prevents this request's env/secrets overlay. In that case the previous environmentVariables and attachment set stay in place and are what the new version snapshots, and the `422` the standalone case below returns does not apply here. The request still succeeds.
 // `environmentVariables` replaces the whole set: a key absent from the map is deleted, and a null value omits that key from the new set. The resolved map is snapshotted onto the new version. On a code source, the build `appSource` starts imports the model file with that map, or with the app's current set when the request carries none, so a variable read at import is there at build time too. Secrets never reach a build.
-// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
+// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` or `otlp` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
 // Endpoints are not a field of this contract: the set belongs to the app source, so it changes only when a new version with a new source builds and deploys. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -25881,10 +27326,10 @@ func (c *ClientWithResponses) UpdateAppWithBodyWithResponse(ctx context.Context,
 // UpdateAppWithResponse Update an app
 //
 // Patches one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Valid in any non-`deleted` status, including `stopped` (changes apply on `resume`). Lifecycle transitions use the dedicated `deploy`, `stop`, `resume`, and `delete` operations. The `environment` parameter selects the copy, and the update changes that copy only. An `appSource` change builds and rolls out that copy alone; the same `sourceId` sent to the copy in another environment is a separate build.
-// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, `activeVersionId` is restored and the previous configuration keeps serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
+// A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, restoring `activeVersionId` does not by itself confirm which version is serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
 // `appSource` starts a build and records version N+1 with a new image tag. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue carries the build-then-deploy tail. `activeVersionId` moves only when that rollout completes. A builder rejection (400 where a container document's parser refused it, 422 where it parsed and broke a rule) leaves the app on its current version and writes no version row and no build row. After the builder accepts, version N+1 is recorded even if a concurrent secret deactivation, an env/secret collision, or the 25-deployment attachment ceiling below prevents this request's env/secrets overlay. In that case the previous environmentVariables and attachment set stay in place and are what the new version snapshots, and the `422` the standalone case below returns does not apply here. The request still succeeds.
 // `environmentVariables` replaces the whole set: a key absent from the map is deleted, and a null value omits that key from the new set. The resolved map is snapshotted onto the new version. On a code source, the build `appSource` starts imports the model file with that map, or with the app's current set when the request carries none, so a variable read at import is there at build time too. Secrets never reach a build.
-// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
+// `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` or `otlp` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
 // Endpoints are not a field of this contract: the set belongs to the app source, so it changes only when a new version with a new source builds and deploys. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -25913,7 +27358,7 @@ func (c *ClientWithResponses) ListBuildsWithResponse(ctx context.Context, appId 
 
 // DeleteBuildWithResponse Delete or cancel a build
 //
-// Cancels a queued or running build and records it as `superseded`. Deleting a queued or running build ends its current rollout without activating the canceled build, so any previous version keeps serving. A terminal build can be deleted once no live rollout still needs it. Ready builds remain while a version that has not been deleted references them.
+// Cancels a queued or running build and records it as `superseded`. Deleting a queued or running build ends its current rollout without activating the canceled build or changing the previous pin. A terminal build can be deleted once no live rollout still needs it. Ready builds remain while a version that has not been deleted references them.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -25945,8 +27390,8 @@ func (c *ClientWithResponses) GetBuildWithResponse(ctx context.Context, appId Ap
 // To roll back, supply an older `versionNumber`. The operation is identical to a forward deploy. No new version is created and no rebuild happens: the version's existing image is re-applied. Re-deploying the currently active version is permitted and re-applies it.
 // A successful deploy, including a rollback, does not change `configuration` or `environmentVariables`. They stay on the latest write, so `GET /v1/apps/{appId}` can show values the deployed version does not have. The next configuration or environment-variable change records a new version whose configuration and environment variables come from those stored values, and carries forward the image, endpoints, and caches of the version `activeVersionId` names. So after a rollback, that version keeps the latest stored values, not the deployed version's snapshot, unless the request replaces them. `PATCH /v1/apps/{appId}` overwrites the configuration fields it sends, and replaces the whole environment set when `environmentVariables` is present. One environment-variable write changes only that key. Secrets stay on the app. `changes` diffs the new version against the previous version number, not against the version that was deployed.
 // A deploy to a `stopped` or `stopping` app records the version and rolls no workload, because no workers are running: the `202` does not imply a rollout there. The recorded version is the one applied when the app resumes.
-// If the roll of a live app fails, `activeVersionId` is restored to the version that kept serving, so the field keeps naming the running image, and `configuration` and `environmentVariables` are put back to that version's snapshot. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
-// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, the app continues on the previous version.
+// When a failed roll restores the previous pin, `configuration` and `environmentVariables` are put back to that version's snapshot. Restoring the pin does not confirm the previous version is serving. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
+// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, check the deploy event for the outcome and `runtime.answeringVersionId` for the version observed serving.
 // **Readiness wait**: a version with `minWorkers` above zero becomes active only when that many of its workers can serve. The wait starts when the workload is applied, not when this request arrives. It lasts 10 minutes by default. It continues after that, up to 1 hour, while enough of its workers are still pulling or loading their image to reach `minWorkers`. A first pull of a large image on a node can take this long. If the wait ends first, the rollout fails. It fails before the wait ends when the platform's capacity records prove that no node can run a worker with the version's `gpusPerWorker`, unless the version has one GPU per worker and `minWorkers` 0. The app's `error` event names that cause, such as `no node can run a worker of 8 GPUs`. A first rollout then moves the app to `failed` and the platform stops its workers. To recover, deploy a `ready` version again with this operation once those workers have stopped.
 // Errors: - Deploy to a `deleting` app returns `409 Conflict` - `versionNumber` not found or not `ready` returns `409 Conflict` - A version whose environment variables include a name an attached OIDC connector sets returns
 //
@@ -25978,8 +27423,8 @@ func (c *ClientWithResponses) DeployVersionWithBodyWithResponse(ctx context.Cont
 // To roll back, supply an older `versionNumber`. The operation is identical to a forward deploy. No new version is created and no rebuild happens: the version's existing image is re-applied. Re-deploying the currently active version is permitted and re-applies it.
 // A successful deploy, including a rollback, does not change `configuration` or `environmentVariables`. They stay on the latest write, so `GET /v1/apps/{appId}` can show values the deployed version does not have. The next configuration or environment-variable change records a new version whose configuration and environment variables come from those stored values, and carries forward the image, endpoints, and caches of the version `activeVersionId` names. So after a rollback, that version keeps the latest stored values, not the deployed version's snapshot, unless the request replaces them. `PATCH /v1/apps/{appId}` overwrites the configuration fields it sends, and replaces the whole environment set when `environmentVariables` is present. One environment-variable write changes only that key. Secrets stay on the app. `changes` diffs the new version against the previous version number, not against the version that was deployed.
 // A deploy to a `stopped` or `stopping` app records the version and rolls no workload, because no workers are running: the `202` does not imply a rollout there. The recorded version is the one applied when the app resumes.
-// If the roll of a live app fails, `activeVersionId` is restored to the version that kept serving, so the field keeps naming the running image, and `configuration` and `environmentVariables` are put back to that version's snapshot. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
-// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, the app continues on the previous version.
+// When a failed roll restores the previous pin, `configuration` and `environmentVariables` are put back to that version's snapshot. Restoring the pin does not confirm the previous version is serving. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
+// **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, check the deploy event for the outcome and `runtime.answeringVersionId` for the version observed serving.
 // **Readiness wait**: a version with `minWorkers` above zero becomes active only when that many of its workers can serve. The wait starts when the workload is applied, not when this request arrives. It lasts 10 minutes by default. It continues after that, up to 1 hour, while enough of its workers are still pulling or loading their image to reach `minWorkers`. A first pull of a large image on a node can take this long. If the wait ends first, the rollout fails. It fails before the wait ends when the platform's capacity records prove that no node can run a worker with the version's `gpusPerWorker`, unless the version has one GPU per worker and `minWorkers` 0. The app's `error` event names that cause, such as `no node can run a worker of 8 GPUs`. A first rollout then moves the app to `failed` and the platform stops its workers. To recover, deploy a `ready` version again with this operation once those workers have stopped.
 // Errors: - Deploy to a `deleting` app returns `409 Conflict` - `versionNumber` not found or not `ready` returns `409 Conflict` - A version whose environment variables include a name an attached OIDC connector sets returns
 //
@@ -26205,7 +27650,7 @@ func (c *ClientWithResponses) StartDefaultAsyncTaskWithResponse(ctx context.Cont
 
 // StartAsyncTaskWithBodyWithResponse Start a new async task
 //
-// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -26220,7 +27665,7 @@ func (c *ClientWithResponses) StartAsyncTaskWithBodyWithResponse(ctx context.Con
 
 // StartAsyncTaskWithResponse Start a new async task
 //
-// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+// Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -26265,7 +27710,7 @@ func (c *ClientWithResponses) StartDefaultSyncTaskWithResponse(ctx context.Conte
 
 // StartSyncTaskWithBodyWithResponse Start a new sync task
 //
-// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -26280,7 +27725,7 @@ func (c *ClientWithResponses) StartSyncTaskWithBodyWithResponse(ctx context.Cont
 
 // StartSyncTaskWithResponse Start a new sync task
 //
-// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+// Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -26417,7 +27862,7 @@ func (c *ClientWithResponses) ListAppSecretsWithResponse(ctx context.Context, ap
 // Records that a secret of the app's environment is attached to the app under a resolved env-var name, and rolls the app's live deployment in place so a running worker picks up the value without waiting for an unrelated deploy. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this attach is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live records the attachment only. The next resume reads the attach set fresh. Returns `409` if the secret is already attached, or if another attach would use the same env-var name.
 // The resolved name (`envVarName`, or `secretName` when omitted) must not already exist as a plain environment variable on this app (`deployment_configs.key`). Only one value can reach the app under a name, so the server rejects the collision with `422` instead of letting one value silently shadow the other. The reverse check applies when setting a plain environment variable.
 // An app holds at most 100 environment bindings in total, plain environment variables plus attached secrets, the same combined ceiling as create and the single-key env-var route. Attaching when the app is already at that limit returns `422`.
-// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` secret returns `422` `secret-not-attachable`: a registry login is not an environment variable.
+// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`: neither is an environment variable.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -26435,7 +27880,7 @@ func (c *ClientWithResponses) AttachAppSecretWithBodyWithResponse(ctx context.Co
 // Records that a secret of the app's environment is attached to the app under a resolved env-var name, and rolls the app's live deployment in place so a running worker picks up the value without waiting for an unrelated deploy. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this attach is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live records the attachment only. The next resume reads the attach set fresh. Returns `409` if the secret is already attached, or if another attach would use the same env-var name.
 // The resolved name (`envVarName`, or `secretName` when omitted) must not already exist as a plain environment variable on this app (`deployment_configs.key`). Only one value can reach the app under a name, so the server rejects the collision with `422` instead of letting one value silently shadow the other. The reverse check applies when setting a plain environment variable.
 // An app holds at most 100 environment bindings in total, plain environment variables plus attached secrets, the same combined ceiling as create and the single-key env-var route. Attaching when the app is already at that limit returns `422`.
-// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` secret returns `422` `secret-not-attachable`: a registry login is not an environment variable.
+// A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`: neither is an environment variable.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -26480,7 +27925,7 @@ func (c *ClientWithResponses) StopAppWithResponse(ctx context.Context, appId App
 
 // ListTasksWithResponse List tasks for an app
 //
-// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
+// Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here, except for an app Runware moved to another serving plane: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a task id that ran on both planes is listed once for each. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -26525,7 +27970,7 @@ func (c *ClientWithResponses) GetTaskWithResponse(ctx context.Context, appId App
 
 // CancelTaskWithResponse Cancel a queued task
 //
-// Cancels a task that no worker has started. Its status becomes `canceled`, a caller waiting on it with `invoke-sync` gets it back as `canceled`, and it does not run while its record exists. The task's queued message stays in the queue until a worker takes it and skips it, so a queue that holds only canceled tasks can still start a worker, which is billed for the time it runs. An app resumed after the record has expired, 24 hours by default, can run the task. To clear the queue too, cancel all queued tasks with `POST /v1/apps/{appId}/tasks/cancel`. Canceling a canceled task returns it again. A queued task is found by id for an hour after it was submitted, by default. After that the call returns `404`, and canceling all queued tasks is the way to clear it. A task that is already running, completed or failed returns `409` typed `task-not-cancelable` and is not changed. A task no worker has started, on an app whose workers cannot yet be shown to skip a canceled task, returns `409` typed `task-cancel-unsupported` and is not changed; cancel all queued tasks for that app instead. A task already canceled, and an unknown task, are answered the same on every app. Works on a stopped app.
+// Cancels a task that no worker has started. Its status becomes `canceled`, a caller waiting on it with `invoke-sync` gets it back as `canceled`, and it does not run while its record exists. An app Runware moved to another serving plane is the exception: until the move completes, a task id submitted on both planes is canceled on the new plane alone, so its copy still queued on the old plane can run and is billed, after a `canceled` or a `409` answer alike. After a `canceled` answer a read of the id answers `canceled` while the canceled record exists, 24 hours by default, and can then return the old plane's result; after a `409` it shows the new plane's copy while that copy's result exists, 24 hours by default, and can then return the old plane's result. The task's queued message stays in the queue until a worker takes it and skips it, so a queue that holds only canceled tasks can still start a worker, which is billed for the time it runs. An app resumed after the record has expired, 24 hours by default, can run the task. To clear the queue too, cancel all queued tasks with `POST /v1/apps/{appId}/tasks/cancel`. Canceling a canceled task returns it again. A queued task is found by id for an hour after it was submitted, by default. After that the call returns `404`, and canceling all queued tasks is the way to clear it. A task that is already running, completed or failed returns `409` typed `task-not-cancelable` and is not changed. A task no worker has started, on an app whose workers cannot yet be shown to skip a canceled task, returns `409` typed `task-cancel-unsupported` and is not changed; cancel all queued tasks for that app instead. A task already canceled, and an unknown task, are answered the same on every app. Works on a stopped app.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -26553,7 +27998,7 @@ func (c *ClientWithResponses) ListVersionsWithResponse(ctx context.Context, appI
 
 // DeleteVersionWithResponse Delete a version
 //
-// Deletes an unused version while retaining its immutable history. Deleted versions are omitted from version lists, return `404` from version reads, and cannot be deployed. Returns `409` while the app is deleting, or when the version is active, is the app's only remaining version, has a non-stopped worker, or is targeted by a live rollout. Deleting an already deleted version returns `404`. This operation does not remove the version's OCI image.
+// Deletes an unused version without erasing its record. Deleted versions are omitted from version lists, return `404` from version reads, and cannot be deployed. Returns `409` while the app is deleting, or when the version is active, is the app's only remaining version, has a non-stopped worker, or is targeted by a live rollout. Deleting an already deleted version returns `404`. This operation does not remove the version's OCI image.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -26795,7 +28240,7 @@ func (c *ClientWithResponses) UpdateEnvironmentWithResponse(ctx context.Context,
 
 // ListGpuTypesWithResponse List supported GPU types and their pricing
 //
-// Returns the global GPU type catalog and pricing. The request requires authentication. Customer principals receive only GPU types with capacity currently offered to customers. A type whose hardware is not yet cleared for customer workloads is omitted. The Runware principal receives the full catalog, including retired types and types not yet offered. Retired entries carry `deletedAt`. Each entry's `pricing` is the price currently in effect.
+// Returns the global GPU type catalog and pricing. The request requires authentication. Customer principals receive only GPU types with capacity currently offered to customers. A type whose hardware is not yet cleared for customer workloads is omitted. Members of the Runware platform organization can see the full catalog, including retired types and types not yet offered. Retired entries carry `deletedAt`. Each entry's `pricing` is the price currently in effect.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -26825,7 +28270,7 @@ func (c *ClientWithResponses) GetGpuTypeWithResponse(ctx context.Context, gpuTyp
 
 // GetLogEntriesWithResponse Read one page of a named log query
 //
-// Returns one page of log entries in the requested `sort` order, newest first by default, with opaque cursors for the neighboring pages when they exist. `nextCursor` continues in the `sort` order and `prevCursor` goes back against it, so a client can walk a window in either direction from either end. A cursor is only valid for the `sort` it was issued under. Reusing one under the other ordering returns `400`. Query ids and their supported selectors are listed by the insights catalog. `environment` selects the copy `deployment` names; without `deployment` the page spans every app in that environment, including apps deleted within the window. One gap: when creating an app in another environment fails after its build has started, the lines that build already logged can appear in `production`'s page for the window. Without `deployment`, a `422` asks for one when scoping the read would name more than 100 app copies, counting deleted ones: when both this environment's copies and the other environments' pass 100.
+// Returns one page of log entries in the requested `sort` order, newest first by default, with opaque cursors for the neighboring pages when they exist. `nextCursor` continues in the `sort` order and `prevCursor` goes back against it, so a client can walk a window in either direction from either end. A cursor is only valid for the `sort` it was issued under. Reusing one under the other ordering returns `400`. Query ids and their supported selectors are listed by the insights catalog. `environment` selects the copy `deployment` names; without `deployment` the page spans every app in that environment, including apps deleted within the window. One gap: when creating an app in another environment fails after its build has started, the lines that build already logged can appear in `production`'s page for the window. Without `deployment`, a `422` asks for one when scoping the read would name more than 100 app copies, counting deleted ones: when both this environment's copies and the other environments' pass 100. A key limited to environments is asked for one as soon as this environment's copies alone pass 100.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -26892,7 +28337,7 @@ func (c *ClientWithResponses) ListInsightsQueriesWithResponse(ctx context.Contex
 //
 // Three queries serve one app's overview, all over `window=24h` at `step_s` 300 and all requiring the public app id: `app_traffic_24h` returns `requests`, `client_errors` (4xx) and `server_errors` (5xx) as request counts. `app_worker_seconds_24h` returns `startup`, `execution` and `idle` as worker-seconds, whose three values in a bucket sum to that bucket's worker time, and `app_cold_starts_24h` returns `cold_starts` as a count. They report counts and totals rather than rates or ratios, so a per-minute figure is a bucket value divided by `step_s / 60` and a 24h ratio is one summed axis over another, summing first and dividing once, because averaging a per-bucket ratio across the axis does not give the 24h ratio. These queries are absent from `listInsightsQueries`: they back the overview rather than the Metrics tab. Other windows are not available for them.
 //
-// `environment` selects the copy the public app id names. A query expanded by app returns only apps live in that environment. A query that names no app and expands by nothing reports the whole organization, every environment included.
+// `environment` selects the copy the public app id names. A query expanded by app returns only apps live in that environment. A query that names no app and expands by nothing reports the whole organization, every environment included. A key limited to environments must name `appId` or `deployment`: without either, the answer is `403` with type `https://docs.runware.ai/serverless/errors#limited-key-forbidden`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -27053,6 +28498,7 @@ func (c *ClientWithResponses) ListReservedCapacityWithResponse(ctx context.Conte
 // CreateSecretBatchWithBodyWithResponse Create secrets
 //
 // Creates secrets in the environment named by `environment`, `production` when omitted. An item that names its own `environments` is created once in each of them instead, and then every item must name them and `environment` must be omitted (`422` otherwise). A name may appear in several items as long as no environment receives it twice. The batch is one write: every secret is created, or none are. Returns `409` when any name is already in use in an environment it is sent to, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting item: its `name`, or the entry of its `environments` when the item names them. List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. A name sent twice to one environment is `422`. This route does not attach a secret to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// A batch that holds an `otlp` secret is accepted only from a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update, and nothing is created.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27068,6 +28514,7 @@ func (c *ClientWithResponses) CreateSecretBatchWithBodyWithResponse(ctx context.
 // CreateSecretBatchWithResponse Create secrets
 //
 // Creates secrets in the environment named by `environment`, `production` when omitted. An item that names its own `environments` is created once in each of them instead, and then every item must name them and `environment` must be omitted (`422` otherwise). A name may appear in several items as long as no environment receives it twice. The batch is one write: every secret is created, or none are. Returns `409` when any name is already in use in an environment it is sent to, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting item: its `name`, or the entry of its `environments` when the item names them. List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. A name sent twice to one environment is `422`. This route does not attach a secret to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// A batch that holds an `otlp` secret is accepted only from a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update, and nothing is created.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27098,6 +28545,7 @@ func (c *ClientWithResponses) ListSecretsWithResponse(ctx context.Context, param
 // CreateSecretWithBodyWithResponse Create a secret
 //
 // Creates a secret in the environment named by `environment`, `production` when omitted. A secret of the same name in another environment is a different secret. To copy one into another environment, use `POST /v1/secrets/{secretName}/copy`. Returns `409` if the name is already in use in the environment, including when a secret of that name is `pending_destroy`. A live secret's `detail` is "a secret with this name already exists in the environment". A name held by a deleted secret awaiting cleanup uses `detail` "this name is reserved by a deleted secret that is still awaiting cleanup". List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. Recreate-while-deleting may later reuse the pending row with the new value (same name, new ciphertext). An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// An `otlp` secret is created only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27113,6 +28561,7 @@ func (c *ClientWithResponses) CreateSecretWithBodyWithResponse(ctx context.Conte
 // CreateSecretWithResponse Create a secret
 //
 // Creates a secret in the environment named by `environment`, `production` when omitted. A secret of the same name in another environment is a different secret. To copy one into another environment, use `POST /v1/secrets/{secretName}/copy`. Returns `409` if the name is already in use in the environment, including when a secret of that name is `pending_destroy`. A live secret's `detail` is "a secret with this name already exists in the environment". A name held by a deleted secret awaiting cleanup uses `detail` "this name is reserved by a deleted secret that is still awaiting cleanup". List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. Recreate-while-deleting may later reuse the pending row with the new value (same name, new ciphertext). An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// An `otlp` secret is created only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27127,7 +28576,8 @@ func (c *ClientWithResponses) CreateSecretWithResponse(ctx context.Context, para
 
 // DeleteSecretWithResponse Delete a secret
 //
-// Soft-deletes a secret: marks the row `pending_destroy` and bumps revision. This API does not hard-delete the row. Returns `409` while any app still attaches it. Cascade-detach is not performed here. Detach each holder with `DELETE .../apps/{id}/secrets/{name}` first, which rolls the deployments it names in place. A background sweep removes the row and releases the name once no running worker can still hold the value, rather than assuming every roll a detach started actually landed. A deployment that was not live when detached has nothing to roll until it resumes, so the sweep is the actual backstop, not the detach. While the row remains `pending_destroy` the name stays reserved in the environment, so create may return `409` (already in use in the environment) even though list no longer shows the secret. Retries on an already-pending name are safe when no attachments remain (`204`). They still return `409` while attached.
+// Soft-deletes a secret: marks the row `pending_destroy` and bumps revision. This API does not hard-delete the row, except an `otlp` secret: no worker holds one, so it is removed at once and its name is free again. An `otlp` secret returns `409` while a telemetry destination sends with it. Returns `409` while any app still attaches it. Cascade-detach is not performed here. Detach each holder with `DELETE .../apps/{id}/secrets/{name}` first, which rolls the deployments it names in place. A background sweep removes the row and releases the name once no running worker can still hold the value, rather than assuming every roll a detach started actually landed. A deployment that was not live when detached has nothing to roll until it resumes, so the sweep is the actual backstop, not the detach. While the row remains `pending_destroy` the name stays reserved in the environment, so create may return `409` (already in use in the environment) even though list no longer shows the secret. Retries on an already-pending name are safe when no attachments remain (`204`). They still return `409` while attached.
+// An `otlp` secret is deleted only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -27143,6 +28593,7 @@ func (c *ClientWithResponses) DeleteSecretWithResponse(ctx context.Context, secr
 // UpdateSecretWithBodyWithResponse Update a secret
 //
 // Re-encrypts the value under the same name (no rename). A secret of the same name in another environment is not changed. Rolls every live deployment that attaches this secret in place so a running worker picks up the new value. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this change is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live picks it up on its next deploy for another reason. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// An `otlp` secret is replaced only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, because the telemetry destination that names the secret sends every environment's telemetry with it.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27158,6 +28609,7 @@ func (c *ClientWithResponses) UpdateSecretWithBodyWithResponse(ctx context.Conte
 // UpdateSecretWithResponse Update a secret
 //
 // Re-encrypts the value under the same name (no rename). A secret of the same name in another environment is not changed. Rolls every live deployment that attaches this secret in place so a running worker picks up the new value. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this change is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live picks it up on its next deploy for another reason. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// An `otlp` secret is replaced only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, because the telemetry destination that names the secret sends every environment's telemetry with it.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27172,7 +28624,7 @@ func (c *ClientWithResponses) UpdateSecretWithResponse(ctx context.Context, secr
 
 // ListSecretAppsWithResponse List the apps that use a secret
 //
-// Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
+// Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` or `otlp` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -27188,6 +28640,7 @@ func (c *ClientWithResponses) ListSecretAppsWithResponse(ctx context.Context, se
 // CopySecretWithBodyWithResponse Copy a secret to other environments
 //
 // Creates a secret in each of `targetEnvironments` with the name, type, metadata and value of this secret. The value is copied inside the platform and never returned. Each copy is a separate secret: changing or deleting one leaves this secret and the other copies unchanged. The copy is one write: every target gets the secret, or none does. Returns `404` when the environment named by `environment` holds no active secret of this name, or when any of the environments does not exist. Returns `409` when the name is already in use in a target environment, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting entry of `targetEnvironments`. Returns `422` when `targetEnvironments` includes the secret's own environment. This route does not attach a copy to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. Like every secret write, it needs an active serverless tenancy: an organization whose tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// An `otlp` secret is copied only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27203,6 +28656,7 @@ func (c *ClientWithResponses) CopySecretWithBodyWithResponse(ctx context.Context
 // CopySecretWithResponse Copy a secret to other environments
 //
 // Creates a secret in each of `targetEnvironments` with the name, type, metadata and value of this secret. The value is copied inside the platform and never returned. Each copy is a separate secret: changing or deleting one leaves this secret and the other copies unchanged. The copy is one write: every target gets the secret, or none does. Returns `404` when the environment named by `environment` holds no active secret of this name, or when any of the environments does not exist. Returns `409` when the name is already in use in a target environment, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting entry of `targetEnvironments`. Returns `422` when `targetEnvironments` includes the secret's own environment. This route does not attach a copy to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. Like every secret write, it needs an active serverless tenancy: an organization whose tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+// An `otlp` secret is copied only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27322,6 +28776,86 @@ func (c *ClientWithResponses) GetSourceWithResponse(ctx context.Context, sourceI
 	return ParseGetSourceResponse(rsp)
 }
 
+// DeleteTelemetryDestinationWithResponse Delete a telemetry destination
+//
+// Deletes the destination and destroys its credentials secret, so the sealed headers are gone with it. The push stops within about 15 seconds. To stop the push and keep the secret, save the destination with `enabled: false` instead. A delete that concurrent saves keep getting ahead of returns `503` with nothing deleted; retry it.
+// Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to delete only the destination that was read: one saved since returns `412` with nothing deleted. Without `If-Match`, or with `If-Match: *`, the delete applies to whatever destination exists. A destination that does not exist returns `404` for a well-formed `If-Match` or none. A malformed `If-Match` returns `400`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /v1/telemetry-destinations/{destinationKind} (the `DeleteTelemetryDestination` operationId).
+func (c *ClientWithResponses) DeleteTelemetryDestinationWithResponse(ctx context.Context, destinationKind TelemetryDestinationKind, params *DeleteTelemetryDestinationParams, reqEditors ...RequestEditorFn) (*DeleteTelemetryDestinationResponse, error) {
+	rsp, err := c.DeleteTelemetryDestination(ctx, destinationKind, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteTelemetryDestinationResponse(rsp)
+}
+
+// GetTelemetryDestinationWithResponse Get a telemetry destination
+//
+// The organization's destination of this kind: its URL, the secret that holds its credentials, the names of the headers in that secret, and the result of the latest push. A header value is never returned.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /v1/telemetry-destinations/{destinationKind} (the `GetTelemetryDestination` operationId).
+func (c *ClientWithResponses) GetTelemetryDestinationWithResponse(ctx context.Context, destinationKind TelemetryDestinationKind, reqEditors ...RequestEditorFn) (*GetTelemetryDestinationResponse, error) {
+	rsp, err := c.GetTelemetryDestination(ctx, destinationKind, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTelemetryDestinationResponse(rsp)
+}
+
+// PutTelemetryDestinationWithBodyWithResponse Save a telemetry destination
+//
+// Creates the organization's destination of this kind, or replaces its URL, its credentials secret and whether it is enabled. An organization has one destination of each kind. The platform then sends the same metrics and logs the Metrics and Logs tabs show to the URL, with the headers the secret holds, starting within about 15 seconds.
+// `secretName` names an `otlp` secret in `environment`; any other type is `422`. The destination holds no credential of its own, so a change of URL or of `enabled` keeps the secret as it is. `enabled: false` stops the push and keeps the secret, and a later `enabled: true` resumes with it.
+// Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to guard a read-modify-write: the change applies only if the destination is unchanged since that read, and otherwise returns `412` with nothing changed. Without `If-Match` the change applies unconditionally and creates the destination when there is none. `If-Match: *` matches any destination that exists, so it replaces one and returns `412` when there is none. A malformed `If-Match` returns `400`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/telemetry-destinations/{destinationKind} (the `PutTelemetryDestination` operationId).
+func (c *ClientWithResponses) PutTelemetryDestinationWithBodyWithResponse(ctx context.Context, destinationKind TelemetryDestinationKind, params *PutTelemetryDestinationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PutTelemetryDestinationResponse, error) {
+	rsp, err := c.PutTelemetryDestinationWithBody(ctx, destinationKind, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutTelemetryDestinationResponse(rsp)
+}
+
+// PutTelemetryDestinationWithResponse Save a telemetry destination
+//
+// Creates the organization's destination of this kind, or replaces its URL, its credentials secret and whether it is enabled. An organization has one destination of each kind. The platform then sends the same metrics and logs the Metrics and Logs tabs show to the URL, with the headers the secret holds, starting within about 15 seconds.
+// `secretName` names an `otlp` secret in `environment`; any other type is `422`. The destination holds no credential of its own, so a change of URL or of `enabled` keeps the secret as it is. `enabled: false` stops the push and keeps the secret, and a later `enabled: true` resumes with it.
+// Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to guard a read-modify-write: the change applies only if the destination is unchanged since that read, and otherwise returns `412` with nothing changed. Without `If-Match` the change applies unconditionally and creates the destination when there is none. `If-Match: *` matches any destination that exists, so it replaces one and returns `412` when there is none. A malformed `If-Match` returns `400`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PUT /v1/telemetry-destinations/{destinationKind} (the `PutTelemetryDestination` operationId).
+func (c *ClientWithResponses) PutTelemetryDestinationWithResponse(ctx context.Context, destinationKind TelemetryDestinationKind, params *PutTelemetryDestinationParams, body PutTelemetryDestinationJSONRequestBody, reqEditors ...RequestEditorFn) (*PutTelemetryDestinationResponse, error) {
+	rsp, err := c.PutTelemetryDestination(ctx, destinationKind, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePutTelemetryDestinationResponse(rsp)
+}
+
+// TestTelemetryDestinationWithResponse Test a telemetry destination
+//
+// Sends one log record from a service named `runware.test` to the destination, with the headers its secret holds, and reports whether the destination accepted it. The record goes straight to the destination and does not wait for the organization's own logs. A disabled destination can be tested. An organization can run one test every five seconds; a sooner one is a `429`. The destination's response body is never returned: it can repeat a header back.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/telemetry-destinations/{destinationKind}/test (the `TestTelemetryDestination` operationId).
+func (c *ClientWithResponses) TestTelemetryDestinationWithResponse(ctx context.Context, destinationKind TelemetryDestinationKind, reqEditors ...RequestEditorFn) (*TestTelemetryDestinationResponse, error) {
+	rsp, err := c.TestTelemetryDestination(ctx, destinationKind, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseTestTelemetryDestinationResponse(rsp)
+}
+
 // ListUsageEventsWithResponse List usage events
 //
 // Append-only billing telemetry. One row per worker state transition. `appId` narrows the page to one app, the copy `environment` selects (`production` by default); without `appId` the page spans the organization and `environment` narrows nothing.
@@ -27407,7 +28941,7 @@ func (c *ClientWithResponses) CreateVolumeWithResponse(ctx context.Context, para
 //
 // Verify `signature` with the platform verification keys built into the client's release, never with keys read through this API, and take every value you use from the verified `statement`. Refuse a statement that names an organization other than the one the client is configured with, an unknown label or KEM identifier, a passed not-after, or a sequence number lower than the highest the client has accepted for that organization.
 //
-// Turning the organization's beta access on creates its first key pair; until it exists this route answers `409` typed `volume-key-pair-not-ready`, which a client retries with backoff. After a rotation it returns the newest key pair, and a session opened with the previous one still works within that key pair's not-after.
+// Once the organization has created its first Volume, the first read of this route creates the organization's first key pair and returns it, normally within seconds. Before that, and while the key pair cannot be created yet, this route answers `409` typed `volume-key-pair-not-ready`, which a client retries with backoff. After a rotation it returns the newest key pair, and a session opened with the previous one still works within that key pair's not-after.
 //
 // Draft: the statement's byte encoding and the pinned KEM identifier are fixed with the encryption format.
 //
@@ -27530,7 +29064,7 @@ func (c *ClientWithResponses) ListVolumeFilesWithResponse(ctx context.Context, v
 //
 // The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
 //
-// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27549,7 +29083,7 @@ func (c *ClientWithResponses) RemoveVolumeFilesWithBodyWithResponse(ctx context.
 //
 // The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
 //
-// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+// A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27589,7 +29123,7 @@ func (c *ClientWithResponses) GetVolumeReferencesWithResponse(ctx context.Contex
 //
 // Files must not change during an upload: a client that finds a declared file changed aborts the whole session, and rerunning the upload opens a new one.
 //
-// An organization whose Shared Volume beta access is off, including one whose access was turned off, opens no new session: this returns `404` as for any organization without beta access (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
+// An organization without Shared Volume access, because it is not active, opens no new session: this returns `404` (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
 //
 // Draft: the upload schemas are not frozen.
 //
@@ -27616,7 +29150,7 @@ func (c *ClientWithResponses) CreateVolumeUploadWithBodyWithResponse(ctx context
 //
 // Files must not change during an upload: a client that finds a declared file changed aborts the whole session, and rerunning the upload opens a new one.
 //
-// An organization whose Shared Volume beta access is off, including one whose access was turned off, opens no new session: this returns `404` as for any organization without beta access (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
+// An organization without Shared Volume access, because it is not active, opens no new session: this returns `404` (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
 //
 // Draft: the upload schemas are not frozen.
 //
@@ -27663,11 +29197,11 @@ func (c *ClientWithResponses) GetVolumeUploadWithResponse(ctx context.Context, v
 
 // CompleteVolumeUploadWithResponse Apply the upload to the latest files
 //
-// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
+// Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past its size cap (`maxVolumeBytes`, whose cap is `maxMountedBytesPerAppVersion`), which a session completed since the declaration can cause, or past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
 //
 // Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. An upload removes no file: `POST /v1/volumes/{volumeName}/files/remove` does. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
 //
-// A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Turning beta access off, organization disablement and purge all stop completion, and a part token never authorizes it. With beta access off this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
+// A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Organization disablement and purge both stop completion, and a part token never authorizes it. Then this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -27692,7 +29226,7 @@ func (c *ClientWithResponses) CompleteVolumeUploadWithResponse(ctx context.Conte
 //
 // Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 //
-// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default), new content that would take stored bytes past `maxStoredBytes`, and files that would grow the Volume past its size cap return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A Volume's size cap is `maxMountedBytesPerAppVersion`, reported as limit `maxVolumeBytes`: its latest files, with this session's files in place of those at the same paths, must fit it. Only growth is refused, so a Volume over a lowered cap still takes uploads that do not grow it. A batch that uploads any content, a zero-byte file included, is also refused while the organization retains more than `maxRetainedBytes`, reported as limit `retainedBytes` with `cap` set to it and no pointer; a batch that only reuses content is not, and an admitted batch can take the retained bytes past the cap. Retained content is content a Volume that is not deleted no longer holds (files replaced or removed), which is kept, plus content of a deleted Volume or of an ended upload for a day after the delete or the end. `maxRetainedBytes` is four times `maxStoredBytes` unless Runware sets an override for the organization, at most 16 TiB. Removing files from a Volume retains more; deleting a Volume no longer needed frees what only it held a day after the delete. Completion checks the size again. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 //
 // Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 //
@@ -27723,7 +29257,7 @@ func (c *ClientWithResponses) DeclareVolumeUploadFilesWithBodyWithResponse(ctx c
 //
 // Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 //
-// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+// Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default), new content that would take stored bytes past `maxStoredBytes`, and files that would grow the Volume past its size cap return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A Volume's size cap is `maxMountedBytesPerAppVersion`, reported as limit `maxVolumeBytes`: its latest files, with this session's files in place of those at the same paths, must fit it. Only growth is refused, so a Volume over a lowered cap still takes uploads that do not grow it. A batch that uploads any content, a zero-byte file included, is also refused while the organization retains more than `maxRetainedBytes`, reported as limit `retainedBytes` with `cap` set to it and no pointer; a batch that only reuses content is not, and an admitted batch can take the retained bytes past the cap. Retained content is content a Volume that is not deleted no longer holds (files replaced or removed), which is kept, plus content of a deleted Volume or of an ended upload for a day after the delete or the end. `maxRetainedBytes` is four times `maxStoredBytes` unless Runware sets an override for the organization, at most 16 TiB. Removing files from a Volume retains more; deleting a Volume no longer needed frees what only it held a day after the delete. Completion checks the size again. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 //
 // Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 //
@@ -27746,7 +29280,7 @@ func (c *ClientWithResponses) DeclareVolumeUploadFilesWithResponse(ctx context.C
 //
 // Submits the CRC64/NVME the client computed over the whole ciphertext, authentication tags included, and every part of the layout with the acknowledgement the upload endpoint returned for it. Use only acknowledgements the upload endpoint returned to the client; a resumed client keeps them in its resume state. This API maps the acknowledgements to the stored parts, completes the object without overwriting an existing one and requires the full-object CRC64/NVME storage computed to equal the submitted one; only a match makes the file `verified`, and only a verified file can be published. The CRC is a transfer check: the plaintext SHA-256 is verified when a worker prepares the file.
 //
-// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. With the organization's beta access off this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
+// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. Without the organization's Shared Volume access this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27763,7 +29297,7 @@ func (c *ClientWithResponses) CompleteVolumeUploadFileWithBodyWithResponse(ctx c
 //
 // Submits the CRC64/NVME the client computed over the whole ciphertext, authentication tags included, and every part of the layout with the acknowledgement the upload endpoint returned for it. Use only acknowledgements the upload endpoint returned to the client; a resumed client keeps them in its resume state. This API maps the acknowledgements to the stored parts, completes the object without overwriting an existing one and requires the full-object CRC64/NVME storage computed to equal the submitted one; only a match makes the file `verified`, and only a verified file can be published. The CRC is a transfer check: the plaintext SHA-256 is verified when a worker prepares the file.
 //
-// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. With the organization's beta access off this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
+// Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. Without the organization's Shared Volume access this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27778,7 +29312,7 @@ func (c *ClientWithResponses) CompleteVolumeUploadFileWithResponse(ctx context.C
 
 // RenewVolumeUploadFilePartsWithBodyWithResponse Renew part tokens
 //
-// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization, beta access and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Turning beta access off, disabling the organization or deleting it all stop renewal, and the session's deadline does too. With beta access off this returns `404`, the answer an organization without beta access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
+// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Disabling the organization or deleting it stops renewal, and the session's deadline does too. Then this returns `404`, the answer an organization without Shared Volume access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27793,7 +29327,7 @@ func (c *ClientWithResponses) RenewVolumeUploadFilePartsWithBodyWithResponse(ctx
 
 // RenewVolumeUploadFilePartsWithResponse Renew part tokens
 //
-// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization, beta access and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Turning beta access off, disabling the organization or deleting it all stop renewal, and the session's deadline does too. With beta access off this returns `404`, the answer an organization without beta access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
+// Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Disabling the organization or deleting it stops renewal, and the session's deadline does too. Then this returns `404`, the answer an organization without Shared Volume access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27833,6 +29367,13 @@ func ParseGetAppSummaryResponse(rsp *http.Response) (*GetAppSummaryResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -27909,6 +29450,13 @@ func ParseListAppsResponse(rsp *http.Response) (*ListAppsResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -28087,6 +29635,13 @@ func ParseDeleteAppResponse(rsp *http.Response) (*DeleteAppResponse, error) {
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -28147,6 +29702,13 @@ func ParseGetAppResponse(rsp *http.Response) (*GetAppResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -28340,6 +29902,13 @@ func ParseListBuildsResponse(rsp *http.Response) (*ListBuildsResponse, error) {
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -28403,6 +29972,13 @@ func ParseDeleteBuildResponse(rsp *http.Response) (*DeleteBuildResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -28485,6 +30061,13 @@ func ParseGetBuildResponse(rsp *http.Response) (*GetBuildResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -28662,6 +30245,13 @@ func ParseListEndpointsResponse(rsp *http.Response) (*ListEndpointsResponse, err
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -28729,6 +30319,13 @@ func ParseGetEndpointResponse(rsp *http.Response) (*GetEndpointResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -28802,6 +30399,13 @@ func ParseListAppEnvironmentVariablesResponse(rsp *http.Response) (*ListAppEnvir
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -29043,6 +30647,13 @@ func ParseListAppErrorsResponse(rsp *http.Response) (*ListAppErrorsResponse, err
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -29149,6 +30760,13 @@ func ParseListAppEventsResponse(rsp *http.Response) (*ListAppEventsResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -29862,6 +31480,13 @@ func ParseListAppOidcConnectorsResponse(rsp *http.Response) (*ListAppOidcConnect
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -30213,6 +31838,13 @@ func ParseGetAppOidcConnectorTestResponse(rsp *http.Response) (*GetAppOidcConnec
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -30367,6 +31999,13 @@ func ParseListAppSecretsResponse(rsp *http.Response) (*ListAppSecretsResponse, e
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -30585,6 +32224,13 @@ func ParseStopAppResponse(rsp *http.Response) (*StopAppResponse, error) {
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -30665,6 +32311,13 @@ func ParseListTasksResponse(rsp *http.Response) (*ListTasksResponse, error) {
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -30732,6 +32385,13 @@ func ParseCancelQueuedTasksResponse(rsp *http.Response) (*CancelQueuedTasksRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -30801,6 +32461,13 @@ func ParseGetTaskResponse(rsp *http.Response) (*GetTaskResponse, error) {
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -30868,6 +32535,13 @@ func ParseCancelTaskResponse(rsp *http.Response) (*CancelTaskResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -30958,6 +32632,13 @@ func ParseListVersionsResponse(rsp *http.Response) (*ListVersionsResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -31105,6 +32786,13 @@ func ParseGetVersionResponse(rsp *http.Response) (*GetVersionResponse, error) {
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -31178,6 +32866,13 @@ func ParseListWorkersResponse(rsp *http.Response) (*ListWorkersResponse, error) 
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -31245,6 +32940,13 @@ func ParseGetWorkerResponse(rsp *http.Response) (*GetWorkerResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -31319,6 +33021,13 @@ func ParseListAuditLogsResponse(rsp *http.Response) (*ListAuditLogsResponse, err
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -31372,6 +33081,13 @@ func ParseGetCreditPoolResponse(rsp *http.Response) (*GetCreditPoolResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest ProblemDetails
@@ -31449,6 +33165,13 @@ func ParseGetEnvironmentDefaultsResponse(rsp *http.Response) (*GetEnvironmentDef
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerError
@@ -31578,6 +33301,13 @@ func ParseListEnvironmentsResponse(rsp *http.Response) (*ListEnvironmentsRespons
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationError
@@ -31793,6 +33523,13 @@ func ParseGetEnvironmentResponse(rsp *http.Response) (*GetEnvironmentResponse, e
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -31943,6 +33680,13 @@ func ParseListGpuTypesResponse(rsp *http.Response) (*ListGpuTypesResponse, error
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -31989,6 +33733,13 @@ func ParseGetGpuTypeResponse(rsp *http.Response) (*GetGpuTypeResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -32057,6 +33808,13 @@ func ParseGetLogEntriesResponse(rsp *http.Response) (*GetLogEntriesResponse, err
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -32153,6 +33911,13 @@ func ParseTailLogEntriesResponse(rsp *http.Response) (*TailLogEntriesResponse, e
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -32248,6 +34013,13 @@ func ParseListInsightsQueriesResponse(rsp *http.Response) (*ListInsightsQueriesR
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -32315,6 +34087,13 @@ func ParseGetMetricSeriesResponse(rsp *http.Response) (*GetMetricSeriesResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -32422,6 +34201,13 @@ func ParseListOidcConnectorsResponse(rsp *http.Response) (*ListOidcConnectorsRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationError
@@ -32671,6 +34457,13 @@ func ParseGetOidcConnectorResponse(rsp *http.Response) (*GetOidcConnectorRespons
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -32861,6 +34654,13 @@ func ParseListRegionsResponse(rsp *http.Response) (*ListRegionsResponse, error) 
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -32916,6 +34716,13 @@ func ParseListReservedCapacityResponse(rsp *http.Response) (*ListReservedCapacit
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationError
@@ -33078,6 +34885,13 @@ func ParseListSecretsResponse(rsp *http.Response) (*ListSecretsResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -33396,6 +35210,13 @@ func ParseListSecretAppsResponse(rsp *http.Response) (*ListSecretAppsResponse, e
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -33652,6 +35473,13 @@ func ParseDeleteSourceUploadResponse(rsp *http.Response) (*DeleteSourceUploadRes
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -33726,6 +35554,13 @@ func ParseGetSourceUploadResponse(rsp *http.Response) (*GetSourceUploadResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -33889,6 +35724,13 @@ func ParseListSourcesResponse(rsp *http.Response) (*ListSourcesResponse, error) 
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
 		var dest ValidationError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -33950,6 +35792,13 @@ func ParseGetSourceResponse(rsp *http.Response) (*GetSourceResponse, error) {
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -33978,6 +35827,383 @@ func ParseGetSourceResponse(rsp *http.Response) (*GetSourceResponse, error) {
 		}
 		response.ApplicationproblemJSON503 = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseDeleteTelemetryDestinationResponse parses an HTTP response from a DeleteTelemetryDestinationWithResponse call
+func ParseDeleteTelemetryDestinationResponse(rsp *http.Response) (*DeleteTelemetryDestinationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteTelemetryDestinationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ServiceUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTelemetryDestinationResponse parses an HTTP response from a GetTelemetryDestinationWithResponse call
+func ParseGetTelemetryDestinationResponse(rsp *http.Response) (*GetTelemetryDestinationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTelemetryDestinationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TelemetryDestination
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ServiceUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers GetTelemetryDestinationResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParsePutTelemetryDestinationResponse parses an HTTP response from a PutTelemetryDestinationWithResponse call
+func ParsePutTelemetryDestinationResponse(rsp *http.Response) (*PutTelemetryDestinationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PutTelemetryDestinationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TelemetryDestination
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 412:
+		var dest PreconditionFailed
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON412 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 413:
+		var dest PayloadTooLarge
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON413 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 415:
+		var dest UnsupportedMediaType
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON415 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ServiceUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 200:
+		var headers PutTelemetryDestinationResponse200Headers
+		if values := rsp.Header.Values("ETag"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "ETag", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.ETag = value
+		}
+		response.Headers200 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseTestTelemetryDestinationResponse parses an HTTP response from a TestTelemetryDestinationWithResponse call
+func ParseTestTelemetryDestinationResponse(rsp *http.Response) (*TestTelemetryDestinationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &TestTelemetryDestinationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest TelemetryDestinationTest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 400:
+		var dest BadRequest
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON400 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 401:
+		var dest Unauthorized
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
+		var dest NotFound
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON404 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 422:
+		var dest ValidationError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON422 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 429:
+		var dest TooManyRequests
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON429 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
+		var dest InternalServerError
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON500 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 502:
+		var dest BadGateway
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON502 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 503:
+		var dest ServiceUnavailable
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON503 = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 429:
+		var headers TestTelemetryDestinationResponse429Headers
+		if values := rsp.Header.Values("Retry-After"); len(values) > 0 {
+			var value int32
+			if err := runtime.BindStyledParameterWithOptions("simple", "Retry-After", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "integer", Format: "int32"}); err != nil {
+				return nil, err
+			}
+			headers.RetryAfter = value
+		}
+		response.Headers429 = &headers
 	}
 
 	return response, nil
@@ -34022,6 +36248,13 @@ func ParseListUsageEventsResponse(rsp *http.Response) (*ListUsageEventsResponse,
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
@@ -34091,6 +36324,13 @@ func ParseGetUsageSummaryResponse(rsp *http.Response) (*GetUsageSummaryResponse,
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest NotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -34158,6 +36398,13 @@ func ParseListVolumesResponse(rsp *http.Response) (*ListVolumesResponse, error) 
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
@@ -34233,6 +36480,13 @@ func ParseCreateVolumeResponse(rsp *http.Response) (*CreateVolumeResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
@@ -34323,6 +36577,13 @@ func ParseGetVolumeKeyPairResponse(rsp *http.Response) (*GetVolumeKeyPairRespons
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -34391,6 +36652,13 @@ func ParseGetVolumeSettingsResponse(rsp *http.Response) (*GetVolumeSettingsRespo
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 500:
 		var dest InternalServerError
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -34453,6 +36721,13 @@ func ParseDeleteVolumeResponse(rsp *http.Response) (*DeleteVolumeResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
@@ -34521,6 +36796,13 @@ func ParseGetVolumeResponse(rsp *http.Response) (*GetVolumeResponse, error) {
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
@@ -34596,6 +36878,13 @@ func ParseUpdateVolumeResponse(rsp *http.Response) (*UpdateVolumeResponse, error
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
@@ -34693,6 +36982,13 @@ func ParseListVolumeFilesResponse(rsp *http.Response) (*ListVolumeFilesResponse,
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -34767,6 +37063,13 @@ func ParseRemoveVolumeFilesResponse(rsp *http.Response) (*RemoveVolumeFilesRespo
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
@@ -34864,6 +37167,13 @@ func ParseGetVolumeReferencesResponse(rsp *http.Response) (*GetVolumeReferencesR
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -34938,6 +37248,13 @@ func ParseCreateVolumeUploadResponse(rsp *http.Response) (*CreateVolumeUploadRes
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
@@ -35031,6 +37348,13 @@ func ParseAbortVolumeUploadResponse(rsp *http.Response) (*AbortVolumeUploadRespo
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -35113,6 +37437,13 @@ func ParseGetVolumeUploadResponse(rsp *http.Response) (*GetVolumeUploadResponse,
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -35187,6 +37518,13 @@ func ParseCompleteVolumeUploadResponse(rsp *http.Response) (*CompleteVolumeUploa
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
@@ -35269,6 +37607,13 @@ func ParseDeclareVolumeUploadFilesResponse(rsp *http.Response) (*DeclareVolumeUp
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
@@ -35366,6 +37711,13 @@ func ParseCompleteVolumeUploadFileResponse(rsp *http.Response) (*CompleteVolumeU
 		}
 		response.ApplicationproblemJSON401 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
@@ -35461,6 +37813,13 @@ func ParseRenewVolumeUploadFilePartsResponse(rsp *http.Response) (*RenewVolumeUp
 			return nil, err
 		}
 		response.ApplicationproblemJSON401 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 403:
+		var dest Forbidden
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSON403 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 404:
 		var dest VolumeNotFound
