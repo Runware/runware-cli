@@ -585,6 +585,32 @@ func TestVolumesPutWithoutServerlessAccessSaysSo(t *testing.T) {
 	}
 }
 
+// TestVolumesPutLookupLeavesNoTrace: with --debug the lookup prints no API
+// key, and the organization it found is never written to the config, so a
+// later put looks it up again rather than trusting an earlier answer.
+func TestVolumesPutLookupLeavesNoTrace(t *testing.T) {
+	f := newPutFake(t)
+	f.newVolume("", testVolume)
+	t.Setenv("RUNWARE_ORGANIZATION", "")
+
+	r := f.run(formatJSON, true, testVolume, newTree(t, testTree))
+
+	mustPut(t, r)
+	if strings.Contains(r.stderr, "test-key") || strings.Contains(r.stdout, "test-key") {
+		t.Fatal("--debug output shows the API key")
+	}
+	saved, err := os.ReadFile(config.ConfigPath())
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(saved), "organization") || strings.Contains(string(saved), f.keyOrg.String()) {
+		t.Fatalf("the config holds the looked-up organization: %q", saved)
+	}
+	if again := f.run(formatJSON, false, testVolume, newTree(t, testTree)); again.err != nil || strings.Count(strings.Join(f.callLog(), "\n"), lookupCall) != 2 {
+		t.Fatalf("second put: %v, calls %v; want a second lookup", again.err, f.callLog())
+	}
+}
+
 func TestVolumesPutWithAnOrganizationMakesNoLookup(t *testing.T) {
 	f := newPutFake(t)
 	f.newVolume("", testVolume)
