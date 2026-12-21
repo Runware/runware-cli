@@ -768,7 +768,7 @@ func volumeError(cmd *cobra.Command, client *serverlessapi.Client, err error, op
 // volumesNotEnabled says that the organization has no Shared Volumes access
 // and how to check it. unchanged is "" or "; " and what did not happen.
 func volumesNotEnabled(unchanged string) string {
-	return "Shared Volumes are not available to this organization, which happens while it is not active yet, such as while it is still being set up" + unchanged + "; check it with '" + volumeSettingsCommand + "', and contact Runware support if the organization should be active"
+	return "Shared Volumes are not available to this organization, which happens while it is not active, such as while it is still being set up" + unchanged + "; check it with '" + volumeSettingsCommand + "', and contact Runware support if the organization should be active"
 }
 
 // volumeNotFound is the cause of a Volume route's 404.

@@ -43,6 +43,10 @@ const (
 	maxUploadBackoff    = 30 * time.Second
 	baseBackoff         = 500 * time.Millisecond
 	abortTimeout        = 15 * time.Second
+	// keyPairRetryHint ends the error of a key pair that is still not ready
+	// after the last attempt. Nothing was uploaded by then, so running put
+	// again is safe.
+	keyPairRetryHint = "a new organization's key pair can take a moment to create; run the command again in a minute"
 	// maxCompletionRetryTime bounds the retries of a file or session
 	// completion: no attempt starts once it has passed since the first one
 	// started. Each attempt may take minutes, so the attempt count alone
@@ -372,8 +376,11 @@ func (r *runner) keyPairStatement(ctx context.Context) (KeyPairStatement, error)
 		if err == nil {
 			return st, nil
 		}
-		if !errors.Is(err, ErrKeyPairNotReady) || attempt == keyPairAttempts {
+		if !errors.Is(err, ErrKeyPairNotReady) {
 			return KeyPairStatement{}, fmt.Errorf("read the organization's key pair: %w", err)
+		}
+		if attempt == keyPairAttempts {
+			return KeyPairStatement{}, fmt.Errorf("read the organization's key pair: %w; %s", err, keyPairRetryHint)
 		}
 		if err := r.sleep(ctx, backoff(attempt)); err != nil {
 			return KeyPairStatement{}, err

@@ -563,6 +563,7 @@ func TestDeployRefusesMountsWithoutAccessBeforeTheUpload(t *testing.T) {
 			if err == nil || !strings.Contains(err.Error(), testNotEnabled) || !strings.Contains(err.Error(), "nothing was deployed") {
 				t.Fatalf("err = %v, want the refusal that Shared Volumes are not available", err)
 			}
+			requireRefusalWording(t, err.Error())
 			// JSON and YAML output keep the fields of the API's own 422.
 			re, ok := errors.AsType[*transport.RunwareError](err)
 			if !ok || re.StatusCode != http.StatusUnprocessableEntity || re.Parameter != "/mounts" || re.Code != transport.CodeValidation || re.ProblemType == "" {
