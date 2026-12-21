@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/charmbracelet/log"
 	"github.com/gorilla/websocket"
@@ -85,6 +86,10 @@ type fakeAPI struct {
 	regionsAsked bool
 	// regionsFail makes the Serverless API answer with HTTP 500.
 	regionsFail bool
+	// regionsHang makes the Serverless API never answer the regions call.
+	regionsHang bool
+	// regionsDelay holds the regions call's answer back this long.
+	regionsDelay time.Duration
 }
 
 func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -133,6 +138,17 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // serveRegions answers the Serverless API's regions call.
 func (f *fakeAPI) serveRegions(w http.ResponseWriter, r *http.Request) {
 	f.regionsAsked = true
+	if f.regionsHang {
+		<-r.Context().Done()
+		return
+	}
+	if f.regionsDelay > 0 {
+		select {
+		case <-time.After(f.regionsDelay):
+		case <-r.Context().Done():
+			return
+		}
+	}
 	key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	w.Header().Set("Content-Type", "application/problem+json")
 	switch {
@@ -365,6 +381,59 @@ func TestStatus_LeavesOutAccessWithoutAServerlessVerdict(t *testing.T) {
 	}
 }
 
+// TestStatus_ASlowServerlessAPIDoesNotHoldUpAnAcceptedKey: once the inference
+// API accepted the key, the Serverless API only fills in its access, so a
+// Serverless API that does not answer leaves the access out within
+// accessCheckTimeout instead of holding up the status.
+func TestStatus_ASlowServerlessAPIDoesNotHoldUpAnAcceptedKey(t *testing.T) {
+	old := accessCheckTimeout
+	accessCheckTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { accessCheckTimeout = old })
+	api := httptest.NewServer(&fakeAPI{
+		scheme:      transport.SchemeHTTP,
+		regionsHang: true,
+	})
+	defer api.Close()
+	useAPI(t, validKey, api.URL)
+
+	start := time.Now()
+	got, err := runStatus(context.Background(), t, transport.SchemeHTTP)
+
+	if err != nil {
+		t.Fatalf("auth status: %v", err)
+	}
+	if string(got.Status) != printedValid || len(got.Access) != 0 {
+		t.Errorf("status = %q, access = %v; want valid and no access", got.Status, got.Access)
+	}
+	if elapsed := time.Since(start); elapsed > 5*time.Second {
+		t.Errorf("auth status took %s with a Serverless API that does not answer", elapsed)
+	}
+}
+
+// TestStatus_ASlowServerlessAPIStillDecidesARefusedKey: the access bound
+// applies only after the inference API accepted the key. A key it refused is
+// still settled by the Serverless API, however long that takes.
+func TestStatus_ASlowServerlessAPIStillDecidesARefusedKey(t *testing.T) {
+	old := accessCheckTimeout
+	accessCheckTimeout = 50 * time.Millisecond
+	t.Cleanup(func() { accessCheckTimeout = old })
+	api := httptest.NewServer(&fakeAPI{
+		scheme:       transport.SchemeHTTP,
+		regionsDelay: 300 * time.Millisecond,
+	})
+	defer api.Close()
+	useAPI(t, serverlessOnlyKey, api.URL)
+
+	got, err := runStatus(context.Background(), t, transport.SchemeHTTP)
+
+	if err != nil {
+		t.Fatalf("auth status: %v", err)
+	}
+	if string(got.Status) != printedValid || !slices.Equal(got.Access, []string{printedServerless}) {
+		t.Errorf("status = %q, access = %v; want valid with serverless access", got.Status, got.Access)
+	}
+}
+
 // TestStatus_ARefusalIsNotConfirmedWhenServerlessFails: a key the inference
 // API refuses is not reported invalid while the Serverless API, which may
 // accept it, fails without a verdict.
@@ -514,4 +583,28 @@ func runStatus(ctx context.Context, t *testing.T, transportScheme string) (authS
 		t.Fatalf("decode %q: %v", b, err)
 	}
 	return got, nil
+}
+
+// TestStatus_PrintsAccessUnderItsName: the table has an Access row and the
+// JSON an "access" member only when the access is known.
+func TestStatus_PrintsAccessUnderItsName(t *testing.T) {
+	known := authStatusResult{APIKey: "****abcd", Status: statusValid, Access: []string{printedInference, printedServerless}}
+	if rows := known.Rows(); len(rows) != 3 || rows[2][0] != "Access" || rows[2][1] != "inference, serverless" {
+		t.Errorf("rows = %v, want an Access row listing inference, serverless", rows)
+	}
+	b, err := json.Marshal(known)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), `"access":["inference","serverless"]`) {
+		t.Errorf("JSON = %s, want an access member", b)
+	}
+
+	unknown := authStatusResult{APIKey: "****abcd", Status: statusValid}
+	if rows := unknown.Rows(); len(rows) != 2 {
+		t.Errorf("rows = %v, want no Access row", rows)
+	}
+	if b, _ := json.Marshal(unknown); strings.Contains(string(b), "access") {
+		t.Errorf("JSON = %s, want no access member", b)
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/runware/runware-cli/internal/api"
 	serverlessapi "github.com/runware/runware-cli/internal/api/serverless"
@@ -59,15 +60,21 @@ func checkServerless(ctx context.Context, key string, logger *slog.Logger) error
 	return err
 }
 
+// accessCheckTimeout bounds the Serverless API's answer once the inference API
+// accepted the key. That answer then only fills in the key's access, so a slow
+// Serverless API does not hold up auth login and auth status for the full
+// request timeout.
+var accessCheckTimeout = 5 * time.Second
+
 // errServerlessNotAsked stands for the Serverless API's answer when the
 // inference API failed without a verdict on the key, so no answer may accept it.
 var errServerlessNotAsked = errors.New("the Serverless API was not asked")
 
 // checkKey asks the inference API first, through ping. The Serverless API is
 // asked after a refusal, to accept a key with Serverless access alone, and
-// after an acceptance, to report the key's access. A failure without a verdict
-// (a server error, an unreachable API) is reported as it is, never settled by
-// the Serverless API.
+// after an acceptance, to report the key's access, within accessCheckTimeout.
+// A failure without a verdict (a server error, an unreachable API) is reported
+// as it is, never settled by the Serverless API.
 func checkKey(ctx context.Context, key string, ping func(context.Context) error, logger *slog.Logger) keyCheck {
 	c := keyCheck{
 		inference: ping(ctx),
@@ -76,7 +83,13 @@ func checkKey(ctx context.Context, key string, ping func(context.Context) error,
 		c.serverless = errServerlessNotAsked
 		return c
 	}
-	c.serverless = checkServerless(ctx, key, logger)
+	serverlessCtx := ctx
+	if c.inference == nil {
+		var cancel context.CancelFunc
+		serverlessCtx, cancel = context.WithTimeout(ctx, accessCheckTimeout)
+		defer cancel()
+	}
+	c.serverless = checkServerless(serverlessCtx, key, logger)
 	return c
 }
 

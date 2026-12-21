@@ -18,7 +18,7 @@ const platformDomain = "runware.ai"
 // host the CLI could reach is held to the production rule, as statement keys are: it fails
 // closed rather than turning the check off.
 func AllowsUploadTarget(serverlessBaseURL, targetURL string) bool {
-	if api := platformHost(serverlessBaseURL); api != "" && api != productionHost {
+	if !IsProductionAPI(serverlessBaseURL) {
 		return true
 	}
 	host := platformHost(targetURL)

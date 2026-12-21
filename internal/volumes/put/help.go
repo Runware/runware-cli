@@ -30,7 +30,8 @@ is interrupted.
 put checks that the key pair it encrypts for belongs to the organization the
 API key belongs to, which it looks up: no setting is needed. To skip the
 lookup, set ` + config.OrganizationFromEnvVar + ` or the top-level line
-"organization: <id>" of ~/.runware/config.yaml to your organization id.`
+"organization: <id>" of ~/.runware/config.yaml to your organization id from
+the Runware dashboard.`
 
 	HelpExample = `  runware serverless volumes put model-weights ./weights`
 )

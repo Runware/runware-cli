@@ -162,16 +162,43 @@ func TestKeyOrganizationFailuresNeverCarryTheReplysText(t *testing.T) {
 }
 
 func TestKeyOrganizationWithNoOrganizationFails(t *testing.T) {
-	s := &keyOrganizationServer{
-		status: http.StatusOK,
-		body:   `{}`,
+	for name, body := range map[string]string{
+		"no field": `{}`,
+		"null":     `{"organizationUUID":null}`,
+		"nil UUID": `{"organizationUUID":"` + uuid.Nil.String() + `"}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := &keyOrganizationServer{
+				status: http.StatusOK,
+				body:   body,
+			}
+			base := s.start(t)
+
+			got, err := KeyOrganization(t.Context(), nil, "test-key", base)
+
+			if got != uuid.Nil || err == nil || !strings.Contains(err.Error(), "no organization") {
+				t.Fatalf("got %s, %v; want the no-organization error", got, err)
+			}
+		})
 	}
-	base := s.start(t)
+}
 
-	got, err := KeyOrganization(t.Context(), nil, "test-key", base)
-
-	if got != uuid.Nil || err == nil || !strings.Contains(err.Error(), "no organization") {
-		t.Fatalf("got %s, %v; want the no-organization error", got, err)
+// TestKeyOrganizationStatusErrorRetryable: only a rate limit or a server
+// error may pass on a later try.
+func TestKeyOrganizationStatusErrorRetryable(t *testing.T) {
+	for status, want := range map[int]bool{
+		http.StatusTooManyRequests:     true,
+		http.StatusInternalServerError: true,
+		http.StatusBadGateway:          true,
+		http.StatusServiceUnavailable:  true,
+		http.StatusNotFound:            false,
+		http.StatusUnauthorized:        false,
+		http.StatusForbidden:           false,
+		http.StatusFound:               false,
+	} {
+		if got := (&KeyOrganizationStatusError{StatusCode: status}).Retryable(); got != want {
+			t.Errorf("HTTP %d: Retryable() = %t, want %t", status, got, want)
+		}
 	}
 }
 

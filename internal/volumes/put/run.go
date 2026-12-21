@@ -11,6 +11,7 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -103,8 +104,12 @@ func (r *runner) lookupOrganization(ctx context.Context) error {
 		err = errors.New("the API named no organization")
 	}
 	if err != nil {
-		return fmt.Errorf("%w: the organization the API key belongs to could not be looked up (%s); run put again, or skip the lookup: %s",
-			ErrNoOrganization, err.Error(), organizationHelp())
+		next := "skip the lookup"
+		if lookupMayPass(err) {
+			next = "run put again, or skip the lookup"
+		}
+		return fmt.Errorf("%w: the organization the API key belongs to could not be looked up (%s); %s: %s",
+			ErrNoOrganization, err.Error(), next, organizationHelp())
 	}
 	r.org = id
 	r.orgLookedUp = true
@@ -208,11 +213,29 @@ func parseOrganization(s string) ([16]byte, error) {
 	return id, nil
 }
 
+// retryableError is an error that says whether the same call may succeed later.
+type retryableError interface {
+	error
+	Retryable() bool
+}
+
+// lookupMayPass reports whether running put again may get past a failed
+// lookup: the API answered with a rate limit or a server error, or did not
+// answer at all. An answer the CLI cannot use, or a base URL it refuses,
+// fails the same way again.
+func lookupMayPass(err error) bool {
+	if r, ok := errors.AsType[retryableError](err); ok {
+		return r.Retryable()
+	}
+	_, ok := errors.AsType[net.Error](err)
+	return ok
+}
+
 // organizationHelp says how to set the organization id, an optional override
 // of the lookup.
 func organizationHelp() string {
-	return fmt.Sprintf("set the %s environment variable to your organization id, or add the line \"organization: <id>\" at the top level of %s (config set cannot set it)",
-		config.OrganizationFromEnvVar, config.ConfigPath())
+	return fmt.Sprintf("set the %s environment variable to your organization id, or add the line \"organization: <id>\" at the top level of %s (config set cannot set it); copy the id from the Runware dashboard (%s)",
+		config.OrganizationFromEnvVar, config.ConfigPath(), config.GetDashboardURL())
 }
 
 func (r *runner) run(ctx context.Context) (Summary, error) {

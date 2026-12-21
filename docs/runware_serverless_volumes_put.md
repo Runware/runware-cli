@@ -28,7 +28,8 @@ is interrupted.
 put checks that the key pair it encrypts for belongs to the organization the
 API key belongs to, which it looks up: no setting is needed. To skip the
 lookup, set RUNWARE_ORGANIZATION or the top-level line
-"organization: <id>" of ~/.runware/config.yaml to your organization id.
+"organization: <id>" of ~/.runware/config.yaml to your organization id from
+the Runware dashboard.
 
 ```
 runware serverless volumes put <name> <local path>... [flags]

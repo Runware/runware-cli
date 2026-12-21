@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -395,7 +396,7 @@ func TestPutRequiresOrganization(t *testing.T) {
 			if strings.TrimSpace(org) == "" && !errors.Is(err, ErrNoOrganization) {
 				t.Errorf("error = %v, want ErrNoOrganization", err)
 			}
-			for _, want := range []string{config.OrganizationFromEnvVar, `"organization: <id>" at the top level of`, "config set cannot set it"} {
+			for _, want := range []string{config.OrganizationFromEnvVar, `"organization: <id>" at the top level of`, "config set cannot set it", config.DefaultDashboardURL} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q does not mention %q", err, want)
 				}
@@ -489,14 +490,37 @@ func TestPutRefusesStatementForAnotherThanTheLookedUpOrganization(t *testing.T) 
 	}
 }
 
-// A failed lookup stops put before any work and says how to configure the organization instead.
+// temporaryLookupError is a lookup answer that may pass on a later try, as a
+// rate limit or a server error does.
+type temporaryLookupError struct{}
+
+func (temporaryLookupError) Error() string   { return "the organization lookup answered HTTP 503" }
+func (temporaryLookupError) Retryable() bool { return true }
+
+// finalLookupError is a lookup answer that a later try repeats, as a 404 does.
+type finalLookupError struct{}
+
+func (finalLookupError) Error() string   { return "the organization lookup answered HTTP 404" }
+func (finalLookupError) Retryable() bool { return false }
+
+// lookupFailure is a failed lookup and whether put should offer a rerun for it.
+type lookupFailure struct {
+	lookup *lookupCounter
+	rerun  bool
+}
+
+// A failed lookup stops put before any work and says how to configure the
+// organization instead, and to run put again only when that may pass.
 func TestPutRefusesWhenTheLookupFails(t *testing.T) {
 	t.Setenv("RUNWARE_DASHBOARD_URL", "")
-	cases := map[string]*lookupCounter{
-		"lookup error":    {err: errors.New("connection refused")},
-		"no organization": {org: uuid.Nil},
+	cases := map[string]lookupFailure{
+		"API unreachable":      {lookup: &lookupCounter{err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}, rerun: true},
+		"API temporarily down": {lookup: &lookupCounter{err: temporaryLookupError{}}, rerun: true},
+		"answer not usable":    {lookup: &lookupCounter{err: finalLookupError{}}},
+		"no organization":      {lookup: &lookupCounter{org: uuid.Nil}},
 	}
-	for name, lookup := range cases {
+	for name, tc := range cases {
+		lookup := tc.lookup
 		t.Run(name, func(t *testing.T) {
 			e := newTestEnv(t)
 			dir := standardTree(t, e)
@@ -509,10 +533,13 @@ func TestPutRefusesWhenTheLookupFails(t *testing.T) {
 			if !errors.Is(err, ErrNoOrganization) {
 				t.Fatalf("error = %v, want ErrNoOrganization", err)
 			}
-			for _, want := range []string{"the organization the API key belongs to could not be looked up", "run put again", "skip the lookup", config.OrganizationFromEnvVar, `"organization: <id>"`} {
+			for _, want := range []string{"the organization the API key belongs to could not be looked up", "skip the lookup", config.OrganizationFromEnvVar, `"organization: <id>"`, config.DefaultDashboardURL} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q does not mention %q", err, want)
 				}
+			}
+			if got := strings.Contains(err.Error(), "run put again"); got != tc.rerun {
+				t.Errorf("error %q offers a rerun: %t, want %t", err, got, tc.rerun)
 			}
 			if lookup.err != nil && !strings.Contains(err.Error(), lookup.err.Error()) {
 				t.Errorf("error %q does not give the lookup's cause", err)

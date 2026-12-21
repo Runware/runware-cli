@@ -37,6 +37,12 @@ func (e *KeyOrganizationStatusError) Error() string {
 	return fmt.Sprintf("the organization lookup answered HTTP %d", e.StatusCode)
 }
 
+// Retryable reports whether the same lookup may succeed later: the API was
+// rate limited or failed on its side, rather than answering for good.
+func (e *KeyOrganizationStatusError) Retryable() bool {
+	return e.StatusCode == http.StatusTooManyRequests || e.StatusCode >= http.StatusInternalServerError
+}
+
 // keyOrganizationField is the member of GET /api-key/organization's answer
 // that holds the organization id. It is matched exactly: encoding/json would
 // also accept another spelling of it.
@@ -117,7 +123,7 @@ func KeyOrganization(ctx context.Context, client *http.Client, apiKey, baseURL s
 func keyOrganizationURL(baseURL string) (string, error) {
 	u, err := url.Parse(baseURL)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && (u.Scheme != "http" || !isLoopback(u.Hostname()))) {
-		return "", fmt.Errorf("%w %q: must be an absolute https URL", transport.ErrInvalidBaseURL, baseURL)
+		return "", fmt.Errorf("%w %q: must be an absolute https URL, or http on a loopback host", transport.ErrInvalidBaseURL, baseURL)
 	}
 	return u.JoinPath("api-key", "organization").String(), nil
 }
