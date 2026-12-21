@@ -37,10 +37,10 @@ func (e *KeyOrganizationStatusError) Error() string {
 	return fmt.Sprintf("the organization lookup answered HTTP %d", e.StatusCode)
 }
 
-// keyOrganizationReply is the answer of GET /api-key/organization.
-type keyOrganizationReply struct {
-	OrganizationUUID uuid.UUID `json:"organizationUuid"`
-}
+// keyOrganizationField is the member of GET /api-key/organization's answer
+// that holds the organization id. It is matched exactly: encoding/json would
+// also accept another spelling of it.
+const keyOrganizationField = "organizationUUID"
 
 // KeyOrganization returns the organization the API key belongs to, from
 // GET <baseURL>/api-key/organization. It answers for any active API key of
@@ -94,14 +94,22 @@ func KeyOrganization(ctx context.Context, client *http.Client, apiKey, baseURL s
 			StatusCode: resp.StatusCode,
 		}
 	}
-	var reply keyOrganizationReply
+	var reply map[string]json.RawMessage
 	if err := json.Unmarshal(body, &reply); err != nil {
 		return uuid.Nil, ErrKeyOrganizationUnreadable
 	}
-	if reply.OrganizationUUID == uuid.Nil {
+	raw, ok := reply[keyOrganizationField]
+	if !ok {
 		return uuid.Nil, errors.New("the API named no organization for the API key")
 	}
-	return reply.OrganizationUUID, nil
+	var organization uuid.UUID
+	if err := json.Unmarshal(raw, &organization); err != nil {
+		return uuid.Nil, ErrKeyOrganizationUnreadable
+	}
+	if organization == uuid.Nil {
+		return uuid.Nil, errors.New("the API named no organization for the API key")
+	}
+	return organization, nil
 }
 
 // keyOrganizationURL is the route under baseURL, which must be an absolute

@@ -41,7 +41,7 @@ func (s *keyOrganizationServer) start(t *testing.T) string {
 func TestKeyOrganizationReturnsTheKeysOrganization(t *testing.T) {
 	s := &keyOrganizationServer{
 		status: http.StatusOK,
-		body:   `{"organizationUuid":"` + testKeyOrganization + `"}`,
+		body:   `{"organizationUUID":"` + testKeyOrganization + `"}`,
 	}
 	base := s.start(t)
 
@@ -62,7 +62,7 @@ func TestKeyOrganizationReturnsTheKeysOrganization(t *testing.T) {
 func TestKeyOrganizationAcceptsABaseURLWithATrailingSlash(t *testing.T) {
 	s := &keyOrganizationServer{
 		status: http.StatusOK,
-		body:   `{"organizationUuid":"` + testKeyOrganization + `"}`,
+		body:   `{"organizationUUID":"` + testKeyOrganization + `"}`,
 	}
 	base := s.start(t)
 
@@ -134,7 +134,7 @@ func TestKeyOrganizationFailuresNeverCarryTheReplysText(t *testing.T) {
 		},
 		"not a UUID": {
 			status: http.StatusOK,
-			body:   `{"organizationUuid":"` + planted + `"}`,
+			body:   `{"organizationUUID":"` + planted + `"}`,
 			want:   ErrKeyOrganizationUnreadable,
 		},
 	}
@@ -220,7 +220,7 @@ func TestKeyOrganizationDoesNotFollowARedirect(t *testing.T) {
 		if r.URL.Path != "/v1/api-key/organization" {
 			elsewhere = true
 			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"organizationUuid":"` + testKeyOrganization + `"}`))
+			_, _ = w.Write([]byte(`{"organizationUUID":"` + testKeyOrganization + `"}`))
 			return
 		}
 		http.Redirect(w, r, "/elsewhere", http.StatusFound)
@@ -231,5 +231,19 @@ func TestKeyOrganizationDoesNotFollowARedirect(t *testing.T) {
 
 	if err == nil || got != uuid.Nil || elsewhere {
 		t.Fatalf("got %s, %v, followed = %t; want an error and no request to the redirect target", got, err, elsewhere)
+	}
+}
+
+func TestKeyOrganizationRefusesAnotherSpellingOfTheField(t *testing.T) {
+	s := &keyOrganizationServer{
+		status: http.StatusOK,
+		body:   `{"organizationUuid":"` + testKeyOrganization + `"}`,
+	}
+	base := s.start(t)
+
+	got, err := KeyOrganization(t.Context(), nil, "test-key", base)
+
+	if got != uuid.Nil || err == nil {
+		t.Fatalf("got %s, %v; want no organization from another spelling of the field", got, err)
 	}
 }

@@ -335,7 +335,7 @@ func (f *putFake) serveKeyOrganization(w http.ResponseWriter) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"organizationUuid": f.keyOrg.String(),
+		"organizationUUID": f.keyOrg.String(),
 	})
 }
 
