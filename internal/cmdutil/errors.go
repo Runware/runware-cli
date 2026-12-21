@@ -21,9 +21,13 @@ const (
 	// scopeForbiddenSuffix ends the problem type the Serverless API sends
 	// for a valid API key without Serverless access.
 	scopeForbiddenSuffix = "#scope-forbidden"
-	// noServerlessAccessHint replaces the authentication hint for such a key,
-	// which is valid, so checking the credentials would not help.
-	noServerlessAccessHint = "This API key has no Serverless access. Give it Serverless access in the Runware dashboard, or use a key that has it."
+	// noServerlessAccessFix says how to give a valid key without Serverless
+	// access what it lacks. It replaces the authentication hint, since
+	// checking the credentials would not help.
+	noServerlessAccessFix = "Give the API key Serverless access in the Runware dashboard, or use a key that has it."
+	// noServerlessAccessHint is the whole line when no command line about the
+	// failure already says the key lacks the access.
+	noServerlessAccessHint = "This API key has no Serverless access. " + noServerlessAccessFix
 )
 
 // isScopeForbidden reports whether re is the Serverless API's refusal of a
@@ -118,7 +122,8 @@ func PrintErrorTo(logger *log.Logger, w io.Writer, format output.Format, err err
 		case re.Code == transport.CodeAuth && isScopeForbidden(re):
 			hint := noServerlessAccessHint
 			if e, ok := errors.AsType[ExplainedError](err); ok {
-				hint = e.Error() + ". " + hint
+				// The command's line carries the API's reason, so only the fix follows it.
+				hint = e.Error() + ". " + noServerlessAccessFix
 			}
 			logRunwareError(logger, re, hint)
 		case re.Code == transport.CodeAuth:

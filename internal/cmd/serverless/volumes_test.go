@@ -577,8 +577,11 @@ func TestVolumesPutWithoutServerlessAccessSaysSo(t *testing.T) {
 		t.Fatal("put succeeded without Serverless access")
 	}
 	printed := printedError(t, r.err)
-	if !strings.Contains(printed, "no Serverless access") || strings.Contains(printed, "Authentication failed") {
-		t.Fatalf("printed %q, want the line about Serverless access", printed)
+	if !strings.Contains(printed, "does not have the serverless scope") || !strings.Contains(printed, "Give the API key Serverless access") || strings.Contains(printed, "Authentication failed") {
+		t.Fatalf("printed %q, want the reason and the fix for Serverless access", printed)
+	}
+	if calls := f.callLog(); !slices.Contains(calls, lookupCall) {
+		t.Fatalf("calls = %v, want the organization looked up before the refusal", calls)
 	}
 }
 

@@ -288,11 +288,14 @@ func TestPrintErrorScopeForbidden(t *testing.T) {
 			PrintErrorTo(log.New(&out), &out, output.FormatTable, err)
 
 			printed := out.String()
-			if !strings.Contains(printed, "no Serverless access") || strings.Contains(printed, "Authentication failed") {
-				t.Fatalf("printed %q, want the line about Serverless access and no authentication hint", printed)
+			if !strings.Contains(printed, "Give the API key Serverless access") || strings.Contains(printed, "Authentication failed") {
+				t.Fatalf("printed %q, want the fix for Serverless access and no authentication hint", printed)
 			}
-			if name == "explained" && !strings.Contains(printed, "read the Volume's files") {
-				t.Fatalf("printed %q, want the explained line first", printed)
+			if name == "explained" && (!strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(printed, "ERRO")), "read the Volume's files") || strings.Contains(printed, "has no Serverless access")) {
+				t.Fatalf("printed %q, want the explained line first and the reason said once", printed)
+			}
+			if name == "plain" && !strings.Contains(printed, "This API key has no Serverless access.") {
+				t.Fatalf("printed %q, want the reason", printed)
 			}
 		})
 	}
