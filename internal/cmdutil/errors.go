@@ -122,7 +122,7 @@ func PrintErrorTo(logger *log.Logger, w io.Writer, format output.Format, err err
 			}
 			logRunwareError(logger, re, hint)
 		case re.Code == transport.CodeAuth:
-			hint := "Authentication failed. Run 'runware auth status' to verify your credentials."
+			hint := "Authentication failed. Run 'runware auth status' to check the API key and what it may access."
 			if e, ok := errors.AsType[ExplainedError](err); ok {
 				hint = e.Error() + ". " + hint
 			}

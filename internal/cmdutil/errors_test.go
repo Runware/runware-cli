@@ -319,3 +319,17 @@ type explainedTestError struct {
 func (e explainedTestError) Error() string { return e.line }
 func (e explainedTestError) Unwrap() error { return e.cause }
 func (explainedTestError) Explained()      {}
+
+// TestPrintErrorAuthHintPointsAtTheKeysAccess: a refused key may be valid for
+// another part of the platform, so the hint sends the user to see what the
+// key may access, which auth status shows.
+func TestPrintErrorAuthHintPointsAtTheKeysAccess(t *testing.T) {
+	re := transport.CreateRunwareError("unauthorized", "invalid key", transport.RunwareErrorDetails{StatusCode: 401})
+	var out bytes.Buffer
+
+	PrintErrorTo(log.New(&out), &out, output.FormatTable, re)
+
+	if printed := out.String(); !strings.Contains(printed, "runware auth status") || !strings.Contains(printed, "what it may access") {
+		t.Fatalf("printed %q, want the hint to check what the key may access", printed)
+	}
+}
