@@ -598,7 +598,7 @@ func TestVolumesPutWithoutAnOrganizationSaysWhereToSetIt(t *testing.T) {
 	f.lookupFails = true
 	t.Setenv("RUNWARE_ORGANIZATION", "")
 	r := f.run(formatJSON, false, testVolume, newTree(t, testTree))
-	requireOneLine(t, r.err, "API key belongs to", "try again later", "RUNWARE_ORGANIZATION", "config.yaml", "console")
+	requireOneLine(t, r.err, "API key belongs to", "try again later", "run put again", "skip the lookup", "RUNWARE_ORGANIZATION", "config.yaml")
 	if strings.Contains(r.err.Error(), "test-key") || strings.Contains(printedError(t, r.err), "test-key") {
 		t.Fatalf("the error shows the API key: %v", r.err)
 	}

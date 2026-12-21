@@ -395,7 +395,7 @@ func TestPutRequiresOrganization(t *testing.T) {
 			if strings.TrimSpace(org) == "" && !errors.Is(err, ErrNoOrganization) {
 				t.Errorf("error = %v, want ErrNoOrganization", err)
 			}
-			for _, want := range []string{config.OrganizationFromEnvVar, `"organization: <id>" at the top level of`, "config set cannot set it", config.DefaultDashboardURL} {
+			for _, want := range []string{config.OrganizationFromEnvVar, `"organization: <id>" at the top level of`, "config set cannot set it"} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q does not mention %q", err, want)
 				}
@@ -509,7 +509,7 @@ func TestPutRefusesWhenTheLookupFails(t *testing.T) {
 			if !errors.Is(err, ErrNoOrganization) {
 				t.Fatalf("error = %v, want ErrNoOrganization", err)
 			}
-			for _, want := range []string{"the organization the API key belongs to could not be determined", "to skip this lookup", config.OrganizationFromEnvVar, `"organization: <id>"`} {
+			for _, want := range []string{"the organization the API key belongs to could not be looked up", "run put again", "skip the lookup", config.OrganizationFromEnvVar, `"organization: <id>"`} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("error %q does not mention %q", err, want)
 				}

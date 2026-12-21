@@ -103,7 +103,7 @@ func (r *runner) lookupOrganization(ctx context.Context) error {
 		err = errors.New("the API named no organization")
 	}
 	if err != nil {
-		return fmt.Errorf("%w, and the organization the API key belongs to could not be determined (%s); to skip this lookup, %s",
+		return fmt.Errorf("%w: the organization the API key belongs to could not be looked up (%s); run put again, or skip the lookup: %s",
 			ErrNoOrganization, err.Error(), organizationHelp())
 	}
 	r.org = id
@@ -208,9 +208,11 @@ func parseOrganization(s string) ([16]byte, error) {
 	return id, nil
 }
 
+// organizationHelp says how to set the organization id, an optional override
+// of the lookup.
 func organizationHelp() string {
-	return fmt.Sprintf("add the line \"organization: <id>\" at the top level of %s (config set cannot set it), or set the %s environment variable; copy the id from the Runware console (%s)",
-		config.ConfigPath(), config.OrganizationFromEnvVar, config.GetDashboardURL())
+	return fmt.Sprintf("set the %s environment variable to your organization id, or add the line \"organization: <id>\" at the top level of %s (config set cannot set it)",
+		config.OrganizationFromEnvVar, config.ConfigPath())
 }
 
 func (r *runner) run(ctx context.Context) (Summary, error) {
