@@ -3,12 +3,16 @@ package put
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"maps"
 	"net"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -503,6 +507,16 @@ type finalLookupError struct{}
 func (finalLookupError) Error() string   { return "the organization lookup answered HTTP 404" }
 func (finalLookupError) Retryable() bool { return false }
 
+// failedRequest is err as http.Client.Do returns it for a request that got
+// no answer.
+func failedRequest(err error) error {
+	return fmt.Errorf("look up the API key's organization: %w", &url.Error{
+		Op:  "Get",
+		URL: "https://api.example.test/v1/api-key/organization",
+		Err: err,
+	})
+}
+
 // lookupFailure is a failed lookup and whether put should offer a rerun for it.
 type lookupFailure struct {
 	lookup *lookupCounter
@@ -514,11 +528,17 @@ type lookupFailure struct {
 func TestPutRefusesWhenTheLookupFails(t *testing.T) {
 	t.Setenv("RUNWARE_DASHBOARD_URL", "")
 	cases := map[string]lookupFailure{
-		"API unreachable":              {lookup: &lookupCounter{err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}, rerun: true},
-		"connection closed mid-answer": {lookup: &lookupCounter{err: fmt.Errorf("look up the API key's organization: %w", io.ErrUnexpectedEOF)}, rerun: true},
-		"API temporarily down":         {lookup: &lookupCounter{err: temporaryLookupError{}}, rerun: true},
-		"answer not usable":            {lookup: &lookupCounter{err: finalLookupError{}}},
-		"no organization":              {lookup: &lookupCounter{org: uuid.Nil}},
+		"API unreachable":                       {lookup: &lookupCounter{err: failedRequest(&net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")})}, rerun: true},
+		"connection closed mid-answer":          {lookup: &lookupCounter{err: fmt.Errorf("look up the API key's organization: %w", io.ErrUnexpectedEOF)}, rerun: true},
+		"request timed out":                     {lookup: &lookupCounter{err: failedRequest(context.DeadlineExceeded)}, rerun: true},
+		"name server did not answer":            {lookup: &lookupCounter{err: failedRequest(&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "i/o timeout", Name: "api.example.test", IsTimeout: true, IsTemporary: true}})}, rerun: true},
+		"API temporarily down":                  {lookup: &lookupCounter{err: temporaryLookupError{}}, rerun: true},
+		"answer not usable":                     {lookup: &lookupCounter{err: finalLookupError{}}},
+		"no organization":                       {lookup: &lookupCounter{org: uuid.Nil}},
+		"unknown host":                          {lookup: &lookupCounter{err: failedRequest(&net.OpError{Op: "dial", Net: "tcp", Err: &net.DNSError{Err: "no such host", Name: "api.example.test", IsNotFound: true}})}},
+		"certificate from an unknown authority": {lookup: &lookupCounter{err: failedRequest(&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}})}},
+		"expired certificate":                   {lookup: &lookupCounter{err: failedRequest(x509.CertificateInvalidError{Reason: x509.Expired})}},
+		"certificate for another host":          {lookup: &lookupCounter{err: failedRequest(x509.HostnameError{Certificate: &x509.Certificate{}, Host: "api.example.test"})}},
 	}
 	for name, tc := range cases {
 		lookup := tc.lookup
@@ -555,12 +575,18 @@ func TestPutRefusesWhenTheLookupFails(t *testing.T) {
 	}
 }
 
-// An interrupt and a missing or refused API key pass through the lookup as they are, without the hint about the organization.
+// An interrupt, a missing API key and the API's refusal pass through the lookup as they are, without the hint about the organization.
 func TestPutPassesTheLookupsInterruptAndAPIKeyErrorsThrough(t *testing.T) {
 	cases := map[string]error{
 		"interrupt":       context.Canceled,
 		"no API key":      transport.ErrNoAPIKey,
 		"API key refused": &transport.RunwareError{Code: transport.CodeAuth, RawCode: "unauthorized", Message: "invalid API key"},
+		"IP address refused": &transport.RunwareError{
+			Code:       transport.DeriveCode("unauthorizedIpAddress"),
+			RawCode:    "unauthorizedIpAddress",
+			Message:    "the request's IP address is not allowed for this API key",
+			StatusCode: http.StatusUnauthorized,
+		},
 	}
 	for name, cause := range cases {
 		t.Run(name, func(t *testing.T) {

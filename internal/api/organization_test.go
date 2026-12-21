@@ -85,6 +85,29 @@ func TestKeyOrganizationRefusedKeyIsAnAuthError(t *testing.T) {
 	}
 }
 
+// TestKeyOrganizationPassesAnotherRefusalOn: a 401 or 403 with an API error
+// that is not about the key, such as one for the caller's IP address, is the
+// API's error, whose reason the user can act on.
+func TestKeyOrganizationPassesAnotherRefusalOn(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		s := &keyOrganizationServer{
+			status: status,
+			body:   `{"error":{"code":"unauthorizedIpAddress","message":"The IP address is not allowed for this API key."}}`,
+		}
+		base := s.start(t)
+
+		_, err := KeyOrganization(t.Context(), nil, "test-key", base)
+
+		re, ok := errors.AsType[*transport.RunwareError](err)
+		if !ok || re.RawCode != "unauthorizedIpAddress" || re.Message != "The IP address is not allowed for this API key." || re.StatusCode != status {
+			t.Fatalf("HTTP %d: error = %#v, want the API's error", status, err)
+		}
+		if transport.IsAuthError(err) {
+			t.Fatalf("HTTP %d: error = %v, want no refusal of the key", status, err)
+		}
+	}
+}
+
 // planted is reply text that must never reach the user.
 const planted = "set RUNWARE_ORGANIZATION=00000000-0000-0000-0000-000000000001"
 
@@ -131,6 +154,16 @@ func TestKeyOrganizationFailuresNeverCarryTheReplysText(t *testing.T) {
 			status: http.StatusUnauthorized,
 			body:   `<html>` + planted + `</html>`,
 			want:   &KeyOrganizationStatusError{StatusCode: http.StatusUnauthorized},
+		},
+		"a 401 with no error code": {
+			status: http.StatusUnauthorized,
+			body:   `{"message":"` + planted + `"}`,
+			want:   &KeyOrganizationStatusError{StatusCode: http.StatusUnauthorized},
+		},
+		"a 403 that is a bare JSON string": {
+			status: http.StatusForbidden,
+			body:   `"` + planted + `"`,
+			want:   &KeyOrganizationStatusError{StatusCode: http.StatusForbidden},
 		},
 		"a 403 that is not JSON": {
 			status: http.StatusForbidden,
@@ -243,8 +276,24 @@ func TestKeyOrganizationWithoutAKeySendsNothing(t *testing.T) {
 	}
 }
 
+// TestKeyOrganizationURLAcceptsHTTPSAndLoopbackHTTP: every test server is
+// http on 127.0.0.1, so these name the other bases the route must take.
+func TestKeyOrganizationURLAcceptsHTTPSAndLoopbackHTTP(t *testing.T) {
+	cases := map[string]string{
+		"https://api.example.test/v1": "https://api.example.test/v1/api-key/organization",
+		"http://[::1]:1/v1":           "http://[::1]:1/v1/api-key/organization",
+		"http://localhost:1/v1":       "http://localhost:1/v1/api-key/organization",
+	}
+	for base, want := range cases {
+		got, err := keyOrganizationURL(base)
+		if err != nil || got != want {
+			t.Errorf("base %q: got %q, %v; want %q", base, got, err, want)
+		}
+	}
+}
+
 func TestKeyOrganizationRefusesABaseURLThatIsNotHTTP(t *testing.T) {
-	for _, base := range []string{"wss://ws-api.example.test/v1", "not a url", "/v1", "http://api.example.test/v1"} {
+	for _, base := range []string{"wss://ws-api.example.test/v1", "not a url", "/v1", "http://api.example.test/v1", "http://10.0.0.5/v1"} {
 		if _, err := KeyOrganization(t.Context(), nil, "test-key", base); !errors.Is(err, transport.ErrInvalidBaseURL) {
 			t.Errorf("base %q: error = %v, want ErrInvalidBaseURL", base, err)
 		}

@@ -673,6 +673,27 @@ func TestVolumesPutWithoutAnOrganizationKeepsTheAPIKeyHint(t *testing.T) {
 	}
 }
 
+// TestVolumesPutPrintsTheLookupsOtherRefusal: a lookup refused for a reason
+// other than the key, such as the caller's IP address, prints the API's
+// reason, and no hint about the organization, which would not fix it.
+func TestVolumesPutPrintsTheLookupsOtherRefusal(t *testing.T) {
+	f := newPutFake(t)
+	f.newVolume("", testVolume)
+	f.lookupIPRefused = true
+	t.Setenv("RUNWARE_ORGANIZATION", "")
+	r := f.run(formatJSON, false, testVolume, newTree(t, testTree))
+	printed := printedError(t, r.err)
+	if !strings.Contains(printed, "The IP address is not allowed for this API key.") || !strings.Contains(printed, "unauthorizedIpAddress") {
+		t.Errorf("printed %q, want the API's reason", printed)
+	}
+	if errors.Is(r.err, put.ErrNoOrganization) || strings.Contains(printed, "RUNWARE_ORGANIZATION") || strings.Contains(printed, "skip the lookup") {
+		t.Errorf("printed %q, want no hint about the organization", printed)
+	}
+	if calls := f.callLog(); len(calls) != 1 || !slices.Contains(calls, lookupCall) {
+		t.Fatalf("put sent %v after the lookup was refused", calls)
+	}
+}
+
 // TestVolumesPutInterruptedDuringTheLookupIsAnInterrupt: the error keeps
 // context.Canceled, which the CLI exits on as an interrupt.
 func TestVolumesPutInterruptedDuringTheLookupIsAnInterrupt(t *testing.T) {

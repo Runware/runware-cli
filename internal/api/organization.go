@@ -53,7 +53,9 @@ const keyOrganizationField = "organizationUUID"
 // an organization with Serverless access, whatever the key may access. baseURL must be HTTPS, or HTTP on a loopback
 // host. Redirects are not followed, so the key goes to baseURL's host only.
 // client is nil for the default client. A refused key is an error
-// transport.IsAuthError reports. It logs nothing.
+// transport.IsAuthError reports. Any other refusal, a 401 or 403 with an API
+// error in its body, is that API error as a *transport.RunwareError. It logs
+// nothing.
 func KeyOrganization(ctx context.Context, client *http.Client, apiKey, baseURL string) (uuid.UUID, error) {
 	if apiKey == "" {
 		return uuid.Nil, transport.ErrNoAPIKey
@@ -86,14 +88,16 @@ func KeyOrganization(ctx context.Context, client *http.Client, apiKey, baseURL s
 		return uuid.Nil, fmt.Errorf("look up the API key's organization: %w", err)
 	}
 
-	// Only a refused key (a 401 or 403 the API marks as a key error) passes
-	// the API's own error on, which the CLI prints with its hint about the
-	// API key. Any other answer, a 429 or 5xx whatever its body says among
-	// them, becomes a fixed line, so no text from the reply is printed beside
-	// the advice on how to set the organization.
+	// Only a refusal (a 401 or 403 with an API error in its body) passes the
+	// API's own error on: a refused key, which the CLI prints with its hint
+	// about the API key, or another reason, such as the caller's IP address,
+	// which setting the organization would not fix. Any other answer, a 429
+	// or 5xx whatever its body says among them, becomes a fixed line, so no
+	// text from the reply is printed beside the advice on how to set the
+	// organization.
 	if resp.StatusCode != http.StatusOK {
 		if (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) && json.Valid(body) {
-			if apiErr := transport.ParseAPIError(body, resp.StatusCode); transport.IsAuthError(apiErr) {
+			if apiErr := transport.ParseAPIError(body, resp.StatusCode); transport.IsAuthError(apiErr) || isReadableAPIError(apiErr) {
 				return uuid.Nil, apiErr
 			}
 		}
@@ -117,6 +121,13 @@ func KeyOrganization(ctx context.Context, client *http.Client, apiKey, baseURL s
 		return uuid.Nil, errors.New("the API named no organization for the API key")
 	}
 	return organization, nil
+}
+
+// isReadableAPIError reports whether apiErr was decoded from an API error
+// object that names a code and a message, rather than made up from a body of
+// another shape.
+func isReadableAPIError(apiErr *transport.RunwareError) bool {
+	return len(apiErr.RawItem) > 0 && apiErr.RawCode != "" && apiErr.Message != ""
 }
 
 // keyOrganizationURL is the route under baseURL, which must be an absolute

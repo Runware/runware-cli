@@ -63,6 +63,7 @@ const (
 	memberErrors       = "errors"
 	memberCode         = "code"
 	memberError        = "error"
+	memberMessage      = "message"
 	memberLimit        = "limit"
 	memberStatus       = "status"
 	segVolumes         = "volumes"
@@ -133,6 +134,7 @@ type putFake struct {
 	inferenceRefused   bool      // the API key has no access to inference tasks
 	serverlessRefused  bool      // the API key is valid but has no Serverless access
 	lookupFails        bool      // the API key's organization route answers an error
+	lookupIPRefused    bool      // the API key's organization route refuses the caller's IP address
 	badSignature       bool
 	maxFileBytes       int64
 	limitOnDeclare     *fakeLimit
@@ -323,13 +325,22 @@ const fakeInferencePath = "/inference"
 const fakeKeyOrganizationPath = fakeInferencePath + "/api-key/organization"
 
 // serveKeyOrganization answers the API key's organization route with keyOrg,
-// or with an error when lookupFails is set.
+// or with an error when lookupFails or lookupIPRefused is set.
 func (f *putFake) serveKeyOrganization(w http.ResponseWriter) {
+	if f.lookupIPRefused {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			memberError: map[string]any{
+				memberCode:    "unauthorizedIpAddress",
+				memberMessage: "The IP address is not allowed for this API key.",
+			},
+		})
+		return
+	}
 	if f.lookupFails {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
 			memberError: map[string]any{
-				memberCode: "temporarilyUnavailable",
-				"message":  "try again later",
+				memberCode:    "temporarilyUnavailable",
+				memberMessage: "try again later",
 			},
 		})
 		return
@@ -397,8 +408,8 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 	if keyRefused && r.URL.Path == fakeKeyOrganizationPath {
 		writeJSON(w, http.StatusUnauthorized, map[string]any{
 			memberError: map[string]any{
-				memberCode: "invalidApiKey",
-				"message":  "invalid key",
+				memberCode:    "invalidApiKey",
+				memberMessage: "invalid key",
 			},
 		})
 		return
@@ -406,7 +417,7 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 	if (keyRefused || f.inferenceRefused) && r.URL.Path == fakeInferencePath {
 		// The inference API answers in its own error format.
 		writeJSON(w, http.StatusUnauthorized, map[string]any{
-			memberErrors: []map[string]any{{memberCode: "invalidApiKey", "message": "invalid key"}},
+			memberErrors: []map[string]any{{memberCode: "invalidApiKey", memberMessage: "invalid key"}},
 		})
 		return
 	}
