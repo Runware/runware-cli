@@ -1094,7 +1094,7 @@ func TestVolumesSettingsFailsAfterPrintingWhenNotEnabled(t *testing.T) {
 	if !errors.Is(run.err, errVolumesNotEnabled) {
 		t.Fatalf("err = %v, want %v", run.err, errVolumesNotEnabled)
 	}
-	for _, want := range []string{testNotEnabled, "disabled or being deleted"} {
+	for _, want := range []string{testNotEnabled, "still being set up"} {
 		if !strings.Contains(run.err.Error(), want) {
 			t.Fatalf("err = %v, want %q", run.err, want)
 		}
@@ -1401,7 +1401,7 @@ func TestVolumesErrorsSayWhatToDoNext(t *testing.T) {
 				"GET " + testVolumesPath:    answer(http.StatusNotFound, testNoRoute),
 				"GET " + testVolumeSettings: ok(testSettingsDisabled),
 			},
-			want: []string{"disabled or being deleted", testNotEnabled, "volumes settings"},
+			want: []string{"still being set up", testNotEnabled, "volumes settings"},
 		},
 		{
 			name: "Volumes unavailable on create",

@@ -921,7 +921,7 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 		{
 			name:  "Volumes not available to the organization",
 			setup: func(f *putFake, _ string) { f.noAccess = true },
-			wants: []string{"disabled or being deleted", testNotEnabled, "volumes settings"},
+			wants: []string{"still being set up", testNotEnabled, "volumes settings"},
 			avoid: []string{"was not found"},
 		},
 		{
