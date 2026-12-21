@@ -60,18 +60,20 @@ func newHTTPPartTransport(client *http.Client, serverlessBaseURL string, logger 
 }
 
 // keyOrganization returns the organization the API key belongs to, from the
-// account details call on the inference API. It logs nothing, so --debug does
-// not print the account's details.
+// Runware API, which answers for any active API key of an organization with
+// Serverless access, whatever the key may access. It logs nothing.
 func keyOrganization(ctx context.Context) (uuid.UUID, error) {
-	t, err := transport.DialHTTP(ctx, config.GetAPIKey(), config.GetBaseURL(), nil)
-	if err != nil {
-		return uuid.Nil, err
+	return api.KeyOrganization(ctx, nil, config.GetAPIKey(), keyOrganizationBaseURL(config.GetServerlessBaseURL(), config.GetBaseURL()))
+}
+
+// keyOrganizationBaseURL is where put looks up the API key's organization: the
+// configured Runware API, except for the production serverless API, whose
+// statements are checked against the production Runware API's answer only.
+func keyOrganizationBaseURL(serverlessBaseURL, baseURL string) string {
+	if keypair.IsProductionAPI(serverlessBaseURL) {
+		return config.DefaultBaseURL
 	}
-	details, err := api.NewClient(t, nil).AccountDetails(ctx)
-	if err != nil {
-		return uuid.Nil, err
-	}
-	return details.OrganizationUUID, nil
+	return baseURL
 }
 
 // newVerifiedVolumeKeys verifies statements with the release keys for the

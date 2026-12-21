@@ -538,8 +538,8 @@ func TestVolumesPutStopsWhenAFileChangesDuringTheUpload(t *testing.T) {
 	}
 }
 
-// lookupCall is the account details call that looks up the API key's organization.
-const lookupCall = "POST " + fakeInferencePath
+// lookupCall is the call that looks up the API key's organization.
+const lookupCall = "GET " + fakeKeyOrganizationPath
 
 func TestVolumesPutWithoutAnOrganizationUsesTheAPIKeysOrganization(t *testing.T) {
 	f := newPutFake(t)
@@ -551,10 +551,70 @@ func TestVolumesPutWithoutAnOrganizationUsesTheAPIKeysOrganization(t *testing.T)
 	}
 }
 
+// TestVolumesPutWithAServerlessOnlyKeyNeedsNoConfiguration: a key without
+// access to inference tasks still learns its organization, with nothing set.
+func TestVolumesPutWithAServerlessOnlyKeyNeedsNoConfiguration(t *testing.T) {
+	f := newPutFake(t)
+	f.newVolume("", testVolume)
+	f.inferenceRefused = true
+	t.Setenv("RUNWARE_ORGANIZATION", "")
+	mustPut(t, f.run(formatJSON, false, testVolume, newTree(t, testTree)))
+	if calls := f.callLog(); !slices.Contains(calls, lookupCall) || slices.Contains(calls, "POST "+fakeInferencePath) {
+		t.Fatalf("calls = %v, want the organization route and no inference task", calls)
+	}
+}
+
+// TestVolumesPutWithoutServerlessAccessSaysSo: a valid key without Serverless
+// access learns its organization, then gets a line about its access, not the
+// hint to check its credentials.
+func TestVolumesPutWithoutServerlessAccessSaysSo(t *testing.T) {
+	f := newPutFake(t)
+	f.newVolume("", testVolume)
+	f.serverlessRefused = true
+	t.Setenv("RUNWARE_ORGANIZATION", "")
+	r := f.run(formatJSON, false, testVolume, newTree(t, testTree))
+	if r.err == nil {
+		t.Fatal("put succeeded without Serverless access")
+	}
+	printed := printedError(t, r.err)
+	if !strings.Contains(printed, "does not have the serverless scope") || !strings.Contains(printed, "Give the API key Serverless access") || strings.Contains(printed, "Authentication failed") {
+		t.Fatalf("printed %q, want the reason and the fix for Serverless access", printed)
+	}
+	if calls := f.callLog(); !slices.Contains(calls, lookupCall) {
+		t.Fatalf("calls = %v, want the organization looked up before the refusal", calls)
+	}
+}
+
+// TestVolumesPutLookupLeavesNoTrace: with --debug the lookup prints no API
+// key, and the organization it found is never written to the config, so a
+// later put looks it up again rather than trusting an earlier answer.
+func TestVolumesPutLookupLeavesNoTrace(t *testing.T) {
+	f := newPutFake(t)
+	f.newVolume("", testVolume)
+	t.Setenv("RUNWARE_ORGANIZATION", "")
+
+	r := f.run(formatJSON, true, testVolume, newTree(t, testTree))
+
+	mustPut(t, r)
+	if strings.Contains(r.stderr, "test-key") || strings.Contains(r.stdout, "test-key") {
+		t.Fatal("--debug output shows the API key")
+	}
+	saved, err := os.ReadFile(config.ConfigPath())
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(saved), "organization") || strings.Contains(string(saved), f.keyOrg.String()) {
+		t.Fatalf("the config holds the looked-up organization: %q", saved)
+	}
+	if again := f.run(formatJSON, false, testVolume, newTree(t, testTree)); again.err != nil || strings.Count(strings.Join(f.callLog(), "\n"), lookupCall) != 2 {
+		t.Fatalf("second put: %v, calls %v; want a second lookup", again.err, f.callLog())
+	}
+}
+
 func TestVolumesPutWithAnOrganizationMakesNoLookup(t *testing.T) {
 	f := newPutFake(t)
 	f.newVolume("", testVolume)
-	f.accountFails = true
+	f.lookupFails = true
 	mustPut(t, f.run(formatJSON, false, testVolume, newTree(t, testTree)))
 	if calls := f.callLog(); slices.Contains(calls, lookupCall) {
 		t.Fatalf("put looked up the organization with one configured: %v", calls)
@@ -564,10 +624,13 @@ func TestVolumesPutWithAnOrganizationMakesNoLookup(t *testing.T) {
 func TestVolumesPutWithoutAnOrganizationSaysWhereToSetIt(t *testing.T) {
 	f := newPutFake(t)
 	f.newVolume("", testVolume)
-	f.accountFails = true
+	f.lookupFails = true
 	t.Setenv("RUNWARE_ORGANIZATION", "")
 	r := f.run(formatJSON, false, testVolume, newTree(t, testTree))
-	requireOneLine(t, r.err, "API key belongs to", "try again later", "RUNWARE_ORGANIZATION", "config.yaml", "console")
+	requireOneLine(t, r.err, "API key belongs to", "answered HTTP 503", "run put again", "skip the lookup", "RUNWARE_ORGANIZATION", "config.yaml")
+	if strings.Contains(printedError(t, r.err), "try again later") {
+		t.Fatalf("the error prints the lookup's reply: %v", r.err)
+	}
 	if strings.Contains(r.err.Error(), "test-key") || strings.Contains(printedError(t, r.err), "test-key") {
 		t.Fatalf("the error shows the API key: %v", r.err)
 	}
@@ -610,6 +673,27 @@ func TestVolumesPutWithoutAnOrganizationKeepsTheAPIKeyHint(t *testing.T) {
 	}
 }
 
+// TestVolumesPutPrintsTheLookupsOtherRefusal: a lookup refused for a reason
+// other than the key, such as the caller's IP address, prints the API's
+// reason, and no hint about the organization, which would not fix it.
+func TestVolumesPutPrintsTheLookupsOtherRefusal(t *testing.T) {
+	f := newPutFake(t)
+	f.newVolume("", testVolume)
+	f.lookupIPRefused = true
+	t.Setenv("RUNWARE_ORGANIZATION", "")
+	r := f.run(formatJSON, false, testVolume, newTree(t, testTree))
+	printed := printedError(t, r.err)
+	if !strings.Contains(printed, "The IP address is not allowed for this API key.") || !strings.Contains(printed, "unauthorizedIpAddress") {
+		t.Errorf("printed %q, want the API's reason", printed)
+	}
+	if errors.Is(r.err, put.ErrNoOrganization) || strings.Contains(printed, "RUNWARE_ORGANIZATION") || strings.Contains(printed, "skip the lookup") {
+		t.Errorf("printed %q, want no hint about the organization", printed)
+	}
+	if calls := f.callLog(); len(calls) != 1 || !slices.Contains(calls, lookupCall) {
+		t.Fatalf("put sent %v after the lookup was refused", calls)
+	}
+}
+
 // TestVolumesPutInterruptedDuringTheLookupIsAnInterrupt: the error keeps
 // context.Canceled, which the CLI exits on as an interrupt.
 func TestVolumesPutInterruptedDuringTheLookupIsAnInterrupt(t *testing.T) {
@@ -631,7 +715,7 @@ func TestVolumesPutRefusesAStatementBeforeDeclaring(t *testing.T) {
 		},
 		"another organization than the API key's": func(t *testing.T, f *putFake) {
 			t.Setenv("RUNWARE_ORGANIZATION", "")
-			f.accountOrg = uuid.MustParse("8d1f6c1e-2c64-4c9e-9a51-6c0f3a1d7b2e")
+			f.keyOrg = uuid.MustParse("8d1f6c1e-2c64-4c9e-9a51-6c0f3a1d7b2e")
 		},
 		"expired statement": func(_ *testing.T, f *putFake) { f.notAfter = time.Now().Add(-time.Minute) },
 		"invalid signature": func(_ *testing.T, f *putFake) { f.badSignature = true },

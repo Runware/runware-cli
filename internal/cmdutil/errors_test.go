@@ -270,3 +270,69 @@ func TestPrintErrorConnectionLost(t *testing.T) {
 		}
 	})
 }
+
+// TestPrintErrorScopeForbidden: a valid key without Serverless access is told
+// so on any command, not sent to check its credentials, in the text format,
+// and after the line of an explained error.
+func TestPrintErrorScopeForbidden(t *testing.T) {
+	re := transport.CreateRunwareError("forbidden", "This API key does not have the serverless scope", transport.RunwareErrorDetails{StatusCode: 403})
+	re.ProblemType = "https://docs.runware.ai/serverless/errors#scope-forbidden"
+
+	for name, err := range map[string]error{
+		"plain":     re,
+		"explained": fmt.Errorf("%w", explainedTestError{line: "read the Volume's files", cause: re}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+
+			PrintErrorTo(log.New(&out), &out, output.FormatTable, err)
+
+			printed := out.String()
+			if !strings.Contains(printed, "Give the API key Serverless access") || strings.Contains(printed, "Authentication failed") {
+				t.Fatalf("printed %q, want the fix for Serverless access and no authentication hint", printed)
+			}
+			if name == "explained" && (!strings.HasPrefix(strings.TrimSpace(strings.TrimPrefix(printed, "ERRO")), "read the Volume's files") || strings.Contains(printed, "has no Serverless access")) {
+				t.Fatalf("printed %q, want the explained line first and the reason said once", printed)
+			}
+			if name == "plain" && !strings.Contains(printed, "This API key has no Serverless access.") {
+				t.Fatalf("printed %q, want the reason", printed)
+			}
+		})
+	}
+}
+
+func TestPrintErrorOtherForbiddenKeepsTheAuthHint(t *testing.T) {
+	re := transport.CreateRunwareError("forbidden", "This API key cannot access this environment", transport.RunwareErrorDetails{StatusCode: 403})
+	re.ProblemType = "https://docs.runware.ai/serverless/errors#environment-forbidden"
+	var out bytes.Buffer
+
+	PrintErrorTo(log.New(&out), &out, output.FormatTable, re)
+
+	if printed := out.String(); !strings.Contains(printed, "Authentication failed") {
+		t.Fatalf("printed %q, want the authentication hint", printed)
+	}
+}
+
+// explainedTestError is an ExplainedError wrapping cause.
+type explainedTestError struct {
+	line  string
+	cause error
+}
+
+func (e explainedTestError) Error() string { return e.line }
+func (e explainedTestError) Unwrap() error { return e.cause }
+func (explainedTestError) Explained()      {}
+
+// TestPrintErrorAuthHintPointsAtTheKeysAccess: a refused key may be valid for
+// another part of the platform, so the hint sends the user to see what the
+// key may access, which auth status shows.
+func TestPrintErrorAuthHintPointsAtTheKeysAccess(t *testing.T) {
+	re := transport.CreateRunwareError("unauthorized", "invalid key", transport.RunwareErrorDetails{StatusCode: 401})
+	var out bytes.Buffer
+
+	PrintErrorTo(log.New(&out), &out, output.FormatTable, re)
+
+	if printed := out.String(); !strings.Contains(printed, "runware auth status") || !strings.Contains(printed, "what it may access") {
+		t.Fatalf("printed %q, want the hint to check what the key may access", printed)
+	}
+}

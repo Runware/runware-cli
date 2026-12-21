@@ -25,10 +25,11 @@ queue rate shows bytes handed to the transport and no ETA is shown. The final
 average counts only bytes confirmed in this invocation, even if the upload
 is interrupted.
 
-put checks the key pair it encrypts for against your organization. It looks up
-the organization the API key belongs to, unless your organization id from the
-Runware console is set in RUNWARE_ORGANIZATION or in the top-level line
-"organization: <id>" of ~/.runware/config.yaml.
+put checks that the key pair it encrypts for belongs to the organization the
+API key belongs to, which it looks up: no setting is needed. To skip the
+lookup, set RUNWARE_ORGANIZATION or the top-level line
+"organization: <id>" of ~/.runware/config.yaml to your organization id from
+the Runware dashboard.
 
 ```
 runware serverless volumes put <name> <local path>... [flags]

@@ -62,7 +62,7 @@ type Transport interface {
 var (
 	// ErrNoOrganization is put run without a configured organization id and
 	// without the API key's organization.
-	ErrNoOrganization = errors.New("no organization id is configured")
+	ErrNoOrganization = errors.New("the organization is unknown")
 	// ErrSourceChanged is a file that changed after it was hashed.
 	ErrSourceChanged = errors.New("the file changed after it was hashed, so nothing from this upload was published; run put again")
 	// ErrSessionExpired is a part token that needs renewing after the session deadline.

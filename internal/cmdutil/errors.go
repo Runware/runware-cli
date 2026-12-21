@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/charmbracelet/log"
 	"github.com/runware/runware-cli/internal/api/transport"
@@ -16,7 +17,24 @@ import (
 const (
 	fieldMessage     = "message"
 	fieldProblemType = "problemType"
+
+	// scopeForbiddenSuffix ends the problem type the Serverless API sends
+	// for a valid API key without Serverless access.
+	scopeForbiddenSuffix = "#scope-forbidden"
+	// noServerlessAccessFix says how to give a valid key without Serverless
+	// access what it lacks. It replaces the authentication hint, since
+	// checking the credentials would not help.
+	noServerlessAccessFix = "Give the API key Serverless access in the Runware dashboard, or use a key that has it."
+	// noServerlessAccessHint is the whole line when no command line about the
+	// failure already says the key lacks the access.
+	noServerlessAccessHint = "This API key has no Serverless access. " + noServerlessAccessFix
 )
+
+// isScopeForbidden reports whether re is the Serverless API's refusal of a
+// valid API key without Serverless access.
+func isScopeForbidden(re *transport.RunwareError) bool {
+	return strings.HasSuffix(re.ProblemType, scopeForbiddenSuffix)
+}
 
 // ResumableError is an error that carries what the user needs to resume the
 // work it cut short, such as the id of a task that may have started. The CLI
@@ -47,7 +65,8 @@ func IsResumable(err error) bool {
 // Special cases:
 //   - transport.ErrNoAPIKey → friendly "no key" message with auth hint
 //   - *transport.RunwareError CodeAuth → "Authentication failed" with auth hint,
-//     after the line of an ExplainedError
+//     after the line of an ExplainedError; for a valid key without Serverless
+//     access, a line saying so instead
 //   - *transport.RunwareError other → full API error fields (JSON/YAML) or
 //     structured key-value fields (table)
 //   - *transport.ConnectionLostError → code responseLost with the task's
@@ -99,9 +118,16 @@ func PrintErrorTo(logger *log.Logger, w io.Writer, format output.Format, err err
 			return
 		}
 
-		switch re.Code {
-		case transport.CodeAuth:
-			hint := "Authentication failed. Run 'runware auth status' to verify your credentials."
+		switch {
+		case re.Code == transport.CodeAuth && isScopeForbidden(re):
+			hint := noServerlessAccessHint
+			if e, ok := errors.AsType[ExplainedError](err); ok {
+				// The command's line carries the API's reason, so only the fix follows it.
+				hint = e.Error() + ". " + noServerlessAccessFix
+			}
+			logRunwareError(logger, re, hint)
+		case re.Code == transport.CodeAuth:
+			hint := "Authentication failed. Run 'runware auth status' to check the API key and what it may access."
 			if e, ok := errors.AsType[ExplainedError](err); ok {
 				hint = e.Error() + ". " + hint
 			}

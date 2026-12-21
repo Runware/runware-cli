@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
@@ -11,6 +13,7 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
+	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -89,22 +92,28 @@ func Run(ctx context.Context, o Options) (Summary, error) {
 }
 
 // lookupOrganization sets the organization to the one the API key belongs
-// to, or says how to configure one instead. An interrupt and a missing or
-// refused API key pass through as they are, so the CLI exits as for any
-// interrupt or prints its hint about the API key. Any other cause is kept as
-// text only, so an API answer in it does not replace the hint when the error
-// is printed.
+// to, or says how to configure one instead. An interrupt, a missing API key
+// and the API's refusal pass through as they are, without the hint about the
+// organization, which would not fix them: the CLI exits as for any interrupt,
+// or prints the API's answer and, for a refused key, its hint about the API
+// key. Any other cause is kept as text only, so an API answer in it does not
+// replace the hint when the error is printed.
 func (r *runner) lookupOrganization(ctx context.Context) error {
 	id, err := r.o.LookupOrganization(ctx)
-	if errors.Is(err, context.Canceled) || transport.IsAuthError(err) {
+	_, refused := errors.AsType[*transport.RunwareError](err)
+	if errors.Is(err, context.Canceled) || transport.IsAuthError(err) || refused {
 		return fmt.Errorf("look up the organization the API key belongs to: %w", err)
 	}
 	if err == nil && id == uuid.Nil {
-		err = errors.New("the account details name no organization")
+		err = errors.New("the API named no organization")
 	}
 	if err != nil {
-		return fmt.Errorf("%w, and the organization the API key belongs to could not be determined (%s); to skip this lookup, %s",
-			ErrNoOrganization, err.Error(), organizationHelp())
+		next := "skip the lookup"
+		if lookupMayPass(err) {
+			next = "run put again, or skip the lookup"
+		}
+		return fmt.Errorf("%w: the organization the API key belongs to could not be looked up (%s); %s: %s",
+			ErrNoOrganization, err.Error(), next, organizationHelp())
 	}
 	r.org = id
 	r.orgLookedUp = true
@@ -208,9 +217,51 @@ func parseOrganization(s string) ([16]byte, error) {
 	return id, nil
 }
 
+// retryableError is an error that says whether the same call may succeed later.
+type retryableError interface {
+	error
+	Retryable() bool
+}
+
+// lookupMayPass reports whether running put again may get past a failed
+// lookup: the API answered with a rate limit or a server error, did not
+// answer at all, or the connection closed mid-answer. An answer the CLI
+// cannot use, a base URL it refuses, a host name that does not exist and a
+// certificate it does not trust fail the same way again.
+func lookupMayPass(err error) bool {
+	if r, ok := errors.AsType[retryableError](err); ok {
+		return r.Retryable()
+	}
+	if dns, ok := errors.AsType[*net.DNSError](err); ok && dns.IsNotFound {
+		return false
+	}
+	if untrustedCertificate(err) {
+		return false
+	}
+	return transport.IsConnectionError(err)
+}
+
+// untrustedCertificate reports whether err is a TLS certificate the CLI does
+// not trust, such as one from an intercepting proxy or for another host.
+func untrustedCertificate(err error) bool {
+	if _, ok := errors.AsType[*tls.CertificateVerificationError](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[x509.UnknownAuthorityError](err); ok {
+		return true
+	}
+	if _, ok := errors.AsType[x509.CertificateInvalidError](err); ok {
+		return true
+	}
+	_, ok := errors.AsType[x509.HostnameError](err)
+	return ok
+}
+
+// organizationHelp says how to set the organization id, an optional override
+// of the lookup.
 func organizationHelp() string {
-	return fmt.Sprintf("add the line \"organization: <id>\" at the top level of %s (config set cannot set it), or set the %s environment variable; copy the id from the Runware console (%s)",
-		config.ConfigPath(), config.OrganizationFromEnvVar, config.GetDashboardURL())
+	return fmt.Sprintf("set the %s environment variable to your organization id, or add the line \"organization: <id>\" at the top level of %s (config set cannot set it); copy the id from the Runware dashboard (%s)",
+		config.OrganizationFromEnvVar, config.ConfigPath(), config.GetDashboardURL())
 }
 
 func (r *runner) run(ctx context.Context) (Summary, error) {
