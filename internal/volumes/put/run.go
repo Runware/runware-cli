@@ -11,7 +11,6 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
-	"net"
 	"os"
 	"path/filepath"
 	"slices"
@@ -220,15 +219,14 @@ type retryableError interface {
 }
 
 // lookupMayPass reports whether running put again may get past a failed
-// lookup: the API answered with a rate limit or a server error, or did not
-// answer at all. An answer the CLI cannot use, or a base URL it refuses,
-// fails the same way again.
+// lookup: the API answered with a rate limit or a server error, did not
+// answer at all, or the connection closed mid-answer. An answer the CLI
+// cannot use, or a base URL it refuses, fails the same way again.
 func lookupMayPass(err error) bool {
 	if r, ok := errors.AsType[retryableError](err); ok {
 		return r.Retryable()
 	}
-	_, ok := errors.AsType[net.Error](err)
-	return ok
+	return transport.IsConnectionError(err)
 }
 
 // organizationHelp says how to set the organization id, an optional override

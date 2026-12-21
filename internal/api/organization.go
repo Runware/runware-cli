@@ -86,12 +86,13 @@ func KeyOrganization(ctx context.Context, client *http.Client, apiKey, baseURL s
 		return uuid.Nil, fmt.Errorf("look up the API key's organization: %w", err)
 	}
 
-	// Only a refused key passes the API's own error on, which the CLI prints
-	// with its hint about the API key. Any other answer becomes a fixed line,
-	// so no text from the reply is printed beside the advice on how to set
-	// the organization.
+	// Only a refused key (a 401 or 403 the API marks as a key error) passes
+	// the API's own error on, which the CLI prints with its hint about the
+	// API key. Any other answer, a 429 or 5xx whatever its body says among
+	// them, becomes a fixed line, so no text from the reply is printed beside
+	// the advice on how to set the organization.
 	if resp.StatusCode != http.StatusOK {
-		if json.Valid(body) {
+		if (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) && json.Valid(body) {
 			if apiErr := transport.ParseAPIError(body, resp.StatusCode); transport.IsAuthError(apiErr) {
 				return uuid.Nil, apiErr
 			}

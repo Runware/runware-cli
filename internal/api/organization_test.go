@@ -112,6 +112,16 @@ func TestKeyOrganizationFailuresNeverCarryTheReplysText(t *testing.T) {
 			body:   `"` + planted + `"`,
 			want:   &KeyOrganizationStatusError{StatusCode: http.StatusBadGateway},
 		},
+		"a rate limit that names a refused key": {
+			status: http.StatusTooManyRequests,
+			body:   `{"error":{"code":"invalidApiKey","message":"` + planted + `"}}`,
+			want:   &KeyOrganizationStatusError{StatusCode: http.StatusTooManyRequests},
+		},
+		"a server error that names a refused key": {
+			status: http.StatusServiceUnavailable,
+			body:   `{"error":{"code":"invalidApiKey","message":"` + planted + `"}}`,
+			want:   &KeyOrganizationStatusError{StatusCode: http.StatusServiceUnavailable},
+		},
 		"a page that is not JSON": {
 			status: http.StatusNotFound,
 			body:   `<html>` + planted + `</html>`,

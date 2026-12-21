@@ -514,10 +514,11 @@ type lookupFailure struct {
 func TestPutRefusesWhenTheLookupFails(t *testing.T) {
 	t.Setenv("RUNWARE_DASHBOARD_URL", "")
 	cases := map[string]lookupFailure{
-		"API unreachable":      {lookup: &lookupCounter{err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}, rerun: true},
-		"API temporarily down": {lookup: &lookupCounter{err: temporaryLookupError{}}, rerun: true},
-		"answer not usable":    {lookup: &lookupCounter{err: finalLookupError{}}},
-		"no organization":      {lookup: &lookupCounter{org: uuid.Nil}},
+		"API unreachable":              {lookup: &lookupCounter{err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}, rerun: true},
+		"connection closed mid-answer": {lookup: &lookupCounter{err: fmt.Errorf("look up the API key's organization: %w", io.ErrUnexpectedEOF)}, rerun: true},
+		"API temporarily down":         {lookup: &lookupCounter{err: temporaryLookupError{}}, rerun: true},
+		"answer not usable":            {lookup: &lookupCounter{err: finalLookupError{}}},
+		"no organization":              {lookup: &lookupCounter{org: uuid.Nil}},
 	}
 	for name, tc := range cases {
 		lookup := tc.lookup
