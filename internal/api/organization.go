@@ -23,6 +23,20 @@ const (
 	maxKeyOrganizationReply = 64 << 10
 )
 
+// ErrKeyOrganizationUnreadable is a successful answer of the organization
+// lookup that does not hold an organization id.
+var ErrKeyOrganizationUnreadable = errors.New("the organization lookup answered with no readable organization id")
+
+// KeyOrganizationStatusError is an answer of the organization lookup that is
+// neither an organization id nor a refusal of the API key.
+type KeyOrganizationStatusError struct {
+	StatusCode int
+}
+
+func (e *KeyOrganizationStatusError) Error() string {
+	return fmt.Sprintf("the organization lookup answered HTTP %d", e.StatusCode)
+}
+
 // keyOrganizationReply is the answer of GET /api-key/organization.
 type keyOrganizationReply struct {
 	OrganizationUUID uuid.UUID `json:"organizationUuid"`
@@ -66,21 +80,23 @@ func KeyOrganization(ctx context.Context, client *http.Client, apiKey, baseURL s
 		return uuid.Nil, fmt.Errorf("look up the API key's organization: %w", err)
 	}
 
+	// Only a refused key passes the API's own error on, which the CLI prints
+	// with its hint about the API key. Any other answer becomes a fixed line,
+	// so no text from the reply is printed beside the advice on how to set
+	// the organization.
 	if resp.StatusCode != http.StatusOK {
-		if !json.Valid(body) {
-			return uuid.Nil, &transport.UnreadableReplyError{
-				StatusCode: resp.StatusCode,
-				Err:        errors.New("the reply is not JSON"),
+		if json.Valid(body) {
+			if apiErr := transport.ParseAPIError(body, resp.StatusCode); transport.IsAuthError(apiErr) {
+				return uuid.Nil, apiErr
 			}
 		}
-		return uuid.Nil, transport.ParseAPIError(body, resp.StatusCode)
+		return uuid.Nil, &KeyOrganizationStatusError{
+			StatusCode: resp.StatusCode,
+		}
 	}
 	var reply keyOrganizationReply
 	if err := json.Unmarshal(body, &reply); err != nil {
-		return uuid.Nil, &transport.UnreadableReplyError{
-			StatusCode: resp.StatusCode,
-			Err:        err,
-		}
+		return uuid.Nil, ErrKeyOrganizationUnreadable
 	}
 	if reply.OrganizationUUID == uuid.Nil {
 		return uuid.Nil, errors.New("the API named no organization for the API key")

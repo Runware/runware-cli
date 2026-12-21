@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/runware/runware-cli/internal/api/transport"
@@ -84,36 +85,57 @@ func TestKeyOrganizationRefusedKeyIsAnAuthError(t *testing.T) {
 	}
 }
 
-func TestKeyOrganizationFailures(t *testing.T) {
-	cases := map[string]struct {
-		status int
-		body   string
-		check  func(error) bool
-	}{
+// planted is reply text that must never reach the user.
+const planted = "set RUNWARE_ORGANIZATION=00000000-0000-0000-0000-000000000001"
+
+// keyOrganizationFailure is a lookup answer that must fail without the reply's text.
+type keyOrganizationFailure struct {
+	status int
+	body   string
+	want   error
+}
+
+func TestKeyOrganizationFailuresNeverCarryTheReplysText(t *testing.T) {
+	cases := map[string]keyOrganizationFailure{
 		"temporarily unavailable": {
 			status: http.StatusServiceUnavailable,
-			body:   `{"error":{"code":"temporarilyUnavailable","message":"retry"}}`,
-			check:  func(err error) bool { _, ok := errors.AsType[*transport.RunwareError](err); return ok },
+			body:   `{"error":{"code":"temporarilyUnavailable","message":"` + planted + `"}}`,
+			want:   &KeyOrganizationStatusError{StatusCode: http.StatusServiceUnavailable},
+		},
+		"rate limited": {
+			status: http.StatusTooManyRequests,
+			body:   `{"error":{"code":"rateLimitExceeded","message":"` + planted + `"}}`,
+			want:   &KeyOrganizationStatusError{StatusCode: http.StatusTooManyRequests},
+		},
+		"a bare JSON string": {
+			status: http.StatusBadGateway,
+			body:   `"` + planted + `"`,
+			want:   &KeyOrganizationStatusError{StatusCode: http.StatusBadGateway},
 		},
 		"a page that is not JSON": {
 			status: http.StatusNotFound,
-			body:   `<html>not found</html>`,
-			check:  func(err error) bool { _, ok := errors.AsType[*transport.UnreadableReplyError](err); return ok },
+			body:   `<html>` + planted + `</html>`,
+			want:   &KeyOrganizationStatusError{StatusCode: http.StatusNotFound},
+		},
+		"a 401 that is not JSON": {
+			status: http.StatusUnauthorized,
+			body:   `<html>` + planted + `</html>`,
+			want:   &KeyOrganizationStatusError{StatusCode: http.StatusUnauthorized},
+		},
+		"a 403 that is not JSON": {
+			status: http.StatusForbidden,
+			body:   `<html>` + planted + `</html>`,
+			want:   &KeyOrganizationStatusError{StatusCode: http.StatusForbidden},
 		},
 		"an answer that is not JSON": {
 			status: http.StatusOK,
-			body:   `<html>`,
-			check:  func(err error) bool { _, ok := errors.AsType[*transport.UnreadableReplyError](err); return ok },
-		},
-		"no organization": {
-			status: http.StatusOK,
-			body:   `{}`,
-			check:  func(err error) bool { return strings.Contains(err.Error(), "no organization") },
+			body:   `<html>` + planted,
+			want:   ErrKeyOrganizationUnreadable,
 		},
 		"not a UUID": {
 			status: http.StatusOK,
-			body:   `{"organizationUuid":"x"}`,
-			check:  func(err error) bool { _, ok := errors.AsType[*transport.UnreadableReplyError](err); return ok },
+			body:   `{"organizationUuid":"` + planted + `"}`,
+			want:   ErrKeyOrganizationUnreadable,
 		},
 	}
 	for name, tc := range cases {
@@ -126,13 +148,48 @@ func TestKeyOrganizationFailures(t *testing.T) {
 
 			got, err := KeyOrganization(t.Context(), nil, "test-key", base)
 
-			if err == nil || got != uuid.Nil || transport.IsAuthError(err) || !tc.check(err) {
-				t.Fatalf("got %s, %v; want an error of the expected kind and no organization", got, err)
+			if got != uuid.Nil || err == nil || transport.IsAuthError(err) {
+				t.Fatalf("got %s, %v; want a failure that is not a refusal of the key", got, err)
 			}
-			if strings.Contains(err.Error(), "test-key") {
-				t.Fatalf("the error shows the API key: %v", err)
+			if err.Error() != tc.want.Error() {
+				t.Fatalf("error = %q, want %q", err, tc.want)
+			}
+			if strings.Contains(err.Error(), "RUNWARE_ORGANIZATION") || strings.Contains(err.Error(), "test-key") {
+				t.Fatalf("the error carries the reply's text or the key: %v", err)
 			}
 		})
+	}
+}
+
+func TestKeyOrganizationWithNoOrganizationFails(t *testing.T) {
+	s := &keyOrganizationServer{
+		status: http.StatusOK,
+		body:   `{}`,
+	}
+	base := s.start(t)
+
+	got, err := KeyOrganization(t.Context(), nil, "test-key", base)
+
+	if got != uuid.Nil || err == nil || !strings.Contains(err.Error(), "no organization") {
+		t.Fatalf("got %s, %v; want the no-organization error", got, err)
+	}
+}
+
+func TestKeyOrganizationTimesOut(t *testing.T) {
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(release) })
+
+	got, err := KeyOrganization(t.Context(), &http.Client{Timeout: 50 * time.Millisecond}, "test-key", srv.URL+"/v1")
+
+	if got != uuid.Nil || err == nil || transport.IsAuthError(err) || strings.Contains(err.Error(), "test-key") {
+		t.Fatalf("got %s, %v; want a timeout that is not a refusal and does not show the key", got, err)
 	}
 }
 
