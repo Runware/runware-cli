@@ -34,8 +34,9 @@ const (
 	// testMissingVolume is a Volume the fake API does not hold.
 	testMissingVolume = "no-such-volume"
 	testNotFound      = "not found"
-	// testNotEnabled is what a line says when Shared Volumes are not available.
-	testNotEnabled = "not available to this organization"
+	// testNotEnabled is in the line for an organization without Shared Volumes
+	// and in the line that keeps that cause open, so an avoid excludes both.
+	testNotEnabled = "not available to"
 )
 
 var testTree = map[string]string{
