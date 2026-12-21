@@ -4,7 +4,7 @@ Show the organization's Shared Volume access and limits
 
 ### Synopsis
 
-Show whether Shared Volumes are enabled for the organization, and its limits.
+Show whether Shared Volumes are available to the organization, and its limits.
 
 ```
 runware serverless volumes settings [flags]

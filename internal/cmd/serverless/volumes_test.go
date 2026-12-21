@@ -34,8 +34,8 @@ const (
 	// testMissingVolume is a Volume the fake API does not hold.
 	testMissingVolume = "no-such-volume"
 	testNotFound      = "not found"
-	// testNotEnabled is what a line says when Shared Volumes are not enabled.
-	testNotEnabled = "not enabled"
+	// testNotEnabled is what a line says when Shared Volumes are not available.
+	testNotEnabled = "not available to this organization"
 )
 
 var testTree = map[string]string{
@@ -919,16 +919,16 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 			avoid: []string{testNotEnabled, "does not exist"},
 		},
 		{
-			name:  "Volumes not enabled for the organization",
+			name:  "Volumes not available to the organization",
 			setup: func(f *putFake, _ string) { f.noAccess = true },
-			wants: []string{"in beta", "not enabled for this organization", "volumes settings"},
+			wants: []string{"disabled or being deleted", testNotEnabled, "volumes settings"},
 			avoid: []string{"was not found"},
 		},
 		{
 			name:  "Volume not found and settings unreadable",
 			args:  []string{testMissingVolume},
 			setup: func(f *putFake, _ string) { f.settingsStatus = http.StatusInternalServerError },
-			wants: []string{testMissingVolume, testNotFound, "or Shared Volumes is not enabled", testEnvFlag},
+			wants: []string{testMissingVolume, testNotFound, "or Shared Volumes are not available", testEnvFlag},
 		},
 		{
 			// An unknown environment answers 404 too, so the line does not
@@ -967,9 +967,9 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 			avoid: []string{testNotEnabled},
 		},
 		{
-			// Access turned off during the upload answers 404 too; the line
+			// Volumes made unavailable during the upload answer 404 too; the line
 			// names that cause, not a rename.
-			name:  "Volumes turned off during the upload",
+			name:  "Volumes made unavailable during the upload",
 			setup: func(f *putFake, _ string) { f.noAccessOnDeclare = true },
 			wants: []string{testNotEnabled, "volumes settings"},
 			avoid: []string{"renamed"},

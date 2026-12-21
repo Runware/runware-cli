@@ -60,8 +60,9 @@ Remove files with 'volumes rm'.
 A Volume belongs to one environment (--env) and is not the node-local cache
 'deploy --mount kind=cache' declares.
 
-These commands are in beta and need Shared Volumes enabled for the
-organization; 'volumes settings' shows whether they are.`
+These commands are in beta, and the API behind them may still change. Every
+active organization has Shared Volumes; 'volumes settings' shows whether yours
+has them.`
 
 // addVolumeEnvironmentFlag registers --env on a Volume command that addresses
 // one environment.
@@ -628,7 +629,7 @@ func newVolumesSettingsCmd(logger *log.Logger) *cobra.Command {
 	return &cobra.Command{
 		Use:     "settings",
 		Short:   "Show the organization's Shared Volume access and limits",
-		Long:    `Show whether Shared Volumes are enabled for the organization, and its limits.`,
+		Long:    `Show whether Shared Volumes are available to the organization, and its limits.`,
 		Example: `  runware serverless volumes settings`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -662,8 +663,8 @@ YAML carry the exact bytes instead.
 
 ` + volumeUsageNote + `
 
-Like 'volumes settings', it exits non-zero when Shared Volumes are not enabled
-for the organization, after printing the usage.`,
+Like 'volumes settings', it exits non-zero when Shared Volumes are not available
+to the organization, after printing the usage.`,
 		Example: `  runware serverless volumes usage
   runware serverless volumes usage --format json`,
 		Args: cobra.NoArgs,
@@ -767,7 +768,7 @@ func volumeError(cmd *cobra.Command, client *serverlessapi.Client, err error, op
 // volumesNotEnabled says that the organization has no Shared Volumes access
 // and how to check it. unchanged is "" or "; " and what did not happen.
 func volumesNotEnabled(unchanged string) string {
-	return "Shared Volumes are in beta and are not enabled for this organization" + unchanged + "; ask Runware for beta access, and check it with '" + volumeSettingsCommand + "'"
+	return "Shared Volumes are not available to this organization, which happens while it is not active, such as while it is being set up, disabled or being deleted" + unchanged + "; check it with '" + volumeSettingsCommand + "', and contact Runware support if the organization should be active"
 }
 
 // volumeNotFound is the cause of a Volume route's 404.
@@ -788,7 +789,7 @@ const (
 
 // explainVolumeNotFound tells the causes of a Volume route's 404 in
 // environment env apart, for every Volume command to word. An organization
-// without beta access gets the 404 of an unknown path on every Volume route but
+// without Shared Volume access gets the 404 of an unknown path on every Volume route but
 // the settings, so the settings tell it apart. An unknown environment is a 404
 // too, so a missing Volume is the cause only once its environment is known to
 // exist. named is false for an operation whose 404 cannot mean a missing

@@ -300,7 +300,7 @@ func TestVolumesGroupIsVisibleAndExplainsTheLifecycle(t *testing.T) {
 		t.Fatal("the volumes group is hidden")
 	}
 	long := oneLine(cmd.Long)
-	for _, want := range []string{"beta", "Shared Volumes enabled", "volumes create", "volumes put", "deploy --mount", "read-only", "latest files when they start", "does not bring back older files", "volumes rm", "deploy --mount kind=cache"} {
+	for _, want := range []string{"beta", "active organization has Shared Volumes", "volumes create", "volumes put", "deploy --mount", "read-only", "latest files when they start", "does not bring back older files", "volumes rm", "deploy --mount kind=cache"} {
 		if !strings.Contains(long, want) {
 			t.Errorf("group help missing %q", want)
 		}
@@ -1094,7 +1094,7 @@ func TestVolumesSettingsFailsAfterPrintingWhenNotEnabled(t *testing.T) {
 	if !errors.Is(run.err, errVolumesNotEnabled) {
 		t.Fatalf("err = %v, want %v", run.err, errVolumesNotEnabled)
 	}
-	for _, want := range []string{"in beta and are not enabled for this organization", "ask Runware for beta access"} {
+	for _, want := range []string{testNotEnabled, "disabled or being deleted"} {
 		if !strings.Contains(run.err.Error(), want) {
 			t.Fatalf("err = %v, want %q", run.err, want)
 		}
@@ -1395,22 +1395,22 @@ func TestVolumesErrorsSayWhatToDoNext(t *testing.T) {
 		want      []string
 	}{
 		{
-			name: "beta switch off",
+			name: "Volumes unavailable",
 			args: []string{appHealthListCommand},
 			responses: map[string][]stubResponse{
 				"GET " + testVolumesPath:    answer(http.StatusNotFound, testNoRoute),
 				"GET " + testVolumeSettings: ok(testSettingsDisabled),
 			},
-			want: []string{"in beta", "not enabled for this organization", "volumes settings"},
+			want: []string{"disabled or being deleted", testNotEnabled, "volumes settings"},
 		},
 		{
-			name: "beta switch off on create",
+			name: "Volumes unavailable on create",
 			args: []string{testCreateCommand, testVolume},
 			responses: map[string][]stubResponse{
 				"POST " + testVolumesPath:   answer(http.StatusNotFound, testNoRoute),
 				"GET " + testVolumeSettings: ok(testSettingsDisabled),
 			},
-			want: []string{"not enabled for this organization", "nothing was created"},
+			want: []string{testNotEnabled, "nothing was created"},
 		},
 		{
 			name: "not found",
@@ -1451,7 +1451,7 @@ func TestVolumesErrorsSayWhatToDoNext(t *testing.T) {
 			want: []string{"volume not found"},
 		},
 		{
-			name: "beta switch off with settings unreadable",
+			name: "Volumes unavailable with settings unreadable",
 			args: []string{appHealthShowCommand, testVolume},
 			responses: map[string][]stubResponse{
 				"GET " + testSharedVolumePath: answer(http.StatusNotFound, testNoRoute),

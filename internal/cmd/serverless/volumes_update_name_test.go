@@ -210,9 +210,9 @@ func TestVolumesUpdateNameRefusals(t *testing.T) {
 			renames: 1,
 		},
 		{
-			// Shared Volumes turned off between the read and the rename
+			// Shared Volumes made unavailable between the read and the rename
 			// answers 404 too; the line names that cause.
-			name: "Volumes turned off between the read and the rename",
+			name: "Volumes made unavailable between the read and the rename",
 			args: []string{testUpdateCommand, testVolume, testNameFlag, testNewVolume},
 			responses: map[string][]stubResponse{
 				"GET " + testSharedVolumePath:   ok(testVolumeBody),
