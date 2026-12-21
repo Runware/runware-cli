@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,15 +20,40 @@ import (
 )
 
 const (
-	validKey   = "valid-key"
-	invalidKey = "invalid-key"
+	validKey          = "valid-key"
+	invalidKey        = "invalid-key"
+	inferenceOnlyKey  = "inference-only-key"
+	serverlessOnlyKey = "serverless-only-key"
 
 	invalidKeyReply   = `{"errors":[{"code":"invalidApiKey","message":"invalid key"}]}`
 	serverErrorReply  = `{"errors":[{"code":"internalServerError","message":"boom"}]}`
 	pongReply         = `{"data":[{"taskType":"ping","pong":true}]}`
 	wsAuthReply       = `{"data":[{"taskType":"authentication","connectionSessionUUID":"session"}]}`
 	wsAuthNoSessReply = `{"data":[{"taskType":"authentication"}]}`
+
+	regionsPath           = "/v1/regions"
+	regionsReply          = `{"data":[]}`
+	unauthorizedProblem   = `{"type":"about:blank","title":"Unauthorized","status":401,"detail":"invalid key"}`
+	scopeForbiddenProblem = `{"type":"https://docs.runware.ai/serverless/errors#scope-forbidden","title":"Forbidden","status":403,"detail":"This API key does not have the serverless scope"}`
+	serverErrorProblem    = `{"type":"about:blank","title":"Internal Server Error","status":500,"detail":"boom"}`
 )
+
+// inferenceKeys and serverlessKeys are the keys each API accepts.
+var (
+	inferenceKeys = map[string]struct{}{
+		validKey:         {},
+		inferenceOnlyKey: {},
+	}
+	serverlessKeys = map[string]struct{}{
+		validKey:          {},
+		serverlessOnlyKey: {},
+	}
+)
+
+func accepts(keys map[string]struct{}, key string) bool {
+	_, ok := keys[key]
+	return ok
+}
 
 // Statuses as auth status prints them. They repeat the production values
 // rather than reuse them, otherwise a changed value would still pass.
@@ -37,9 +63,13 @@ const (
 	printedInvalid       = "invalid"
 	printedUnreachable   = "unreachable"
 	printedError         = "error"
+	printedInference     = "inference"
+	printedServerless    = "serverless"
 )
 
-// fakeAPI answers ping over exactly one transport, accepting only validKey.
+// fakeAPI answers ping over exactly one transport, accepting the keys in
+// inferenceKeys, and the Serverless regions call over HTTP, accepting the keys
+// in serverlessKeys.
 type fakeAPI struct {
 	upgrader websocket.Upgrader
 	// scheme is the only transport this fake speaks; the other one is refused.
@@ -49,9 +79,19 @@ type fakeAPI struct {
 	broken bool
 	// onPing, when set, runs as the ping arrives, and the ping is never answered.
 	onPing func()
+	// pingFails makes the inference API answer every ping with HTTP 500, before it looks at the key.
+	pingFails bool
+	// regionsAsked records that the Serverless API was asked.
+	regionsAsked bool
+	// regionsFail makes the Serverless API answer with HTTP 500.
+	regionsFail bool
 }
 
 func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == regionsPath {
+		f.serveRegions(w, r)
+		return
+	}
 	if websocket.IsWebSocketUpgrade(r) {
 		if f.scheme != transport.SchemeWS {
 			w.WriteHeader(http.StatusNotFound)
@@ -64,7 +104,12 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	if r.Header.Get("Authorization") != "Bearer "+validKey {
+	if f.pingFails {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(serverErrorReply))
+		return
+	}
+	if !accepts(inferenceKeys, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")) {
 		w.WriteHeader(http.StatusUnauthorized)
 		_, _ = w.Write([]byte(invalidKeyReply))
 		return
@@ -85,6 +130,27 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(pongReply))
 }
 
+// serveRegions answers the Serverless API's regions call.
+func (f *fakeAPI) serveRegions(w http.ResponseWriter, r *http.Request) {
+	f.regionsAsked = true
+	key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	w.Header().Set("Content-Type", "application/problem+json")
+	switch {
+	case f.broken || f.regionsFail:
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = w.Write([]byte(serverErrorProblem))
+	case accepts(serverlessKeys, key):
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(regionsReply))
+	case accepts(inferenceKeys, key):
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(scopeForbiddenProblem))
+	default:
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(unauthorizedProblem))
+	}
+}
+
 type wsAuthFrame struct {
 	APIKey string `json:"apiKey"`
 }
@@ -100,7 +166,7 @@ func (f *fakeAPI) serveWS(w http.ResponseWriter, r *http.Request) {
 	if err := conn.ReadJSON(&auth); err != nil || len(auth) == 0 {
 		return
 	}
-	if auth[0].APIKey != validKey {
+	if !accepts(inferenceKeys, auth[0].APIKey) {
 		_ = conn.WriteMessage(websocket.TextMessage, []byte(invalidKeyReply))
 		return
 	}
@@ -141,6 +207,7 @@ func TestStatus_ReportsKeyState(t *testing.T) {
 		key        string
 		api        apiState
 		wantStatus string
+		wantAccess []string
 	}{
 		{
 			name:       "no key configured",
@@ -155,6 +222,7 @@ func TestStatus_ReportsKeyState(t *testing.T) {
 			key:        validKey,
 			api:        apiHealthy,
 			wantStatus: printedValid,
+			wantAccess: []string{printedInference, printedServerless},
 		},
 		{
 			name:       "valid key over websocket",
@@ -162,6 +230,31 @@ func TestStatus_ReportsKeyState(t *testing.T) {
 			key:        validKey,
 			api:        apiHealthy,
 			wantStatus: printedValid,
+			wantAccess: []string{printedInference, printedServerless},
+		},
+		{
+			name:       "serverless-only key over http",
+			transport:  transport.SchemeHTTP,
+			key:        serverlessOnlyKey,
+			api:        apiHealthy,
+			wantStatus: printedValid,
+			wantAccess: []string{printedServerless},
+		},
+		{
+			name:       "serverless-only key over websocket",
+			transport:  transport.SchemeWS,
+			key:        serverlessOnlyKey,
+			api:        apiHealthy,
+			wantStatus: printedValid,
+			wantAccess: []string{printedServerless},
+		},
+		{
+			name:       "inference-only key over http",
+			transport:  transport.SchemeHTTP,
+			key:        inferenceOnlyKey,
+			api:        apiHealthy,
+			wantStatus: printedValid,
+			wantAccess: []string{printedInference},
 		},
 		{
 			name:       "invalid key over http",
@@ -245,7 +338,73 @@ func TestStatus_ReportsKeyState(t *testing.T) {
 			if string(got.Status) != tc.wantStatus {
 				t.Errorf("status = %q, want %q", got.Status, tc.wantStatus)
 			}
+			if tc.wantAccess != nil && !slices.Equal(got.Access, tc.wantAccess) {
+				t.Errorf("access = %v, want %v", got.Access, tc.wantAccess)
+			}
 		})
+	}
+}
+
+// TestStatus_LeavesOutAccessWithoutAServerlessVerdict: when the Serverless
+// API fails, the key's access is unknown, not "inference" alone.
+func TestStatus_LeavesOutAccessWithoutAServerlessVerdict(t *testing.T) {
+	api := httptest.NewServer(&fakeAPI{
+		scheme:      transport.SchemeHTTP,
+		regionsFail: true,
+	})
+	defer api.Close()
+	useAPI(t, validKey, api.URL)
+
+	got, err := runStatus(context.Background(), t, transport.SchemeHTTP)
+
+	if err != nil {
+		t.Fatalf("auth status: %v", err)
+	}
+	if string(got.Status) != printedValid || len(got.Access) != 0 {
+		t.Errorf("status = %q, access = %v; want valid and no access", got.Status, got.Access)
+	}
+}
+
+// TestStatus_ARefusalIsNotConfirmedWhenServerlessFails: a key the inference
+// API refuses is not reported invalid while the Serverless API, which may
+// accept it, fails without a verdict.
+func TestStatus_ARefusalIsNotConfirmedWhenServerlessFails(t *testing.T) {
+	api := httptest.NewServer(&fakeAPI{
+		scheme:      transport.SchemeHTTP,
+		regionsFail: true,
+	})
+	defer api.Close()
+	useAPI(t, serverlessOnlyKey, api.URL)
+
+	got, err := runStatus(context.Background(), t, transport.SchemeHTTP)
+
+	if err != nil {
+		t.Fatalf("auth status: %v", err)
+	}
+	if string(got.Status) != printedError {
+		t.Errorf("status = %q, want %q", got.Status, printedError)
+	}
+}
+
+// TestStatus_AnInferenceFailureIsReportedNotSettledByServerless: a server
+// error from the inference API is the status, and the Serverless API is not
+// asked to accept the key instead.
+func TestStatus_AnInferenceFailureIsReportedNotSettledByServerless(t *testing.T) {
+	fake := &fakeAPI{
+		scheme:    transport.SchemeHTTP,
+		pingFails: true,
+	}
+	api := httptest.NewServer(fake)
+	defer api.Close()
+	useAPI(t, serverlessOnlyKey, api.URL)
+
+	got, err := runStatus(context.Background(), t, transport.SchemeHTTP)
+
+	if err != nil {
+		t.Fatalf("auth status: %v", err)
+	}
+	if string(got.Status) != printedError || len(got.Access) != 0 || fake.regionsAsked {
+		t.Errorf("status = %q, access = %v, Serverless asked = %t; want error, no access, not asked", got.Status, got.Access, fake.regionsAsked)
 	}
 }
 
@@ -321,6 +480,7 @@ func useAPI(t *testing.T, key, apiURL string) {
 	t.Setenv("RUNWARE_API_KEY", key)
 	t.Setenv("RUNWARE_BASE_URL", apiURL)
 	t.Setenv("RUNWARE_WS_BASE_URL", "ws"+strings.TrimPrefix(apiURL, "http"))
+	t.Setenv("RUNWARE_SERVERLESS_BASE_URL", apiURL)
 }
 
 func runStatus(ctx context.Context, t *testing.T, transportScheme string) (authStatusResult, error) {

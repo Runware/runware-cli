@@ -2,15 +2,12 @@ package auth
 
 import (
 	"bufio"
-	"context"
 	"fmt"
 	"log/slog"
 	"os"
 	"strings"
 
 	"github.com/charmbracelet/log"
-	"github.com/runware/runware-cli/internal/api"
-	"github.com/runware/runware-cli/internal/api/transport"
 	"github.com/runware/runware-cli/internal/cmdutil"
 	"github.com/runware/runware-cli/internal/config"
 	"github.com/spf13/cobra"
@@ -53,26 +50,24 @@ func newLoginCmd(logger *log.Logger) *cobra.Command {
 
 			spin := cmdutil.NewSpinner("Verifying API key...")
 			spin.Start()
-
-			t, err := transport.DialHTTP(context.Background(), key, config.GetBaseURL(), slog.New(logger))
-			if err != nil {
-				spin.Stop()
-				return err
-			}
-			defer t.Close() //nolint:errcheck
-			client := api.NewClient(t, slog.New(logger))
-			_, err = client.Ping(context.Background())
-			if err != nil {
-				spin.Stop()
-				return err
-			}
-
+			ctx := cmd.Context()
+			check := checkKey(ctx, key, pingInference(key, slog.New(logger)), slog.New(logger))
 			spin.Stop()
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if err := check.err(); err != nil {
+				return err
+			}
 			if err := config.SetAPIKey(key); err != nil {
 				return fmt.Errorf("failed to save API key: %w", err)
 			}
 
-			logger.Info("✓ Authenticated successfully")
+			if access := check.access(); len(access) > 0 {
+				logger.Info("✓ Authenticated successfully", "access", strings.Join(access, ", "))
+			} else {
+				logger.Info("✓ Authenticated successfully")
+			}
 			return nil
 		},
 	}

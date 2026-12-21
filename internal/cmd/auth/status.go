@@ -1,7 +1,9 @@
 package auth
 
 import (
+	"context"
 	"log/slog"
+	"strings"
 
 	"github.com/charmbracelet/log"
 	"github.com/runware/runware-cli/internal/api"
@@ -26,6 +28,8 @@ const (
 type authStatusResult struct {
 	APIKey string           `json:"api_key"`
 	Status credentialStatus `json:"status"`
+	// Access is what a valid key may use: inference, serverless or both.
+	Access []string `json:"access,omitempty"`
 }
 
 func (r authStatusResult) Headers() []string {
@@ -33,10 +37,14 @@ func (r authStatusResult) Headers() []string {
 }
 
 func (r authStatusResult) Rows() [][]any {
-	return [][]any{
+	rows := [][]any{
 		{"API Key", r.APIKey},
 		{"Status", string(r.Status)},
 	}
+	if len(r.Access) > 0 {
+		rows = append(rows, []any{"Access", strings.Join(r.Access, ", ")})
+	}
+	return rows
 }
 
 func newStatusCmd(logger *log.Logger) *cobra.Command {
@@ -50,40 +58,46 @@ func newStatusCmd(logger *log.Logger) *cobra.Command {
 
 			status := statusNotConfigured
 			maskedKey := "none"
+			var access []string
 
 			if key != "" {
 				maskedKey = config.MaskKey(key)
 
 				spin := cmdutil.NewSpinner("Checking auth status...")
 				spin.Start()
-				err := verifyCredentials(cmd, slog.New(logger))
+				ping := func(ctx context.Context) error { return verifyCredentials(ctx, cmd, slog.New(logger)) }
+				check := checkKey(cmd.Context(), key, ping, slog.New(logger))
 				spin.Stop()
 
 				if ctxErr := cmd.Context().Err(); ctxErr != nil {
 					return ctxErr
 				}
+				err := check.err()
 				if err != nil {
 					logger.Debug("credential check failed", "err", err)
 				}
 				status = classifyCredentialError(err)
+				access = check.access()
 			}
 
 			return output.Print(cmdutil.FormatFor(cmd), authStatusResult{
 				APIKey: maskedKey,
 				Status: status,
+				Access: access,
 			})
 		},
 	}
 }
 
-func verifyCredentials(cmd *cobra.Command, logger *slog.Logger) error {
+// verifyCredentials pings the inference API over the command's transport.
+func verifyCredentials(ctx context.Context, cmd *cobra.Command, logger *slog.Logger) error {
 	t, err := cmdutil.NewTransport(cmd, logger)
 	if err != nil {
 		return err
 	}
 	defer t.Close() //nolint:errcheck
 	client := api.NewClient(t, logger)
-	_, err = client.Ping(cmd.Context())
+	_, err = client.Ping(ctx)
 	return err
 }
 
