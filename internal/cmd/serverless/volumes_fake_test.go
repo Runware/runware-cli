@@ -131,7 +131,8 @@ type putFake struct {
 	statementOrg       uuid.UUID
 	keyOrg             uuid.UUID // the organization the API key's organization route answers
 	inferenceRefused   bool      // the API key has no access to inference tasks
-	lookupFails        bool      // the account details call answers an error
+	serverlessRefused  bool      // the API key is valid but has no Serverless access
+	lookupFails        bool      // the API key's organization route answers an error
 	badSignature       bool
 	maxFileBytes       int64
 	limitOnDeclare     *fakeLimit
@@ -411,6 +412,10 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	if keyRefused {
 		writeProblem(w, http.StatusUnauthorized, "unauthorized", "no key", nil)
+		return
+	}
+	if f.serverlessRefused && !strings.HasPrefix(r.URL.Path, fakeInferencePath) {
+		writeProblem(w, http.StatusForbidden, "scope-forbidden", "This API key does not have the serverless scope", nil)
 		return
 	}
 	if r.URL.Path == fakeKeyOrganizationPath && r.Method == http.MethodGet {

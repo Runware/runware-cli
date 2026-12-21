@@ -564,6 +564,24 @@ func TestVolumesPutWithAServerlessOnlyKeyNeedsNoConfiguration(t *testing.T) {
 	}
 }
 
+// TestVolumesPutWithoutServerlessAccessSaysSo: a valid key without Serverless
+// access learns its organization, then gets a line about its access, not the
+// hint to check its credentials.
+func TestVolumesPutWithoutServerlessAccessSaysSo(t *testing.T) {
+	f := newPutFake(t)
+	f.newVolume("", testVolume)
+	f.serverlessRefused = true
+	t.Setenv("RUNWARE_ORGANIZATION", "")
+	r := f.run(formatJSON, false, testVolume, newTree(t, testTree))
+	if r.err == nil {
+		t.Fatal("put succeeded without Serverless access")
+	}
+	printed := printedError(t, r.err)
+	if !strings.Contains(printed, "no Serverless access") || strings.Contains(printed, "Authentication failed") {
+		t.Fatalf("printed %q, want the line about Serverless access", printed)
+	}
+}
+
 func TestVolumesPutWithAnOrganizationMakesNoLookup(t *testing.T) {
 	f := newPutFake(t)
 	f.newVolume("", testVolume)

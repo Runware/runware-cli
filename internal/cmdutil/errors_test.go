@@ -270,3 +270,52 @@ func TestPrintErrorConnectionLost(t *testing.T) {
 		}
 	})
 }
+
+// TestPrintErrorScopeForbidden: a valid key without Serverless access is told
+// so on any command, not sent to check its credentials, in the text format,
+// and after the line of an explained error.
+func TestPrintErrorScopeForbidden(t *testing.T) {
+	re := transport.CreateRunwareError("forbidden", "This API key does not have the serverless scope", transport.RunwareErrorDetails{StatusCode: 403})
+	re.ProblemType = "https://docs.runware.ai/serverless/errors#scope-forbidden"
+
+	for name, err := range map[string]error{
+		"plain":     re,
+		"explained": fmt.Errorf("%w", explainedTestError{line: "read the Volume's files", cause: re}),
+	} {
+		t.Run(name, func(t *testing.T) {
+			var out bytes.Buffer
+
+			PrintErrorTo(log.New(&out), &out, output.FormatTable, err)
+
+			printed := out.String()
+			if !strings.Contains(printed, "no Serverless access") || strings.Contains(printed, "Authentication failed") {
+				t.Fatalf("printed %q, want the line about Serverless access and no authentication hint", printed)
+			}
+			if name == "explained" && !strings.Contains(printed, "read the Volume's files") {
+				t.Fatalf("printed %q, want the explained line first", printed)
+			}
+		})
+	}
+}
+
+func TestPrintErrorOtherForbiddenKeepsTheAuthHint(t *testing.T) {
+	re := transport.CreateRunwareError("forbidden", "This API key cannot access this environment", transport.RunwareErrorDetails{StatusCode: 403})
+	re.ProblemType = "https://docs.runware.ai/serverless/errors#environment-forbidden"
+	var out bytes.Buffer
+
+	PrintErrorTo(log.New(&out), &out, output.FormatTable, re)
+
+	if printed := out.String(); !strings.Contains(printed, "Authentication failed") {
+		t.Fatalf("printed %q, want the authentication hint", printed)
+	}
+}
+
+// explainedTestError is an ExplainedError wrapping cause.
+type explainedTestError struct {
+	line  string
+	cause error
+}
+
+func (e explainedTestError) Error() string { return e.line }
+func (e explainedTestError) Unwrap() error { return e.cause }
+func (explainedTestError) Explained()      {}
