@@ -100,7 +100,7 @@ func (r *runner) lookupOrganization(ctx context.Context) error {
 		return fmt.Errorf("look up the organization the API key belongs to: %w", err)
 	}
 	if err == nil && id == uuid.Nil {
-		err = errors.New("the account details name no organization")
+		err = errors.New("the API named no organization")
 	}
 	if err != nil {
 		return fmt.Errorf("%w, and the organization the API key belongs to could not be determined (%s); to skip this lookup, %s",

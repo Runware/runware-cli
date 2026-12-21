@@ -61,6 +61,8 @@ const (
 	slugCRCMismatch    = "volume-upload-crc-mismatch"
 	memberDetail       = "detail"
 	memberErrors       = "errors"
+	memberCode         = "code"
+	memberError        = "error"
 	memberLimit        = "limit"
 	memberStatus       = "status"
 	segVolumes         = "volumes"
@@ -127,8 +129,9 @@ type putFake struct {
 	pageSize           int
 	notAfter           time.Time
 	statementOrg       uuid.UUID
-	accountOrg         uuid.UUID // the organization the account details call answers
-	accountFails       bool      // the account details call answers an error
+	keyOrg             uuid.UUID // the organization the API key's organization route answers
+	inferenceRefused   bool      // the API key has no access to inference tasks
+	lookupFails        bool      // the account details call answers an error
 	badSignature       bool
 	maxFileBytes       int64
 	limitOnDeclare     *fakeLimit
@@ -178,7 +181,7 @@ func newPutFake(t *testing.T) *putFake {
 		notAfter: time.Now().Add(time.Hour),
 	}
 	f.statementOrg = f.org
-	f.accountOrg = f.org
+	f.keyOrg = f.org
 	f.api = httptest.NewServer(http.HandlerFunc(f.serveAPI))
 	f.upload = httptest.NewTLSServer(http.HandlerFunc(f.servePart))
 	t.Cleanup(f.api.Close)
@@ -314,27 +317,24 @@ func (f *putFake) statement() put.KeyPairStatement {
 // fakeInferencePath is where the fake answers the inference API.
 const fakeInferencePath = "/inference"
 
-// serveAccountDetails answers the account details call with accountOrg, or
-// with an error when accountFails is set.
-func (f *putFake) serveAccountDetails(w http.ResponseWriter) {
-	if f.accountFails {
+// fakeKeyOrganizationPath is the route that names the API key's organization,
+// under the inference API's base URL.
+const fakeKeyOrganizationPath = fakeInferencePath + "/api-key/organization"
+
+// serveKeyOrganization answers the API key's organization route with keyOrg,
+// or with an error when lookupFails is set.
+func (f *putFake) serveKeyOrganization(w http.ResponseWriter) {
+	if f.lookupFails {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{
-			memberErrors: []map[string]any{
-				{
-					"code":    "serviceUnavailable",
-					"message": "try again later",
-				},
+			memberError: map[string]any{
+				memberCode: "temporarilyUnavailable",
+				"message":  "try again later",
 			},
 		})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"data": []map[string]any{
-			{
-				"taskType":         "accountManagement",
-				"organizationUUID": f.accountOrg.String(),
-			},
-		},
+		"organizationUuid": f.keyOrg.String(),
 	})
 }
 
@@ -393,10 +393,19 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 	}
 	f.calls = append(f.calls, call)
 	keyRefused := r.Header.Get("Authorization") != "Bearer test-key" || f.keyRevoked
-	if keyRefused && r.URL.Path == fakeInferencePath {
+	if keyRefused && r.URL.Path == fakeKeyOrganizationPath {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{
+			memberError: map[string]any{
+				memberCode: "invalidApiKey",
+				"message":  "invalid key",
+			},
+		})
+		return
+	}
+	if (keyRefused || f.inferenceRefused) && r.URL.Path == fakeInferencePath {
 		// The inference API answers in its own error format.
 		writeJSON(w, http.StatusUnauthorized, map[string]any{
-			memberErrors: []map[string]any{{"code": "invalidApiKey", "message": "invalid key"}},
+			memberErrors: []map[string]any{{memberCode: "invalidApiKey", "message": "invalid key"}},
 		})
 		return
 	}
@@ -404,8 +413,8 @@ func (f *putFake) serveAPI(w http.ResponseWriter, r *http.Request) {
 		writeProblem(w, http.StatusUnauthorized, "unauthorized", "no key", nil)
 		return
 	}
-	if r.URL.Path == fakeInferencePath && r.Method == http.MethodPost {
-		f.serveAccountDetails(w)
+	if r.URL.Path == fakeKeyOrganizationPath && r.Method == http.MethodGet {
+		f.serveKeyOrganization(w)
 		return
 	}
 	seg := strings.Split(strings.TrimPrefix(r.URL.Path, "/v1/"), "/")

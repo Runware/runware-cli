@@ -27,3 +27,11 @@ func AllowsUploadTarget(serverlessBaseURL, targetURL string) bool {
 	}
 	return host == platformDomain || strings.HasSuffix(host, "."+platformDomain)
 }
+
+// IsProductionAPI reports whether serverlessBaseURL is the production serverless API, decided
+// as statement keys and upload hosts decide it. A base URL with no host the CLI could reach
+// counts as production, so a check that depends on it fails closed.
+func IsProductionAPI(serverlessBaseURL string) bool {
+	api := platformHost(serverlessBaseURL)
+	return api == "" || api == productionHost
+}
