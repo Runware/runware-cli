@@ -38,9 +38,11 @@ func (l uploadLine) render(columns int) string {
 	limit := columns - 1
 	full := l.summary + ", " + rate
 	compact := l.confirmed + ", " + rate
+	shortRate := l.shortRate + suffix
+	short := l.confirmed + ", " + shortRate
 	if l.network != "" {
 		shortNetwork := strings.Replace(l.network, ", source interface ", ", src ", 1)
-		for _, line := range []string{full + l.network, compact + l.network, rate + l.network, l.shortRate + suffix + shortNetwork} {
+		for _, line := range []string{full + l.network, compact + l.network, compact + shortNetwork, short + shortNetwork} {
 			if len(line) <= limit {
 				return line
 			}
@@ -49,8 +51,9 @@ func (l uploadLine) render(columns int) string {
 	for _, line := range []string{
 		full,
 		compact,
+		short,
 		rate,
-		l.shortRate + suffix,
+		shortRate,
 		l.shortRate,
 		l.state,
 	} {

@@ -29,9 +29,9 @@ func TestUploadProgressTerminalKeepsRateAndETA(t *testing.T) {
 	p, _, out, start := terminalUpload(t, true)
 	p.print(start.Add(4*time.Second), false)
 	first := strings.TrimPrefix(out.String(), "\r")
-	if len(first) >= 80 || !strings.Contains(first, "upload est. 800.0 Mbit/s") || !strings.Contains(first, "ETA ") ||
-		!strings.Contains(first, "src \"en0\" TX (all traffic) 810.2 Mbit/s") {
-		t.Fatalf("80-column terminal lost the upload estimate, source TX, or wrapped: %q", first)
+	if len(first) >= 80 || !strings.Contains(first, "9.0 GiB confirmed") || !strings.Contains(first, "sending 800.0 Mbit/s") ||
+		!strings.Contains(first, "ETA ") || strings.Contains(first, "TX") {
+		t.Fatalf("80-column terminal should keep confirmed bytes, upload speed and ETA: %q", first)
 	}
 	p.print(start.Add(5*time.Second), true)
 	last := strings.TrimSuffix(strings.TrimPrefix(out.String(), "\r"+first+"\r"), "\n")
@@ -48,13 +48,21 @@ func TestUploadProgressTerminalResize(t *testing.T) {
 	p.print(start.Add(4*time.Second), false)
 	first := strings.TrimPrefix(out.String(), "\r")
 	rate, eta, network := strings.Index(first, "sending "), strings.Index(first, "ETA "), strings.Index(first, "TX (all traffic)")
-	if len(first) >= columns || rate < 0 || eta <= rate || network <= eta {
+	if len(first) >= columns || !strings.Contains(first, "9.0 GiB confirmed") || rate < 0 || eta <= rate || network <= eta {
 		t.Fatalf("120-column terminal lost or reordered the measurements: %q", first)
+	}
+	columns = 60
+	a.sent.Add(100_000_000)
+	p.print(start.Add(5*time.Second), false)
+	middle := strings.TrimPrefix(out.String(), "\r"+first+"\r")
+	if len(middle) >= columns || !strings.Contains(middle, "9.0 GiB confirmed") || !strings.Contains(middle, "upload est. 800.0 Mbit/s") ||
+		!strings.Contains(middle, "ETA ") {
+		t.Fatalf("60-column terminal lost the byte count, upload estimate or ETA: %q", middle)
 	}
 	columns = 40
 	a.sent.Add(100_000_000)
-	p.print(start.Add(5*time.Second), false)
-	narrow := strings.TrimPrefix(out.String(), "\r"+first+"\r")
+	p.print(start.Add(6*time.Second), false)
+	narrow := strings.TrimPrefix(out.String(), "\r"+first+"\r"+middle+"\r")
 	if len(narrow) >= columns || !strings.Contains(narrow, "Mbit/s") || !strings.Contains(narrow, "ETA ") || strings.Contains(narrow, "TX") {
 		t.Errorf("resized terminal wrapped or lost the upload rate or ETA: %q", narrow)
 	}
