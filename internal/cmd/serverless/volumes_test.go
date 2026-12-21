@@ -501,6 +501,9 @@ func TestVolumesPutWritesProgressToStandardError(t *testing.T) {
 	if !strings.Contains(r.stderr, "files") || strings.Contains(r.stdout, "files,") {
 		t.Fatalf("progress belongs on stderr only: stderr %q stdout %q", r.stderr, r.stdout)
 	}
+	if !strings.Contains(r.stderr, "confirmed in ") || !strings.Contains(r.stderr, "Mbit/s") || strings.Contains(r.stdout, "Mbit/s") {
+		t.Fatalf("transfer timing belongs on stderr only: stderr %q stdout %q", r.stderr, r.stdout)
+	}
 }
 
 func TestVolumesPutStopsWhenAFileChangesDuringTheUpload(t *testing.T) {

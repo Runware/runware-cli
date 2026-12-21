@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"sync"
 	"time"
@@ -63,11 +63,8 @@ func NewHTTPTransport(client *http.Client) *HTTPTransport {
 	if client == nil {
 		client = &http.Client{
 			Transport: &http.Transport{
-				Proxy: http.ProxyFromEnvironment,
-				DialContext: (&net.Dialer{
-					Timeout:   30 * time.Second,
-					KeepAlive: 30 * time.Second,
-				}).DialContext,
+				Proxy:       traceUploadProxy(http.ProxyFromEnvironment),
+				DialContext: dialUpload,
 				// HTTP/2 would carry the parallel parts on one connection.
 				ForceAttemptHTTP2:   false,
 				MaxIdleConnsPerHost: MaxParallelism,
@@ -92,6 +89,16 @@ type ackBody struct {
 	Ack        string `json:"ack"`
 }
 
+func traceUploadProxy(selectProxy func(*http.Request) (*url.URL, error)) func(*http.Request) (*url.URL, error) {
+	return func(req *http.Request) (*url.URL, error) {
+		proxy, err := selectProxy(req)
+		if a, ok := req.Context().Value(tracedPartKey{}).(*partTraffic); ok && err == nil {
+			a.setDirect(proxy == nil)
+		}
+		return proxy, err
+	}
+}
+
 // PutPart sends the part with the token in the Authorization header; a refusal is a *ProblemError.
 func (t *HTTPTransport) PutPart(ctx context.Context, target Target, body io.Reader, length int64) (Secret, error) {
 	u, err := url.Parse(target.URL)
@@ -103,6 +110,13 @@ func (t *HTTPTransport) PutPart(ctx context.Context, target Target, body io.Read
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
+	traffic, _ := ctx.Value(tracedPartKey{}).(*partTraffic)
+	if traffic == nil {
+		// A request without progress can still reuse a traced connection.
+		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+			GotConn: func(info httptrace.GotConnInfo) { takeUploadConn(info) },
+		})
+	}
 	guard := &partBody{
 		r:     body,
 		stall: t.stall,
@@ -118,6 +132,9 @@ func (t *HTTPTransport) PutPart(ctx context.Context, target Target, body io.Read
 	req.Header.Set("Content-Type", "application/octet-stream")
 	req.Header.Set("User-Agent", buildinfo.UserAgent())
 	resp, err := t.client.Do(req)
+	if traffic != nil {
+		traffic.finishResponse(nil, err == nil)
+	}
 	if err != nil {
 		if ue, ok := errors.AsType[*url.Error](err); ok {
 			err = ue.Err
