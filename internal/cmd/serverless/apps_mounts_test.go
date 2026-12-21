@@ -560,9 +560,10 @@ func TestDeployRefusesMountsWithoutAccessBeforeTheUpload(t *testing.T) {
 			stub.serve()
 
 			_, err := runMountDeploy(t, tc.args(t)...)
-			if err == nil || !strings.Contains(err.Error(), "not enabled for this organization") || !strings.Contains(err.Error(), "nothing was deployed") {
-				t.Fatalf("err = %v, want the refusal that Shared Volumes are not enabled", err)
+			if err == nil || !strings.Contains(err.Error(), testNotEnabled) || !strings.Contains(err.Error(), "nothing was deployed") {
+				t.Fatalf("err = %v, want the refusal that Shared Volumes are not available", err)
 			}
+			requireRefusalWording(t, err.Error())
 			// JSON and YAML output keep the fields of the API's own 422.
 			re, ok := errors.AsType[*transport.RunwareError](err)
 			if !ok || re.StatusCode != http.StatusUnprocessableEntity || re.Parameter != "/mounts" || re.Code != transport.CodeValidation || re.ProblemType == "" {
@@ -717,7 +718,7 @@ func TestDeployReportsTheAPIRefusalOfAMount(t *testing.T) {
 
 // apps show prints the mounts the app read returns, also without an active
 // version, marks a deleted Volume's, and reads no version to find them. A read
-// that omits mounts may mean none or no beta access, so it prints no row.
+// that omits mounts may mean none or no Shared Volume access, so it prints no row.
 func TestAppsShowPrintsTheActiveVersionMounts(t *testing.T) {
 	for _, tc := range []struct {
 		name, appMounts, want string

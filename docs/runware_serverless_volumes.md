@@ -14,8 +14,9 @@ Remove files with 'volumes rm'.
 A Volume belongs to one environment (--env) and is not the node-local cache
 'deploy --mount kind=cache' declares.
 
-These commands are in beta and need Shared Volumes enabled for the
-organization; 'volumes settings' shows whether they are.
+These commands are in beta, and the API behind them may still change. Every
+active organization has Shared Volumes; 'volumes settings' shows whether yours
+has them.
 
 ```
 runware serverless volumes [flags]

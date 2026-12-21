@@ -15,8 +15,8 @@ also covers one environment, and Stored covers all of them.
 An upload can be refused even when it fits in Free: content that upload
 sessions hold, open or not yet cleaned up, counts against the limit too.
 
-Like 'volumes settings', it exits non-zero when Shared Volumes are not enabled
-for the organization, after printing the usage.
+Like 'volumes settings', it exits non-zero when Shared Volumes are not available
+to the organization, after printing the usage.
 
 ```
 runware serverless volumes usage [flags]

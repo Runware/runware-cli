@@ -300,7 +300,7 @@ func TestVolumesGroupIsVisibleAndExplainsTheLifecycle(t *testing.T) {
 		t.Fatal("the volumes group is hidden")
 	}
 	long := oneLine(cmd.Long)
-	for _, want := range []string{"beta", "Shared Volumes enabled", "volumes create", "volumes put", "deploy --mount", "read-only", "latest files when they start", "does not bring back older files", "volumes rm", "deploy --mount kind=cache"} {
+	for _, want := range []string{"beta", "active organization has Shared Volumes", "volumes create", "volumes put", "deploy --mount", "read-only", "latest files when they start", "does not bring back older files", "volumes rm", "deploy --mount kind=cache"} {
 		if !strings.Contains(long, want) {
 			t.Errorf("group help missing %q", want)
 		}
@@ -1075,7 +1075,7 @@ func TestVolumesSettingsShowsAccessAndLimits(t *testing.T) {
 	if run.err != nil {
 		t.Fatal(run.err)
 	}
-	requireRow(t, run.stdout, colAvailable, "yes")
+	requireRow(t, run.stdout, "Available", "yes")
 	requireRow(t, run.stdout, colMaxStored, "1.0 TiB")
 	requireRow(t, run.stdout, colMaxFileSize, "250.0 GiB")
 	requireRow(t, run.stdout, colMaxFiles, "100000")
@@ -1094,12 +1094,10 @@ func TestVolumesSettingsFailsAfterPrintingWhenNotEnabled(t *testing.T) {
 	if !errors.Is(run.err, errVolumesNotEnabled) {
 		t.Fatalf("err = %v, want %v", run.err, errVolumesNotEnabled)
 	}
-	for _, want := range []string{"in beta and are not enabled for this organization", "ask Runware for beta access"} {
-		if !strings.Contains(run.err.Error(), want) {
-			t.Fatalf("err = %v, want %q", run.err, want)
-		}
-	}
-	requireRow(t, run.stdout, colAvailable, "no")
+	requireRefusalWording(t, run.err.Error())
+	// The literal pins the label users see; colAvailable alone would follow
+	// a change back to the old one.
+	requireRow(t, run.stdout, "Available", "no")
 	requireRow(t, run.stdout, colMaxMounted, "250.0 GiB")
 }
 
@@ -1278,6 +1276,23 @@ func TestVolumesUsageJSONKeepsBytes(t *testing.T) {
 	}
 }
 
+// The settings and usage help say Shared Volumes are available to an
+// organization, not enabled for it: every active organization has them.
+func TestVolumesAccessHelpSaysAvailable(t *testing.T) {
+	for _, cmd := range []*cobra.Command{
+		newVolumesSettingsCmd(log.New(io.Discard)),
+		newVolumesUsageCmd(log.New(io.Discard)),
+	} {
+		long := oneLine(cmd.Long)
+		if !strings.Contains(long, "available to") {
+			t.Errorf("%s help lacks %q:\n%s", cmd.Use, "available to", long)
+		}
+		if strings.Contains(long, "enabled for") {
+			t.Errorf("%s help holds %q:\n%s", cmd.Use, "enabled for", long)
+		}
+	}
+}
+
 // The usage help must hold the note the table prints, so the two cannot drift.
 func TestVolumesUsageHelpHoldsTheNote(t *testing.T) {
 	cmd := newVolumesUsageCmd(log.New(io.Discard))
@@ -1393,24 +1408,29 @@ func TestVolumesErrorsSayWhatToDoNext(t *testing.T) {
 		args      []string
 		responses map[string][]stubResponse
 		want      []string
+		// refusal is a case whose error is the refusal for an organization
+		// without Shared Volumes.
+		refusal bool
 	}{
 		{
-			name: "beta switch off",
+			name: "Volumes unavailable",
 			args: []string{appHealthListCommand},
 			responses: map[string][]stubResponse{
 				"GET " + testVolumesPath:    answer(http.StatusNotFound, testNoRoute),
 				"GET " + testVolumeSettings: ok(testSettingsDisabled),
 			},
-			want: []string{"in beta", "not enabled for this organization", "volumes settings"},
+			want:    testRefusalWants,
+			refusal: true,
 		},
 		{
-			name: "beta switch off on create",
+			name: "Volumes unavailable on create",
 			args: []string{testCreateCommand, testVolume},
 			responses: map[string][]stubResponse{
 				"POST " + testVolumesPath:   answer(http.StatusNotFound, testNoRoute),
 				"GET " + testVolumeSettings: ok(testSettingsDisabled),
 			},
-			want: []string{"not enabled for this organization", "nothing was created"},
+			want:    []string{testNotEnabled, "nothing was created"},
+			refusal: true,
 		},
 		{
 			name: "not found",
@@ -1451,7 +1471,7 @@ func TestVolumesErrorsSayWhatToDoNext(t *testing.T) {
 			want: []string{"volume not found"},
 		},
 		{
-			name: "beta switch off with settings unreadable",
+			name: "Volumes unavailable with settings unreadable",
 			args: []string{appHealthShowCommand, testVolume},
 			responses: map[string][]stubResponse{
 				"GET " + testSharedVolumePath: answer(http.StatusNotFound, testNoRoute),
@@ -1483,6 +1503,9 @@ func TestVolumesErrorsSayWhatToDoNext(t *testing.T) {
 			run := runVolumesTable(t, api, tc.args...)
 
 			requireErr(t, run, tc.want...)
+			if tc.refusal && run.err != nil {
+				requireRefusalWording(t, run.err.Error())
+			}
 			if run.stdout != "" {
 				t.Fatalf("stdout = %q, want nothing printed on a refusal", run.stdout)
 			}

@@ -34,9 +34,34 @@ const (
 	// testMissingVolume is a Volume the fake API does not hold.
 	testMissingVolume = "no-such-volume"
 	testNotFound      = "not found"
-	// testNotEnabled is what a line says when Shared Volumes are not enabled.
-	testNotEnabled = "not enabled"
+	// testNotEnabled is in the line for an organization without Shared Volumes
+	// and in the line that keeps that cause open, so an avoid excludes both.
+	testNotEnabled = "not available to"
 )
+
+// The refusal for an organization without Shared Volumes points at the
+// settings and at support. It does not ask for beta access, and it does not
+// say "yet", which would tell a disabled organization to wait.
+var (
+	testRefusalWants = []string{testNotEnabled, "still being set up", "volumes settings", "Runware support"}
+	testRefusalAvoid = []string{"beta access", "enabled", "yet"}
+)
+
+// requireRefusalWording fails unless msg is worded as the refusal for an
+// organization without Shared Volumes.
+func requireRefusalWording(t *testing.T, msg string) {
+	t.Helper()
+	for _, want := range testRefusalWants {
+		if !strings.Contains(msg, want) {
+			t.Errorf("refusal %q lacks %q", msg, want)
+		}
+	}
+	for _, avoid := range testRefusalAvoid {
+		if strings.Contains(msg, avoid) {
+			t.Errorf("refusal %q holds %q", msg, avoid)
+		}
+	}
+}
 
 var testTree = map[string]string{
 	"config.json":       `{"layers": 4}`,
@@ -911,6 +936,9 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 		wants []string
 		// avoid is text the error must not hold.
 		avoid []string
+		// refusal is a case whose error is the refusal for an organization
+		// without Shared Volumes.
+		refusal bool
 	}{
 		{
 			name:  "Volume not found",
@@ -919,16 +947,17 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 			avoid: []string{testNotEnabled, "does not exist"},
 		},
 		{
-			name:  "Volumes not enabled for the organization",
-			setup: func(f *putFake, _ string) { f.noAccess = true },
-			wants: []string{"in beta", "not enabled for this organization", "volumes settings"},
-			avoid: []string{"was not found"},
+			name:    "Volumes not available to the organization",
+			setup:   func(f *putFake, _ string) { f.noAccess = true },
+			wants:   testRefusalWants,
+			avoid:   []string{"was not found"},
+			refusal: true,
 		},
 		{
 			name:  "Volume not found and settings unreadable",
 			args:  []string{testMissingVolume},
 			setup: func(f *putFake, _ string) { f.settingsStatus = http.StatusInternalServerError },
-			wants: []string{testMissingVolume, testNotFound, "or Shared Volumes is not enabled", testEnvFlag},
+			wants: []string{testMissingVolume, testNotFound, "or Shared Volumes are not available", testEnvFlag},
 		},
 		{
 			// An unknown environment answers 404 too, so the line does not
@@ -967,12 +996,13 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 			avoid: []string{testNotEnabled},
 		},
 		{
-			// Access turned off during the upload answers 404 too; the line
+			// Volumes made unavailable during the upload answer 404 too; the line
 			// names that cause, not a rename.
-			name:  "Volumes turned off during the upload",
-			setup: func(f *putFake, _ string) { f.noAccessOnDeclare = true },
-			wants: []string{testNotEnabled, "volumes settings"},
-			avoid: []string{"renamed"},
+			name:    "Volumes made unavailable during the upload",
+			setup:   func(f *putFake, _ string) { f.noAccessOnDeclare = true },
+			wants:   []string{testNotEnabled, "volumes settings"},
+			avoid:   []string{"renamed"},
+			refusal: true,
 		},
 		{
 			name:  "file unknown at its completion",
@@ -1046,6 +1076,9 @@ func TestVolumesPutRefusalsAreOneActionableLine(t *testing.T) {
 				if r.err != nil && strings.Contains(r.err.Error(), avoid) {
 					t.Errorf("error %q holds %q", r.err, avoid)
 				}
+			}
+			if tc.refusal && r.err != nil {
+				requireRefusalWording(t, r.err.Error())
 			}
 		})
 	}

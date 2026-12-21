@@ -23,7 +23,7 @@ const (
 	colVolume         = "Volume"
 	colDeleted        = "Deleted"
 	colLostRollback   = "Lost rollback"
-	colAvailable      = "Enabled"
+	colAvailable      = "Available"
 	colStored         = "Stored"
 	colFree           = "Free"
 	colMaxStored      = "Max stored"

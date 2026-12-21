@@ -38,6 +38,9 @@ tags:
     description: Encrypted secrets, each in one environment; the `/v1/secrets` routes address the one named by `environment`, `production` when omitted
   - name: OidcConnectors
     description: Organization-scoped OIDC connectors for workload identity federation
+  - name: TelemetryDestinations
+    description: |
+      Where an organization's Metrics and Logs tab stream is also sent, one destination of each kind.
   - name: Environments
     description: |
       Named deployment contexts inside an organization, and the organization defaults they inherit. The worker and GPU caps are checked on create, on a source change to an initializing, active or failed app, on a configuration change that adds workers or GPUs or restarts a failed app, on an environment variable write that restarts a failed app, on a deploy that rolls out, and on resume, against what the environment's apps hold: each the larger of its live workers and its keep-warm floor. A request past one is refused with `environment-cap-reached`. They do not bound autoscaling. Budget alerts are emailed from each environment's settled spend once the organization is charged. With pause at budget on, an environment whose spend this UTC month has reached its budget is paused: its apps are stopped, invocation returns `429` and the requests the caps are checked on return `409`, both typed `environment-paused`. Raising the budget past the spend, or the month turning, ends the pause, and resume brings an app back. Settled spend trails usage, so spend can pass the budget before the pause begins. Unauthenticated access is stored and reported here; the platform does not enforce it yet.
@@ -50,7 +53,7 @@ tags:
       Who changed what in the organization. Each committed write to this API is recorded with the credential that made it.
   - name: Volumes
     description: |
-      Shared Volumes: named, durable file collections that apps mount read-only. Beta: available only to organizations with Shared Volumes enabled, which `GET /v1/volumes-settings` reports; other organizations get `404` on every other route of this tag. Routes, fields and errors may change incompatibly before general availability.
+      Shared Volumes: named, durable file collections that apps mount read-only. Every organization has Shared Volume access while it is active; one that is not, such as one still being set up, disabled or being deleted, gets `available: false` from `GET /v1/volumes-settings` and `404` from every other route of this tag. Beta: routes, fields and errors may change incompatibly before general availability.
 paths:
   /v1/volumes-settings:
     get:
@@ -73,6 +76,8 @@ paths:
                 $ref: '#/components/schemas/VolumeSettings'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
         '503':
@@ -87,7 +92,7 @@ paths:
 
         Verify `signature` with the platform verification keys built into the client's release, never with keys read through this API, and take every value you use from the verified `statement`. Refuse a statement that names an organization other than the one the client is configured with, an unknown label or KEM identifier, a passed not-after, or a sequence number lower than the highest the client has accepted for that organization.
 
-        Turning the organization's beta access on creates its first key pair; until it exists this route answers `409` typed `volume-key-pair-not-ready`, which a client retries with backoff. After a rotation it returns the newest key pair, and a session opened with the previous one still works within that key pair's not-after.
+        Once the organization has created its first Volume, the first read of this route creates the organization's first key pair and returns it, normally within seconds. Before that, and while the key pair cannot be created yet, this route answers `409` typed `volume-key-pair-not-ready`, which a client retries with backoff. After a rotation it returns the newest key pair, and a session opened with the previous one still works within that key pair's not-after.
 
         Draft: the statement's byte encoding and the pinned KEM identifier are fixed with the encryption format.
       operationId: getVolumeKeyPair
@@ -106,6 +111,8 @@ paths:
                     signature: 8_FaI-Q_E4js5FwvALpBv9KSCyJ51ANwdlX2FTwRQgVkV2HvDLZp5MmHm7Lbtkxf3Y3hAhHzB_0NA2a2uWzu5cfvRa_WSUs
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '409':
@@ -139,6 +146,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '422':
@@ -194,6 +203,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '409':
@@ -243,6 +254,8 @@ paths:
                     updatedAt: '2026-11-02T12:30:00Z'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '422':
@@ -292,6 +305,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '409':
@@ -331,6 +346,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '409':
@@ -377,6 +394,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '422':
@@ -429,6 +448,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '422':
@@ -449,7 +470,7 @@ paths:
 
         The client chooses `removalId`, a fresh UUID for each removal, unique within the organization. Retrying with the same `removalId`, Volume, `paths` and `recursive` returns the original answer without applying it again, so a client that lost the answer can retry safely; the order of `paths` and repeated paths do not matter. The same `removalId` with anything else, or an upload session's id, returns `409` typed `volume-removal-id-reused`.
 
-        A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Turning beta access off, organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
+        A removal and an upload that overlap in time both apply, and on a path both name the one that finishes last wins: a file uploaded after a folder removal finished stays. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent removal is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. Removed content stops counting toward stored bytes once no Volume of the organization holds it. A removal needs no key pair and is not refused by any Volume limit, since it only shrinks the Volume. Organization disablement, purge and deleting the Volume all stop removal, retries included: this returns `404` (see `VolumeNotFound`) and removes nothing. Draft: this part of the upload contract may still change before it is final.
       operationId: removeVolumeFiles
       parameters:
         - $ref: '#/components/parameters/VolumeName'
@@ -499,6 +520,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '409':
@@ -531,7 +554,7 @@ paths:
 
         Files must not change during an upload: a client that finds a declared file changed aborts the whole session, and rerunning the upload opens a new one.
 
-        An organization whose Shared Volume beta access is off, including one whose access was turned off, opens no new session: this returns `404` as for any organization without beta access (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
+        An organization without Shared Volume access, because it is not active, opens no new session: this returns `404` (see `VolumeNotFound`). Sessions already open then stop as `VolumeUpload` describes.
 
         Draft: the upload schemas are not frozen.
       operationId: createVolumeUpload
@@ -570,6 +593,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '409':
@@ -611,6 +636,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '422':
@@ -639,6 +666,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '409':
@@ -667,7 +696,7 @@ paths:
 
         Files must not change during an upload. The client hashes the plaintext it actually encrypts; if a declared file's digest differs from its declaration, the client aborts the whole session with `DELETE` and nothing from it is published. A changed file is never declared again in the same session: rerunning the upload opens a new one.
 
-        Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default) and new content that would take stored bytes past `maxStoredBytes` return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
+        Limits are checked here, before transfer: a file over `maxFileBytes` (250 GiB by default), new content that would take stored bytes past `maxStoredBytes`, and files that would grow the Volume past its size cap return `409` typed `volume-limit-exceeded`, whose `limit` names the limit. Reused content adds no stored bytes. A Volume's size cap is `maxMountedBytesPerAppVersion`, reported as limit `maxVolumeBytes`: its latest files, with this session's files in place of those at the same paths, must fit it. Only growth is refused, so a Volume over a lowered cap still takes uploads that do not grow it. A batch that uploads any content, a zero-byte file included, is also refused while the organization retains more than `maxRetainedBytes`, reported as limit `retainedBytes` with `cap` set to it and no pointer; a batch that only reuses content is not, and an admitted batch can take the retained bytes past the cap. Retained content is content a Volume that is not deleted no longer holds (files replaced or removed), which is kept, plus content of a deleted Volume or of an ended upload for a day after the delete or the end. `maxRetainedBytes` is four times `maxStoredBytes` unless Runware sets an override for the organization, at most 16 TiB. Removing files from a Volume retains more; deleting a Volume no longer needed frees what only it held a day after the delete. Completion checks the size again. A path that is a file on one side and a directory on the other, against the Volume's latest files or a path declared earlier in this session, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Abort the session when the other path is declared in it; otherwise remove it from the latest files (`POST /v1/volumes/{volumeName}/files/remove`) and declare again. Completion checks this again against the latest files at that moment. The whole batch is admitted or refused.
 
         Retrying is safe, and a path is declared at most once per session. A declaration equal to the recorded one (same path, mode, size, SHA-256, sealed key and attempt id) returns the original answer: an `uploading` file with the same layout and fresh upload targets, or a `verified` file unchanged. A `reused` file, whose sealed key and attempt id were discarded, is answered the same when path, mode, size and SHA-256 are equal. A declaration that reuses an attempt id the organization has recorded, in this session or another, with any field changed returns `409` typed `volume-upload-attempt-reused`; abort and expiry keep a session's attempt ids, so a replayed attempt is refused after them too. Any other declaration of a path already declared in the session, whatever its state, returns `409` typed `volume-upload-path-declared`. A `failed` file is therefore not retried within its session: abort the session and upload again in a new one.
 
@@ -786,6 +815,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '409':
@@ -808,7 +839,7 @@ paths:
         - Volumes
       summary: Renew part tokens
       description: |
-        Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization, beta access and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Turning beta access off, disabling the organization or deleting it all stop renewal, and the session's deadline does too. With beta access off this returns `404`, the answer an organization without beta access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
+        Issues upload targets with fresh part tokens for the named parts of an `uploading` file in an open session, so a client gets the parts the declaration's first batch left out and replaces expired tokens. Each renewal checks authorization and quotas again, and whether the organization is disabled or being deleted. It never returns key material, never changes the approved layout and never extends the session: no token expires later than the session's `expiresAt`. Disabling the organization or deleting it stops renewal, and the session's deadline does too. Then this returns `404`, the answer an organization without Shared Volume access gets on every Volume route (see `VolumeNotFound`); part tokens issued before keep their own expiry and are never renewed. A file that is not `uploading` returns `409` typed `volume-upload-file-not-uploading`. A part number beyond the layout's `partCount` returns `422`. Draft: this part of the upload contract may still change before it is final.
       operationId: renewVolumeUploadFileParts
       parameters:
         - $ref: '#/components/parameters/VolumeName'
@@ -840,6 +871,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '409':
@@ -864,7 +897,7 @@ paths:
       description: |
         Submits the CRC64/NVME the client computed over the whole ciphertext, authentication tags included, and every part of the layout with the acknowledgement the upload endpoint returned for it. Use only acknowledgements the upload endpoint returned to the client; a resumed client keeps them in its resume state. This API maps the acknowledgements to the stored parts, completes the object without overwriting an existing one and requires the full-object CRC64/NVME storage computed to equal the submitted one; only a match makes the file `verified`, and only a verified file can be published. The CRC is a transfer check: the plaintext SHA-256 is verified when a worker prepares the file.
 
-        Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. With the organization's beta access off this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
+        Only an `uploading` file is completed, and only a `verified` one is returned unchanged, so a client that lost the answer can retry. A `reused`, `failed` or `aborted` file returns `409` typed `volume-upload-file-not-uploading` and nothing changes: a retry after `volume-upload-crc-mismatch` gets this answer, never a verified file. A file of a session that is no longer open, including an `expired` one, returns `409` typed `volume-upload-not-open`. A verification failure marks the file `failed` with a typed `409` and publishes nothing: `volume-upload-crc-missing` when storage computed no checksum, `volume-upload-crc-mismatch` when it differs from the submitted one, and `volume-upload-completion-unrecoverable` when an earlier completion whose answer was lost cannot be proven verified. A completed object is never published on its existence alone. A path is declared once per session, so a `failed` file blocks the session's completion: abort the session and upload again in a new one, with a fresh data key and attempt id. A part list that leaves out a part of the layout, or carries an acknowledgement the upload endpoint did not issue for that part of this file, returns `409` typed `volume-upload-parts-invalid`: the file stays `uploading`, so send those parts again before the session's `expiresAt` and complete again. Without the organization's Shared Volume access this returns `404` (see `VolumeNotFound`) and no file is verified, whatever parts its earlier part tokens wrote. Draft: this part of the upload contract may still change before it is final.
       operationId: completeVolumeUploadFile
       parameters:
         - $ref: '#/components/parameters/VolumeName'
@@ -898,6 +931,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '409':
@@ -920,11 +955,11 @@ paths:
         - Volumes
       summary: Apply the upload to the latest files
       description: |
-        Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
+        Completes the session. Every declared file must be `verified` or `reused`; otherwise nothing is applied and the answer is `409` typed `volume-upload-incomplete`, and `GET` on the session names the files still pending or failed. A `failed` file cannot be declared again, so its session can only be aborted. A resulting file set over `maxFilesPerVolume` returns `409` typed `volume-limit-exceeded`, and so does a completion that would grow the Volume past its size cap (`maxVolumeBytes`, whose cap is `maxMountedBytesPerAppVersion`), which a session completed since the declaration can cause, or past `maxMountedBytesPerAppVersion` for any current app version mounting it, with `limit` naming that limit. A session path that is a file on one side and a directory on the other against the latest files at that moment, which another session may have changed since the declaration, returns `409` typed `volume-upload-path-conflict`: an upload never replaces a file with a directory or the reverse. Nothing is applied and the session stays open until its deadline; abort it, and upload its other files in a new session.
 
         Uploads are additive. Completion takes the Volume's latest files at that moment, adds the session's new paths, replaces the paths it declared again and keeps every other file. An upload removes no file: `POST /v1/volumes/{volumeName}/files/remove` does. Two sessions that overlap in time both keep their files, and on a path both declared the one that completes last wins. Moving the Volume to the new latest files is a compare-and-swap the server retries, so concurrent completion is not a client error. Workers that start afterwards mount the new files; running workers keep theirs until they stop. A rollback of an app restores its image and settings, not earlier Volume files: to undo an upload, upload the previous files again.
 
-        A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Turning beta access off, organization disablement and purge all stop completion, and a part token never authorizes it. With beta access off this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
+        A completion that changes nothing answers `changed: false` and leaves the latest files as they are, writing no manifest and recording no content reference or usage event. Changing only a file's mode is a change. Retrying a completed session returns its original answer without applying it again, so a client that lost the answer can retry safely. Organization disablement and purge both stop completion, and a part token never authorizes it. Then this returns `404` (see `VolumeNotFound`) and publishes nothing; the session lapses at its `expiresAt` as `VolumeUpload` describes. Draft: this part of the upload contract may still change before it is final.
       operationId: completeVolumeUpload
       parameters:
         - $ref: '#/components/parameters/VolumeName'
@@ -964,6 +999,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/VolumeNotFound'
         '409':
@@ -993,6 +1030,8 @@ paths:
                 $ref: '#/components/schemas/RegionList'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
         '503':
@@ -1003,7 +1042,7 @@ paths:
         - Compute
       summary: List supported GPU types and their pricing
       description: |
-        Returns the global GPU type catalog and pricing. The request requires authentication. Customer principals receive only GPU types with capacity currently offered to customers. A type whose hardware is not yet cleared for customer workloads is omitted. The Runware principal receives the full catalog, including retired types and types not yet offered. Retired entries carry `deletedAt`. Each entry's `pricing` is the price currently in effect.
+        Returns the global GPU type catalog and pricing. The request requires authentication. Customer principals receive only GPU types with capacity currently offered to customers. A type whose hardware is not yet cleared for customer workloads is omitted. Members of the Runware platform organization can see the full catalog, including retired types and types not yet offered. Retired entries carry `deletedAt`. Each entry's `pricing` is the price currently in effect.
       operationId: listGpuTypes
       responses:
         '200':
@@ -1014,6 +1053,8 @@ paths:
                 $ref: '#/components/schemas/GpuTypeList'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
         '503':
@@ -1037,6 +1078,8 @@ paths:
                 $ref: '#/components/schemas/GpuType'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -1051,7 +1094,7 @@ paths:
         - Tasks
       summary: Start a new async task
       description: |
-        Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+        Starts a new async task on `appId`, routing the request body payload to an available worker. The task runs asynchronously and the response is `202`. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for completion. Resubmitting a confirmed task id returns the task it already names. The `202` can carry a task that has already finished, and it may name a different `appId`. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
       operationId: startAsyncTask
       parameters:
         - $ref: '#/components/parameters/AppId'
@@ -1092,7 +1135,7 @@ paths:
         - Tasks
       summary: Start a new sync task
       description: |
-        Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
+        Starts a new sync task on `appId`, routing the request body payload to an available worker. The request blocks until the task is terminal and returns the result inline (`200`). Resubmitting a confirmed task id waits on the task it already names. The `200` carries that task's result and may name a different `appId`. Poll it under the one returned. An app Runware moved to another serving plane is the exception: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can run the task again. While broker acceptance is uncertain, the retry can return `503`. An unstarted task with a recorded uncertain publish can fail at the dispatch deadline if the deployment's workers record when a task starts. A task that outlives the wait window is **not** a failure: the task is still queued or running, and the response is `202` carrying that task with `status: pending`. It names the owning `appId` on a resubmission just as the `200` does. When the broker could be read, that `202` also carries `queueDepth`, the messages still waiting on the app's queue. A missing `queueDepth` was not read, and is not an empty queue. A retry sends the same task id. A new id starts another task. Poll `GET /v1/apps/{appId}/tasks/{taskId}` for its result. A request whose acceptance the platform cannot confirm may fail while the task is still in flight. Apps in `initializing`, `active`, or `stopping` accept invocation, with two exceptions: an `initializing` app whose first rollout has not produced a version returns `409 Conflict`, and an `active` app the platform has observed to have no workload able to serve returns `503 Service Unavailable` with no task minted, including a resubmit of an id that already names a task. The 503 is typed `capacity-unavailable` and carries `Retry-After` when the app is short of workers; for a workload that failed to start, is missing or is terminating it is typed `service-unavailable` and carries no `Retry-After`. See the `503` response for which to retry. When the task service cannot be reached, the response is `502 Bad Gateway`. The request may already have been accepted, so retry with the same `taskId`. A sync request still waiting when the API instance serving it shuts down gets that `502` too: the task carries on, so retry with the same `taskId`. An internal failure's `detail` names the task service instead of repeating the title. `stopped`, `deleting`, and `failed` return `409 Conflict`. An app in an environment its budget pauses returns `429 Too Many Requests` typed `environment-paused`, whatever its status. Unknown or deleted apps return `404 Not Found`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`, distinguishing that from an app that does not exist. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes. Endpoint membership is checked against the active version's endpoint set before the task is accepted: an endpoint the app does not declare returns `404` whose `endpointPath` extension member carries the rejected path, distinguishing it from an unknown app, and the task never enters the queue. If the task has finished but its output cannot be read right now, the response is `503 Service Unavailable`: retry with the same `taskId`, or read `GET /v1/apps/{appId}/tasks/{taskId}`.
       operationId: startSyncTask
       parameters:
         - $ref: '#/components/parameters/AppId'
@@ -1233,6 +1276,8 @@ paths:
           $ref: '#/components/responses/Task'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -1249,7 +1294,7 @@ paths:
         - Tasks
       summary: List tasks for an app
       description: |
-        Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
+        Lists TTL-bounded task metadata for this app, sync and async, so a client can recover task ids after an interrupted long-poll or CLI session. Pending includes queued, running and retrying work. Tasks appear only within the configured recovery window. A page can be empty and still have `nextCursor`. Continue until it is absent. Pending entries are best effort and may disappear if the recovery store restarts. Tracked tasks reappear on completion. A `completed` task carries the same `output` that `GET /v1/apps/{appId}/tasks/{taskId}` returns for it, unless the listing omits it. The listing omits an output if its stored JSON exceeds 128 KiB or is larger than the page's output budget. A deeply nested output is also omitted. An output can also be omitted if it grows after its size is measured. Such a task has no `output` and carries `outputOmitted: true`; read it with `GET /v1/apps/{appId}/tasks/{taskId}`. A page carries at most 1 MiB of stored outputs, so it can hold fewer than `limit` tasks; continue with `nextCursor`. A task whose output cannot be read yet is listed as `pending`, as that read would report it, and is left out of a page filtered on `completed`. This is not persisted task history. A task id names one task, so resubmitting one does not add a second entry here, except for an app Runware moved to another serving plane: from the move until 24 hours after Runware records that the old plane has no queued or running task left, a task id that ran on both planes is listed once for each. If the app is `stopped`, `deleting`, or `failed`, recovery stays available. Unknown or deleted apps return `404 Not Found`. When the task service cannot be reached, the response is `502 Bad Gateway`, and the list can be retried.
       operationId: listTasks
       parameters:
         - $ref: '#/components/parameters/AppId'
@@ -1279,6 +1324,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -1295,7 +1342,7 @@ paths:
         - Tasks
       summary: Cancel a queued task
       description: |
-        Cancels a task that no worker has started. Its status becomes `canceled`, a caller waiting on it with `invoke-sync` gets it back as `canceled`, and it does not run while its record exists. The task's queued message stays in the queue until a worker takes it and skips it, so a queue that holds only canceled tasks can still start a worker, which is billed for the time it runs. An app resumed after the record has expired, 24 hours by default, can run the task. To clear the queue too, cancel all queued tasks with `POST /v1/apps/{appId}/tasks/cancel`. Canceling a canceled task returns it again. A queued task is found by id for an hour after it was submitted, by default. After that the call returns `404`, and canceling all queued tasks is the way to clear it. A task that is already running, completed or failed returns `409` typed `task-not-cancelable` and is not changed. A task no worker has started, on an app whose workers cannot yet be shown to skip a canceled task, returns `409` typed `task-cancel-unsupported` and is not changed; cancel all queued tasks for that app instead. A task already canceled, and an unknown task, are answered the same on every app. Works on a stopped app.
+        Cancels a task that no worker has started. Its status becomes `canceled`, a caller waiting on it with `invoke-sync` gets it back as `canceled`, and it does not run while its record exists. An app Runware moved to another serving plane is the exception: until the move completes, a task id submitted on both planes is canceled on the new plane alone, so its copy still queued on the old plane can run and is billed, after a `canceled` or a `409` answer alike. After a `canceled` answer a read of the id answers `canceled` while the canceled record exists, 24 hours by default, and can then return the old plane's result; after a `409` it shows the new plane's copy while that copy's result exists, 24 hours by default, and can then return the old plane's result. The task's queued message stays in the queue until a worker takes it and skips it, so a queue that holds only canceled tasks can still start a worker, which is billed for the time it runs. An app resumed after the record has expired, 24 hours by default, can run the task. To clear the queue too, cancel all queued tasks with `POST /v1/apps/{appId}/tasks/cancel`. Canceling a canceled task returns it again. A queued task is found by id for an hour after it was submitted, by default. After that the call returns `404`, and canceling all queued tasks is the way to clear it. A task that is already running, completed or failed returns `409` typed `task-not-cancelable` and is not changed. A task no worker has started, on an app whose workers cannot yet be shown to skip a canceled task, returns `409` typed `task-cancel-unsupported` and is not changed; cancel all queued tasks for that app instead. A task already canceled, and an unknown task, are answered the same on every app. Works on a stopped app.
       operationId: cancelTask
       parameters:
         - $ref: '#/components/parameters/AppId'
@@ -1311,6 +1358,8 @@ paths:
           $ref: '#/components/responses/Task'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -1343,6 +1392,8 @@ paths:
                 $ref: '#/components/schemas/CanceledTasks'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -1423,6 +1474,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -1436,7 +1489,7 @@ paths:
         - Apps
       summary: Create an app
       description: |
-        Creates an app together with its worker configuration, environment variables and endpoints, and records version `1`, the immutable description of what to deploy. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
+        Creates an app with its worker configuration and environment variables and records version `1`. Its build supplies the endpoint paths and, for a container source, the timeouts declared in `container.yaml`. The app is created in the environment the `environment` parameter names, `production` by default; the same `appId` may already run in another environment, and that copy is not touched. Create never updates: an `appId` that already runs in the named environment returns `409`, and `PATCH /v1/apps/{appId}` with the same `environment` updates that copy. A create that would take the environment past its worker or GPU cap returns `409` typed `environment-cap-reached`, and one in an environment its budget pauses `409` typed `environment-paused`. The app starts in `initializing`, and what happens next depends on the app source type:
 
         - `code` source: the codebase is submitted to the build pipeline. Once the image is built
           and workers become healthy the app transitions to `active` and `activeVersionId`
@@ -1453,7 +1506,7 @@ paths:
 
         `activeVersionId` is null until a rollout completes: a version records what should run, and only a finished deploy says what does.
 
-        `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
+        `secrets` attaches secrets of the app's environment that already exist. It is the app's initial attachment set, so the first rollout carries their values into the worker. This route does not create a secret. Use `POST /v1/secrets` first. A name that is unknown to the environment, or that is not `active`, returns `422` typed `secret-not-found`. `errors[]` points at each such `/secrets/{index}/secretName`. A name that collides with a key in `environmentVariables`, a repeated name, a set that goes past the binding limit, and a `registry` or `otlp` secret (`secret-not-attachable`) each return `422`. The whole set is checked before any build capacity is spent. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
       operationId: createApp
       parameters:
         - $ref: '#/components/parameters/AppEnvironment'
@@ -1512,6 +1565,8 @@ paths:
                 $ref: '#/components/schemas/App'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -1526,10 +1581,10 @@ paths:
       summary: Update an app
       description: |
         Patches one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Valid in any non-`deleted` status, including `stopped` (changes apply on `resume`). Lifecycle transitions use the dedicated `deploy`, `stop`, `resume`, and `delete` operations. The `environment` parameter selects the copy, and the update changes that copy only. An `appSource` change builds and rolls out that copy alone; the same `sourceId` sent to the copy in another environment is a separate build.
-        A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, `activeVersionId` is restored and the previous configuration keeps serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
+        A configuration or `environmentVariables` change records a new version with the same image. The configuration and environment variables on that version are the stored values, which a successful deploy does not replace with the deployed snapshot, and the image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app is `active` or `initializing`. A `failed` app is moved to `initializing` and rolled, the same as `POST /deploy`. If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. If the roll fails, restoring `activeVersionId` does not by itself confirm which version is serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`. A name-only change records a version and does not pin. A `stopped` or `stopping` app pins the version and rolls it on `resume`. A configuration, `environmentVariables`, `mounts`, or `appSource` change while a rollout is already in progress returns `409 Conflict` and does not store the change. That includes a create, a resume, a deploy, and the build-then-deploy tail an `appSource` change starts. A configuration equal to the stored values is not a change, so it records a version, does not pin, and is not refused. When the keep-warm floor is 0, that `409` lasts until the API records the version as deployed and releases the fence. After that a configuration change is accepted while Kubernetes may still be replacing the previous workers. The same `409` is returned for such a change to a `failed` app while the workers of its failed rollout are still stopping. A name-only or `secrets`-only change does not. A change that adds workers or GPUs, or restarts a failed app, past the environment's worker or GPU cap returns `409` typed `environment-cap-reached`. In an environment its budget pauses, such a change, or an `appSource` change to an initializing, active or failed app, returns `409` typed `environment-paused`.
         `appSource` starts a build and records version N+1 with a new image tag. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue carries the build-then-deploy tail. `activeVersionId` moves only when that rollout completes. A builder rejection (400 where a container document's parser refused it, 422 where it parsed and broke a rule) leaves the app on its current version and writes no version row and no build row. After the builder accepts, version N+1 is recorded even if a concurrent secret deactivation, an env/secret collision, or the 25-deployment attachment ceiling below prevents this request's env/secrets overlay. In that case the previous environmentVariables and attachment set stay in place and are what the new version snapshots, and the `422` the standalone case below returns does not apply here. The request still succeeds.
         `environmentVariables` replaces the whole set: a key absent from the map is deleted, and a null value omits that key from the new set. The resolved map is snapshotted onto the new version. On a code source, the build `appSource` starts imports the model file with that map, or with the app's current set when the request carries none, so a variable read at import is there at build time too. Secrets never reach a build.
-        `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
+        `secrets` replaces the whole attachment set. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The combined set of plain variables and attachments is capped at 100, and each individual secret can be attached to at most 25 deployments total. An entry that would push a secret past that, and a `registry` or `otlp` secret (`secret-not-attachable`), each return `422`. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name (`envVarName`, or `secretName` when omitted). A secrets-only change records a version and does not pin it, and it does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves.
         Endpoints are not a field of this contract: the set belongs to the app source, so it changes only when a new version with a new source builds and deploys. A code `baseImage`, and a Dockerfile `FROM`, on a port other than 443 or with no linux/amd64 image is refused with 422, and a registry that does not answer is refused with 503. An exact `python:3.12-slim` is not looked up when its platform base image is already published, so a registry outage does not refuse that request.
       operationId: updateApp
       parameters:
@@ -1591,6 +1646,8 @@ paths:
                 $ref: '#/components/schemas/App'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -1661,6 +1718,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -1688,6 +1747,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -1764,6 +1825,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationError'
         '500':
@@ -1791,6 +1854,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -1809,8 +1874,8 @@ paths:
         To roll back, supply an older `versionNumber`. The operation is identical to a forward deploy. No new version is created and no rebuild happens: the version's existing image is re-applied. Re-deploying the currently active version is permitted and re-applies it.
         A successful deploy, including a rollback, does not change `configuration` or `environmentVariables`. They stay on the latest write, so `GET /v1/apps/{appId}` can show values the deployed version does not have. The next configuration or environment-variable change records a new version whose configuration and environment variables come from those stored values, and carries forward the image, endpoints, and caches of the version `activeVersionId` names. So after a rollback, that version keeps the latest stored values, not the deployed version's snapshot, unless the request replaces them. `PATCH /v1/apps/{appId}` overwrites the configuration fields it sends, and replaces the whole environment set when `environmentVariables` is present. One environment-variable write changes only that key. Secrets stay on the app. `changes` diffs the new version against the previous version number, not against the version that was deployed.
         A deploy to a `stopped` or `stopping` app records the version and rolls no workload, because no workers are running: the `202` does not imply a rollout there. The recorded version is the one applied when the app resumes.
-        If the roll of a live app fails, `activeVersionId` is restored to the version that kept serving, so the field keeps naming the running image, and `configuration` and `environmentVariables` are put back to that version's snapshot. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
-        **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, the app continues on the previous version.
+        When a failed roll restores the previous pin, `configuration` and `environmentVariables` are put back to that version's snapshot. Restoring the pin does not confirm the previous version is serving. A name that now collides with an attached secret or OIDC connector, or that does not fit in the app's 100 environment bindings, is left out. The next configuration or environment-variable change builds on that restored set.
+        **Rollout** (deployer/Scaler): the platform starts workers on the target version. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued. If new workers fail to become healthy, check the deploy event for the outcome and `runtime.answeringVersionId` for the version observed serving.
         **Readiness wait**: a version with `minWorkers` above zero becomes active only when that many of its workers can serve. The wait starts when the workload is applied, not when this request arrives. It lasts 10 minutes by default. It continues after that, up to 1 hour, while enough of its workers are still pulling or loading their image to reach `minWorkers`. A first pull of a large image on a node can take this long. If the wait ends first, the rollout fails. It fails before the wait ends when the platform's capacity records prove that no node can run a worker with the version's `gpusPerWorker`, unless the version has one GPU per worker and `minWorkers` 0. The app's `error` event names that cause, such as `no node can run a worker of 8 GPUs`. A first rollout then moves the app to `failed` and the platform stops its workers. To recover, deploy a `ready` version again with this operation once those workers have stopped.
         Errors: - Deploy to a `deleting` app returns `409 Conflict` - `versionNumber` not found or not `ready` returns `409 Conflict` - A version whose environment variables include a name an attached OIDC connector sets returns
           `409 Conflict`; detach the connector or deploy a version without the variable.
@@ -1882,6 +1947,8 @@ paths:
                 $ref: '#/components/schemas/App'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -2004,6 +2071,8 @@ paths:
                 $ref: '#/components/schemas/AppSummary'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -2046,6 +2115,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -2080,6 +2151,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -2093,7 +2166,7 @@ paths:
         - Builds
       summary: Delete or cancel a build
       description: |
-        Cancels a queued or running build and records it as `superseded`. Deleting a queued or running build ends its current rollout without activating the canceled build, so any previous version keeps serving. A terminal build can be deleted once no live rollout still needs it. Ready builds remain while a version that has not been deleted references them.
+        Cancels a queued or running build and records it as `superseded`. Deleting a queued or running build ends its current rollout without activating the canceled build or changing the previous pin. A terminal build can be deleted once no live rollout still needs it. Ready builds remain while a version that has not been deleted references them.
       operationId: deleteBuild
       parameters:
         - $ref: '#/components/parameters/AppId'
@@ -2111,6 +2184,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -2157,6 +2232,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -2191,6 +2268,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -2204,7 +2283,7 @@ paths:
         - Versions
       summary: Delete a version
       description: |
-        Deletes an unused version while retaining its immutable history. Deleted versions are omitted from version lists, return `404` from version reads, and cannot be deployed. Returns `409` while the app is deleting, or when the version is active, is the app's only remaining version, has a non-stopped worker, or is targeted by a live rollout. Deleting an already deleted version returns `404`. This operation does not remove the version's OCI image.
+        Deletes an unused version without erasing its record. Deleted versions are omitted from version lists, return `404` from version reads, and cannot be deployed. Returns `409` while the app is deleting, or when the version is active, is the app's only remaining version, has a non-stopped worker, or is targeted by a live rollout. Deleting an already deleted version returns `404`. This operation does not remove the version's OCI image.
       operationId: deleteVersion
       parameters:
         - $ref: '#/components/parameters/AppId'
@@ -2276,6 +2355,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -2312,6 +2393,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -2382,6 +2465,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -2413,6 +2498,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -2451,6 +2538,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -2465,6 +2554,7 @@ paths:
       summary: Create a secret
       description: |
         Creates a secret in the environment named by `environment`, `production` when omitted. A secret of the same name in another environment is a different secret. To copy one into another environment, use `POST /v1/secrets/{secretName}/copy`. Returns `409` if the name is already in use in the environment, including when a secret of that name is `pending_destroy`. A live secret's `detail` is "a secret with this name already exists in the environment". A name held by a deleted secret awaiting cleanup uses `detail` "this name is reserved by a deleted secret that is still awaiting cleanup". List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. Recreate-while-deleting may later reuse the pending row with the new value (same name, new ciphertext). An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+        An `otlp` secret is created only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
       operationId: createSecret
       parameters:
         - $ref: '#/components/parameters/SecretEnvironment'
@@ -2508,6 +2598,7 @@ paths:
       summary: Update a secret
       description: |
         Re-encrypts the value under the same name (no rename). A secret of the same name in another environment is not changed. Rolls every live deployment that attaches this secret in place so a running worker picks up the new value. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this change is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live picks it up on its next deploy for another reason. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+        An `otlp` secret is replaced only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, because the telemetry destination that names the secret sends every environment's telemetry with it.
       operationId: updateSecret
       parameters:
         - $ref: '#/components/parameters/SecretName'
@@ -2548,7 +2639,8 @@ paths:
         - Secrets
       summary: Delete a secret
       description: |
-        Soft-deletes a secret: marks the row `pending_destroy` and bumps revision. This API does not hard-delete the row. Returns `409` while any app still attaches it. Cascade-detach is not performed here. Detach each holder with `DELETE .../apps/{id}/secrets/{name}` first, which rolls the deployments it names in place. A background sweep removes the row and releases the name once no running worker can still hold the value, rather than assuming every roll a detach started actually landed. A deployment that was not live when detached has nothing to roll until it resumes, so the sweep is the actual backstop, not the detach. While the row remains `pending_destroy` the name stays reserved in the environment, so create may return `409` (already in use in the environment) even though list no longer shows the secret. Retries on an already-pending name are safe when no attachments remain (`204`). They still return `409` while attached.
+        Soft-deletes a secret: marks the row `pending_destroy` and bumps revision. This API does not hard-delete the row, except an `otlp` secret: no worker holds one, so it is removed at once and its name is free again. An `otlp` secret returns `409` while a telemetry destination sends with it. Returns `409` while any app still attaches it. Cascade-detach is not performed here. Detach each holder with `DELETE .../apps/{id}/secrets/{name}` first, which rolls the deployments it names in place. A background sweep removes the row and releases the name once no running worker can still hold the value, rather than assuming every roll a detach started actually landed. A deployment that was not live when detached has nothing to roll until it resumes, so the sweep is the actual backstop, not the detach. While the row remains `pending_destroy` the name stays reserved in the environment, so create may return `409` (already in use in the environment) even though list no longer shows the secret. Retries on an already-pending name are safe when no attachments remain (`204`). They still return `409` while attached.
+        An `otlp` secret is deleted only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
       operationId: deleteSecret
       parameters:
         - $ref: '#/components/parameters/SecretName'
@@ -2578,6 +2670,7 @@ paths:
       summary: Copy a secret to other environments
       description: |
         Creates a secret in each of `targetEnvironments` with the name, type, metadata and value of this secret. The value is copied inside the platform and never returned. Each copy is a separate secret: changing or deleting one leaves this secret and the other copies unchanged. The copy is one write: every target gets the secret, or none does. Returns `404` when the environment named by `environment` holds no active secret of this name, or when any of the environments does not exist. Returns `409` when the name is already in use in a target environment, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting entry of `targetEnvironments`. Returns `422` when `targetEnvironments` includes the secret's own environment. This route does not attach a copy to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. Like every secret write, it needs an active serverless tenancy: an organization whose tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+        An `otlp` secret is copied only by a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update.
       operationId: copySecret
       parameters:
         - $ref: '#/components/parameters/SecretName'
@@ -2622,7 +2715,7 @@ paths:
         - Secrets
       summary: List the apps that use a secret
       description: |
-        Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
+        Returns every non-deleted app in the secret's environment that attaches it, and whether a running worker was started from a pod spec that included it. A secret is attached to at most 25 apps, so this response is the whole set. An active secret attached to nothing returns `200` with `data: []`, `inUse: false` and `lastUsedAt: null`. An unknown name, or one that is `pending_destroy`, returns `404`. A `registry` or `otlp` secret cannot be attached, so its `data` is empty. `inUse` is true when a worker that is not stopped was created from a pod spec that included this secret. A worker that started before the secret was sent does not count. `lastUsedAt` is the newest such pod creation time, including workers that have since stopped, and null when there is none. A worker that is still running keeps `lastUsedAt` at its start; `inUse` says whether one is still running. After the secret is detached this read says it is not in use, while a process that started before the detach can still hold the value until it exits.
       operationId: listSecretApps
       parameters:
         - $ref: '#/components/parameters/SecretName'
@@ -2636,6 +2729,8 @@ paths:
                 $ref: '#/components/schemas/SecretApps'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -2651,6 +2746,7 @@ paths:
       summary: Create secrets
       description: |
         Creates secrets in the environment named by `environment`, `production` when omitted. An item that names its own `environments` is created once in each of them instead, and then every item must name them and `environment` must be omitted (`422` otherwise). A name may appear in several items as long as no environment receives it twice. The batch is one write: every secret is created, or none are. Returns `409` when any name is already in use in an environment it is sent to, including when a secret of that name is `pending_destroy`, and `errors[]` names each conflicting item: its `name`, or the entry of its `environments` when the item names them. List only shows active secrets, so a name can appear free while create still conflicts for as long as that row remains. A `pending_destroy` row is removed, and its name released, by a background sweep once no running worker can still hold the value. There is no deadline on that wait, so a continuously busy app can hold a name for as long as it runs. A name sent twice to one environment is `422`. This route does not attach a secret to an app. Attach each one with `POST /v1/apps/{appId}/secrets`. An organization whose serverless tenancy is revoked, or has no tenancy receipt at all, returns `403 Forbidden`: the per-organization CryptoKey that seals the value is only minted when the tenancy is active. An organization whose tenancy is still being provisioned returns `503 Service Unavailable` instead. That state is retryable, not a revocation, and clears once provisioning finishes.
+        A batch that holds an `otlp` secret is accepted only from a credential for the whole organization. A key limited to environments is answered `403` with the `limited-key-forbidden` type, as on update, and nothing is created.
       operationId: createSecretBatch
       parameters:
         - $ref: '#/components/parameters/SecretEnvironment'
@@ -2715,6 +2811,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationError'
         '500':
@@ -2797,6 +2895,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -2886,6 +2986,161 @@ paths:
           $ref: '#/components/responses/InternalServerError'
         '503':
           $ref: '#/components/responses/ServiceUnavailable'
+  /v1/telemetry-destinations/{destinationKind}:
+    get:
+      tags:
+        - TelemetryDestinations
+      summary: Get a telemetry destination
+      description: |
+        The organization's destination of this kind: its URL, the secret that holds its credentials, the names of the headers in that secret, and the result of the latest push. A header value is never returned.
+      operationId: getTelemetryDestination
+      parameters:
+        - $ref: '#/components/parameters/TelemetryDestinationKind'
+      responses:
+        '200':
+          description: The telemetry destination
+          headers:
+            ETag:
+              description: |
+                Opaque validator of this destination's configuration; it changes on every `PUT` that changes it. Send it as `If-Match` on a `PUT` or `DELETE` of `/v1/telemetry-destinations/{destinationKind}` to apply it only if nobody changed the destination since.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemetryDestination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    put:
+      tags:
+        - TelemetryDestinations
+      summary: Save a telemetry destination
+      description: |
+        Creates the organization's destination of this kind, or replaces its URL, its credentials secret and whether it is enabled. An organization has one destination of each kind. The platform then sends the same metrics and logs the Metrics and Logs tabs show to the URL, with the headers the secret holds, starting within about 15 seconds.
+        `secretName` names an `otlp` secret in `environment`; any other type is `422`. The destination holds no credential of its own, so a change of URL or of `enabled` keeps the secret as it is. `enabled: false` stops the push and keeps the secret, and a later `enabled: true` resumes with it.
+        Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to guard a read-modify-write: the change applies only if the destination is unchanged since that read, and otherwise returns `412` with nothing changed. Without `If-Match` the change applies unconditionally and creates the destination when there is none. `If-Match: *` matches any destination that exists, so it replaces one and returns `412` when there is none. A malformed `If-Match` returns `400`.
+      operationId: putTelemetryDestination
+      parameters:
+        - $ref: '#/components/parameters/TelemetryDestinationKind'
+        - $ref: '#/components/parameters/IfMatch'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TelemetryDestinationPut'
+      responses:
+        '200':
+          description: The saved telemetry destination
+          headers:
+            ETag:
+              description: |
+                Opaque validator of this destination's configuration; it changes on every `PUT` that changes it. Send it as `If-Match` on a `PUT` or `DELETE` of `/v1/telemetry-destinations/{destinationKind}` to apply it only if nobody changed the destination since.
+              required: true
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemetryDestination'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+    delete:
+      tags:
+        - TelemetryDestinations
+      summary: Delete a telemetry destination
+      description: |
+        Deletes the destination and destroys its credentials secret, so the sealed headers are gone with it. The push stops within about 15 seconds. To stop the push and keep the secret, save the destination with `enabled: false` instead. A delete that concurrent saves keep getting ahead of returns `503` with nothing deleted; retry it.
+        Send the `ETag` from `GET /v1/telemetry-destinations/{destinationKind}` as `If-Match` to delete only the destination that was read: one saved since returns `412` with nothing deleted. Without `If-Match`, or with `If-Match: *`, the delete applies to whatever destination exists. A destination that does not exist returns `404` for a well-formed `If-Match` or none. A malformed `If-Match` returns `400`.
+      operationId: deleteTelemetryDestination
+      parameters:
+        - $ref: '#/components/parameters/TelemetryDestinationKind'
+        - $ref: '#/components/parameters/IfMatch'
+      responses:
+        '204':
+          description: Telemetry destination deleted
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          $ref: '#/components/responses/PreconditionFailed'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
+  /v1/telemetry-destinations/{destinationKind}/test:
+    post:
+      tags:
+        - TelemetryDestinations
+      summary: Test a telemetry destination
+      description: |
+        Sends one log record from a service named `runware.test` to the destination, with the headers its secret holds, and reports whether the destination accepted it. The record goes straight to the destination and does not wait for the organization's own logs. A disabled destination can be tested. An organization can run one test every five seconds; a sooner one is a `429`. The destination's response body is never returned: it can repeat a header back.
+      operationId: testTelemetryDestination
+      parameters:
+        - $ref: '#/components/parameters/TelemetryDestinationKind'
+      responses:
+        '200':
+          description: The test ran. `status` says whether the destination accepted the record.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TelemetryDestinationTest'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+        '502':
+          $ref: '#/components/responses/BadGateway'
+        '503':
+          $ref: '#/components/responses/ServiceUnavailable'
   /v1/apps/{appId}/oidc-connectors:
     get:
       tags:
@@ -2914,6 +3169,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -3063,6 +3320,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -3100,6 +3359,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -3116,7 +3377,7 @@ paths:
         Records that a secret of the app's environment is attached to the app under a resolved env-var name, and rolls the app's live deployment in place so a running worker picks up the value without waiting for an unrelated deploy. `activeVersionId` does not move. See `AppEvent`. If a rollout is already in progress when this commits, this attach is not guaranteed to land on it, so the deployment rolls again on its own once that rollout finishes, and records an event that says so. A deployment that is not live records the attachment only. The next resume reads the attach set fresh. Returns `409` if the secret is already attached, or if another attach would use the same env-var name.
         The resolved name (`envVarName`, or `secretName` when omitted) must not already exist as a plain environment variable on this app (`deployment_configs.key`). Only one value can reach the app under a name, so the server rejects the collision with `422` instead of letting one value silently shadow the other. The reverse check applies when setting a plain environment variable.
         An app holds at most 100 environment bindings in total, plain environment variables plus attached secrets, the same combined ceiling as create and the single-key env-var route. Attaching when the app is already at that limit returns `422`.
-        A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` secret returns `422` `secret-not-attachable`: a registry login is not an environment variable.
+        A secret can be attached to at most 25 deployments. Rolling every attached deployment is what an update or detach costs, so the ceiling bounds that cost rather than the app side of the binding. Attaching past it returns `422`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`: neither is an environment variable.
       operationId: attachAppSecret
       parameters:
         - $ref: '#/components/parameters/AppId'
@@ -3206,6 +3467,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -3338,6 +3601,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -3381,6 +3646,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -3421,6 +3688,8 @@ paths:
                 $ref: '#/components/schemas/EnvironmentList'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationError'
         '500':
@@ -3484,6 +3753,8 @@ paths:
                 $ref: '#/components/schemas/Environment'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -3575,6 +3846,8 @@ paths:
                 $ref: '#/components/schemas/EnvironmentDefaults'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
         '503':
@@ -3665,6 +3938,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationError'
         '500':
@@ -3720,6 +3995,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -3805,6 +4082,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -3863,6 +4142,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '422':
           $ref: '#/components/responses/ValidationError'
         '500':
@@ -3896,6 +4177,8 @@ paths:
                 $ref: '#/components/schemas/CreditPool'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           description: Serverless billing is not active for the organization yet
           headers:
@@ -3941,6 +4224,8 @@ paths:
                 $ref: '#/components/schemas/QueryCatalog'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalServerError'
         '502':
@@ -3973,7 +4258,7 @@ paths:
 
         Three queries serve one app's overview, all over `window=24h` at `step_s` 300 and all requiring the public app id: `app_traffic_24h` returns `requests`, `client_errors` (4xx) and `server_errors` (5xx) as request counts. `app_worker_seconds_24h` returns `startup`, `execution` and `idle` as worker-seconds, whose three values in a bucket sum to that bucket's worker time, and `app_cold_starts_24h` returns `cold_starts` as a count. They report counts and totals rather than rates or ratios, so a per-minute figure is a bucket value divided by `step_s / 60` and a 24h ratio is one summed axis over another, summing first and dividing once, because averaging a per-bucket ratio across the axis does not give the 24h ratio. These queries are absent from `listInsightsQueries`: they back the overview rather than the Metrics tab. Other windows are not available for them.
 
-        `environment` selects the copy the public app id names. A query expanded by app returns only apps live in that environment. A query that names no app and expands by nothing reports the whole organization, every environment included.
+        `environment` selects the copy the public app id names. A query expanded by app returns only apps live in that environment. A query that names no app and expands by nothing reports the whole organization, every environment included. A key limited to environments must name `appId` or `deployment`: without either, the answer is `403` with type `https://docs.runware.ai/serverless/errors#limited-key-forbidden`.
       operationId: getMetricSeries
       parameters:
         - $ref: '#/components/parameters/QueryId'
@@ -3998,6 +4283,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -4018,7 +4305,7 @@ paths:
         - Observability
       summary: Read one page of a named log query
       description: |
-        Returns one page of log entries in the requested `sort` order, newest first by default, with opaque cursors for the neighboring pages when they exist. `nextCursor` continues in the `sort` order and `prevCursor` goes back against it, so a client can walk a window in either direction from either end. A cursor is only valid for the `sort` it was issued under. Reusing one under the other ordering returns `400`. Query ids and their supported selectors are listed by the insights catalog. `environment` selects the copy `deployment` names; without `deployment` the page spans every app in that environment, including apps deleted within the window. One gap: when creating an app in another environment fails after its build has started, the lines that build already logged can appear in `production`'s page for the window. Without `deployment`, a `422` asks for one when scoping the read would name more than 100 app copies, counting deleted ones: when both this environment's copies and the other environments' pass 100.
+        Returns one page of log entries in the requested `sort` order, newest first by default, with opaque cursors for the neighboring pages when they exist. `nextCursor` continues in the `sort` order and `prevCursor` goes back against it, so a client can walk a window in either direction from either end. A cursor is only valid for the `sort` it was issued under. Reusing one under the other ordering returns `400`. Query ids and their supported selectors are listed by the insights catalog. `environment` selects the copy `deployment` names; without `deployment` the page spans every app in that environment, including apps deleted within the window. One gap: when creating an app in another environment fails after its build has started, the lines that build already logged can appear in `production`'s page for the window. Without `deployment`, a `422` asks for one when scoping the read would name more than 100 app copies, counting deleted ones: when both this environment's copies and the other environments' pass 100. A key limited to environments is asked for one as soon as this environment's copies alone pass 100.
       operationId: getLogEntries
       parameters:
         - $ref: '#/components/parameters/QueryId'
@@ -4040,6 +4327,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -4078,6 +4367,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -4099,6 +4390,8 @@ components:
       scheme: bearer
       description: |
         Runware API key supplied as a bearer token. Validated server-to-server against the existing Runware platform. The key identifies the organization.
+        The key needs the `serverless` scope. A valid key without it answers `403` with type `https://docs.runware.ai/serverless/errors#scope-forbidden`. An expired key answers `401`, as an unknown key does.
+        A key can be limited to environments, with one role in each: `viewer` reads, `invoker` also invokes and reads and cancels tasks, and `contributor` also changes apps, secrets, connectors and Volumes. The environment is the `environment` query parameter, `production` when omitted, or the path parameter of `GET /v1/environments/{environmentName}`. Without the role the operation needs there, the answer is `403` with type `https://docs.runware.ai/serverless/errors#environment-forbidden`. Sources and source uploads belong to no environment: they need `contributor` in at least one environment, and answer the same `403` without it. An operation that covers the whole organization is closed to a limited key and answers `403` with type `https://docs.runware.ai/serverless/errors#limited-key-forbidden`. A metric series that names neither `appId` nor `deployment` covers the whole organization, and answers that `403` whatever the key's grants.
     OrgJwtAuth:
       type: http
       scheme: bearer
@@ -4252,6 +4545,13 @@ components:
       description: OIDC connector name, unique within the authenticated organization.
       schema:
         $ref: '#/components/schemas/OidcConnectorName'
+    TelemetryDestinationKind:
+      name: destinationKind
+      in: path
+      required: true
+      description: The kind of destination. An organization has one of each.
+      schema:
+        $ref: '#/components/schemas/TelemetryDestinationKind'
     OidcConnectorTestId:
       name: testId
       in: path
@@ -4464,7 +4764,7 @@ components:
   responses:
     VolumeNotFound:
       description: |
-        No such Volume, session or file in the named environment. An organization without Shared Volume beta access receives this same answer, the one the router gives a path no route serves, on every Volume route except `GET /v1/volumes-settings`. It is decided with the credential, before parameters or the body are read.
+        No such Volume, session or file in the named environment. An organization without Shared Volume access, because it is not active, receives this same answer, the one the router gives a path no route serves, on every Volume route except `GET /v1/volumes-settings`. It is decided with the credential, before parameters or the body are read.
       content:
         application/problem+json:
           schema:
@@ -4478,7 +4778,7 @@ components:
                 status: 404
                 detail: volume not found
             not-enabled:
-              summary: The organization has no Shared Volume beta access
+              summary: The organization has no Shared Volume access
               value:
                 type: https://docs.runware.ai/serverless/errors#not-found
                 title: Not Found
@@ -4486,7 +4786,7 @@ components:
                 detail: no route matches the request path
     VolumeNotImplemented:
       description: |
-        The operation is part of the Shared Volume contract but is not implemented yet. Only an authenticated organization with beta access, addressing a live environment, gets this answer.
+        The operation is part of the Shared Volume contract but is not implemented yet. Only an authenticated organization with Shared Volume access, addressing a live environment, gets this answer.
       content:
         application/problem+json:
           schema:
@@ -4538,7 +4838,7 @@ components:
                 detail: older app versions would lose their rollback; confirm the deletion to proceed
     VolumeKeyPairNotReady:
       description: |
-        The organization has no Volumes key pair yet. Turning its beta access on creates the first key pair; until it exists the key-pair route answers this. Retry with backoff; there is nothing to fix in the request. Clients switch on `type`; `detail` is plain text.
+        The organization has no Volumes key pair yet. Once the organization has created its first Volume, the first read of the key-pair route creates its first key pair, normally within seconds; before that, and while the key pair cannot be created yet, the key-pair route answers this. Retry with backoff; there is nothing to fix in the request. Clients switch on `type`; `detail` is plain text.
       content:
         application/problem+json:
           schema:
@@ -4686,6 +4986,21 @@ components:
                 errors:
                   - detail: maxFileBytes exceeds its limit
                     pointer: /files/0/size
+            volume-too-large:
+              summary: The session's files would grow the Volume past its size cap
+              value:
+                type: https://docs.runware.ai/serverless/errors#volume-limit-exceeded
+                title: Conflict
+                status: 409
+                detail: maxVolumeBytes exceeds its limit
+                limit: maxVolumeBytes
+                cap: 268435456000
+                current: 260000000000
+                requested: 270270000000
+                requestedIsIncrement: false
+                errors:
+                  - detail: maxVolumeBytes exceeds its limit
+                    pointer: /files/0/size
     VolumeUploadRenewConflict:
       description: |
         No part token is issued: the session was completed, aborted or has expired, the file is no longer `uploading`, or the organization's stored bytes now leave no room for the file under `maxStoredBytes`. Clients switch on `type`; `detail` is plain text.
@@ -4800,7 +5115,7 @@ components:
                     detail: the path names a folder of the latest files; set recursive to remove it
     VolumeUploadPublishConflict:
       description: |
-        The session cannot be completed: it was aborted or has expired, a declared file is not verified, a session path is a file where the latest files hold a directory (or the reverse), the resulting file set is over `maxFilesPerVolume`, or the grown Volume would take a current app version mounting it past `maxMountedBytesPerAppVersion`. Retrying a completed session is not a conflict: it returns the original `200`. `GET` on the session names the files still pending or failed. Clients switch on `type`.
+        The session cannot be completed: it was aborted or has expired, a declared file is not verified, a session path is a file where the latest files hold a directory (or the reverse), the resulting file set is over `maxFilesPerVolume`, the Volume would grow past its size cap (`maxVolumeBytes`), or the grown Volume would take a current app version mounting it past `maxMountedBytesPerAppVersion`. Retrying a completed session is not a conflict: it returns the original `200`. `GET` on the session names the files still pending or failed. Clients switch on `type`.
       content:
         application/problem+json:
           schema:
@@ -4842,6 +5157,21 @@ components:
                 errors:
                   - detail: maxFilesPerVolume exceeds its limit
                     pointer: /
+            volume-too-large:
+              summary: The grown Volume would be over its size cap
+              value:
+                type: https://docs.runware.ai/serverless/errors#volume-limit-exceeded
+                title: Conflict
+                status: 409
+                detail: maxVolumeBytes exceeds its limit
+                limit: maxVolumeBytes
+                cap: 268435456000
+                current: 260000000000
+                requested: 270270000000
+                requestedIsIncrement: false
+                errors:
+                  - detail: maxVolumeBytes exceeds its limit
+                    pointer: /
             mounted-bytes-exceeded:
               summary: The grown Volume would not fit a current app version that mounts it
               value:
@@ -4865,7 +5195,7 @@ components:
             $ref: '#/components/schemas/Task'
     TaskAccepted:
       description: |
-        Task accepted. Normally `pending`, but a resubmitted task id is answered with the task it already names, which may have finished. Read `status` rather than assuming.
+        Task accepted. Normally `pending`, but a resubmitted task id is answered with the task it already names, which may have finished. For an app Runware moved to another serving plane, from the move until 24 hours after Runware records that the old plane has no queued or running task left, a resubmitted id can instead run the task again. Read `status` rather than assuming.
       content:
         application/json:
           schema:
@@ -5055,6 +5385,27 @@ components:
                 title: Forbidden
                 status: 403
                 detail: not permitted to access this resource
+            scope-forbidden:
+              summary: The API key is valid and does not have the serverless scope
+              value:
+                type: https://docs.runware.ai/serverless/errors#scope-forbidden
+                title: Forbidden
+                status: 403
+                detail: This API key does not have the serverless scope
+            environment-forbidden:
+              summary: The API key is limited to environments, and has no grant for this one or a role too low for the operation
+              value:
+                type: https://docs.runware.ai/serverless/errors#environment-forbidden
+                title: Forbidden
+                status: 403
+                detail: This API key cannot access this environment
+            limited-key-forbidden:
+              summary: The operation is closed to every API key that is limited to environments
+              value:
+                type: https://docs.runware.ai/serverless/errors#limited-key-forbidden
+                title: Forbidden
+                status: 403
+                detail: This API key cannot call this operation because it is limited to specific environments
     NotFound:
       description: Resource not found
       content:
@@ -5215,7 +5566,7 @@ components:
                 detail: Content-Type "text/plain" is not supported
     SecretAttachValidationError:
       description: |
-        The request was well-formed but invalid. A field that broke a rule is `unprocessable-entity`. Attaching a `registry` secret is `secret-not-attachable`. A request that could not be parsed returns `400`.
+        The request was well-formed but invalid. A field that broke a rule is `unprocessable-entity`. Attaching a `registry` or `otlp` secret is `secret-not-attachable`. A request that could not be parsed returns `400`.
       content:
         application/problem+json:
           schema:
@@ -5261,7 +5612,7 @@ components:
                     pointer: /configuration/maxWorkers
     TooManyRequests:
       description: |
-        The organization's read allowance is exhausted. `Retry-After` says how long to wait. A client that ignores it will keep being refused.
+        The organization's allowance for this request is exhausted. `Retry-After` says how long to wait. A client that ignores it will keep being refused.
       headers:
         Retry-After:
           description: Seconds to wait before retrying.
@@ -5668,7 +6019,8 @@ components:
       properties:
         available:
           type: boolean
-          description: Effective access including the saved beta switch, tenancy and organization lifecycle.
+          description: |
+            Whether the organization may use Shared Volumes: true for every active organization, false for one still being set up, disabled or being deleted.
         limits:
           $ref: '#/components/schemas/VolumeLimits'
         usage:
@@ -5719,7 +6071,7 @@ components:
           minimum: 1
           maximum: 1099511627776
           description: |
-            Logical bytes of the Volumes one app version mounts, checked at deploy; defaults to 250 GiB, and an organization override raises it up to 1 TiB. Also checked at upload completion, which is refused when it would grow a Volume past the cap of any current app version mounting it. Never checked at worker start, so scale-out and crash replacement never fail on it.
+            Logical bytes of the Volumes one app version mounts, checked at deploy; defaults to 250 GiB, and an organization override raises it up to 1 TiB. Also checked at upload completion, which is refused when it would grow a Volume past the cap of any current app version mounting it. It is also each Volume's size cap: an upload whose files would grow a Volume's `logicalBytes` past it is refused, reported as limit `maxVolumeBytes`. A Volume over a lowered cap keeps its files. Never checked at worker start, so scale-out and crash replacement never fail on it.
         uploadSessionTtlSeconds:
           type: integer
           format: int64
@@ -5882,7 +6234,7 @@ components:
           format: int64
           minimum: 0
           description: |
-            Logical size of the latest files, zero before the first upload. Not the organization's deduplicated stored bytes, which count shared content once.
+            Logical size of the latest files, zero before the first upload. Not the organization's deduplicated stored bytes, which count shared content once. Uploads cannot grow it past `maxMountedBytesPerAppVersion`.
         fileCount:
           type: integer
           format: int64
@@ -6053,7 +6405,7 @@ components:
       description: |
         An upload session.
 
-        Turning the organization's beta access off stops its open sessions as organization disablement does. No new session opens, no part token is issued or renewed, and no file or session completes or publishes: every session route, opening, renewal and both completions included, returns `404` as for an organization without beta access (see `VolumeNotFound`). A part token already issued may still write ciphertext parts through the upload endpoint until it expires or the session is aborted, never past the session's `expiresAt`, but it never authorizes publication. The session lapses at its fixed `expiresAt`, and its unfinished parts are cleaned up as for any expired session. The organization's Volumes, their files and the apps that reference them are kept.
+        Disabling or deleting the organization stops its open sessions. No new session opens, no part token is issued or renewed, and no file or session completes or publishes: every session route, opening, renewal and both completions included, returns `404` as for an organization without Shared Volume access (see `VolumeNotFound`). A part token already issued may still write ciphertext parts through the upload endpoint until it expires or the session is aborted, never past the session's `expiresAt`, but it never authorizes publication. The session lapses at its fixed `expiresAt`, and its unfinished parts are cleaned up as for any expired session. The organization's Volumes, their files and the apps that reference them are kept.
 
         The session's fixed deadline is `expiresAt`, and no part token expires later than it. `uploadSessionTtlSeconds` in `GET /v1/volumes-settings` gives the lifetime a new session gets.
 
@@ -6479,7 +6831,7 @@ components:
       description: |
         One entry of an app's `mounts`: a Shared Volume (`kind: volume`) or a cache (`kind: cache`).
         A cache is a node-local directory, as `AppVolume` describes it, declared by its `mountPath` alone: `name` and `readOnly` are refused on it with `422` pointing at that field. Caches are set when the app is created, whichever of `mounts` and the deprecated `volumes` declares them, and an app version holds them as one set. An update that leaves them out of `mounts` keeps them, one that repeats a cache the version has is accepted, and one that sends a cache the version does not have is refused with `422` pointing at that entry's `mountPath`. Cache entries are generally available.
-        A `kind: volume` entry is a Shared Volume of the app's own environment, mounted read-only into every worker of the app version. Beta: Shared Volumes must be enabled for the organization, and these entries may change before general availability. The app version saves the Volume id, not its files: each worker mounts the Volume's latest files as of its creation, so workers created after an upload get the new files while running workers keep theirs until they stop. A rollback restores the app version's image and settings, not earlier Volume files. A missing or deleted Volume, or one that has never had files, refuses the create, update, deploy or rollback with `422`, and a worker never starts with an empty folder in its place. A Volume emptied by removing every file is still mounted: an empty folder is its latest state. Each app version's mounted Volumes must fit `maxMountedBytesPerAppVersion` at their sizes when an update, an environment variable write, a deploy or a rollback makes the version current, or when a create or a source update records it before its build; otherwise `409` with type `volume-limit-exceeded`. The build's rollout does not check again. A version recorded without being made current, such as a rename's, is checked when it is deployed. A Volume mounted at two paths is counted once. Shared Volume entries need a GPU type whose workers can mount Shared Volumes. A create, or an update that sends one or changes the GPU type or `gpusPerWorker`, is refused with `422` pointing at `/mounts` or at the GPU field it changes, and a deploy or rollback with `422` pointing at `/versionNumber`. Any other update that changes the configuration, the environment variables or `appSource`, a resume and an environment variable write are refused with `409`. Shared Volume entries are refused on a GPU type with no pool at the app's worker shape only when the request sends them or changes the GPU type or `gpusPerWorker`; any other request is judged as for an app without mounts. A checkpoint is restored only over the same files: its identity covers each mounted Volume's `manifestSha256`, mount path and mode, so a worker whose mounts differ cold-starts, and a restore never pairs weights held in memory with different files. Caches do not join that identity.
+        A `kind: volume` entry is a Shared Volume of the app's own environment, mounted read-only into every worker of the app version. Beta: these entries may change before general availability. The app version saves the Volume id, not its files: each worker mounts the Volume's latest files as of its creation, so workers created after an upload get the new files while running workers keep theirs until they stop. A rollback restores the app version's image and settings, not earlier Volume files. A missing or deleted Volume, or one that has never had files, refuses the create, update, deploy or rollback with `422`, and a worker never starts with an empty folder in its place. A Volume emptied by removing every file is still mounted: an empty folder is its latest state. Each app version's mounted Volumes must fit `maxMountedBytesPerAppVersion` at their sizes when an update, an environment variable write, a deploy or a rollback makes the version current, or when a create or a source update records it before its build; otherwise `409` with type `volume-limit-exceeded`. The build's rollout does not check again. A version recorded without being made current, such as a rename's, is checked when it is deployed. A Volume mounted at two paths is counted once. Shared Volume entries need a GPU type whose workers can mount Shared Volumes. A create, or an update that sends one or changes the GPU type or `gpusPerWorker`, is refused with `422` pointing at `/mounts` or at the GPU field it changes, and a deploy or rollback with `422` pointing at `/versionNumber`. Any other update that changes the configuration, the environment variables or `appSource`, a resume and an environment variable write are refused with `409`. Shared Volume entries are refused on a GPU type with no pool at the app's worker shape only when the request sends them or changes the GPU type or `gpusPerWorker`; any other request is judged as for an app without mounts. A checkpoint is restored only over the same files: its identity covers each mounted Volume's `manifestSha256`, mount path and mode, so a worker whose mounts differ cold-starts, and a restore never pairs weights held in memory with different files. Caches do not join that identity.
         The entries of `mounts` and the deprecated `volumes` share the app's 30-entry limit and its path rules: no path may equal or overlap another, whichever list each comes from. A path in both lists is refused with `422` pointing at the `mounts` entry's `mountPath`.
       required:
         - kind
@@ -6984,13 +7336,15 @@ components:
     SecretType:
       type: string
       description: |
-        Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`).
+        Kind of secret. `generic` is unsealed into the worker's process environment when the secret is attached to an app. `registry` is a Docker `config.json` whose only top-level key is `auths`. Each entry has `auth`, or `username` and `password`, or `identitytoken`. A value is `422` when it names `credHelpers` or `credsStore`, any other top-level key, an entry key other than `auth`, `username`, `password` or `identitytoken`, a key that is not a registry host (a host has a dot or a port, or is `localhost`), two keys that normalize to the same host, or a key that appears twice. The platform stores the ciphertext the same way as `generic` and keeps the normalized registry hosts beside it. Saving one for ECR uses username `AWS` and the password from `aws ecr get-login-password`, which lasts about twelve hours; the host is `ACCOUNT.dkr.ecr.REGION.amazonaws.com`. Nothing refreshes that password. Replace the secret before it expires, or each build that names it fails as `base-image-unauthorized`, including a public digest-pinned image on the same host. `docker.io`, `registry-1.docker.io` and `https://index.docker.io/v1/` are stored as `index.docker.io`. The build presents that login to BuildKit as `https://index.docker.io/v1/`. Every other registry is presented as its normalized host. A `registry` secret cannot be attached to an app (`422` `secret-not-attachable`). `otlp` holds the HTTP headers an OTLP telemetry destination is sent. Its value is a JSON object of 1 to 16 keys. Each key is `OTEL_HEADER_` followed by the header name, and each value is that header's non-empty value: `{"OTEL_HEADER_api-key": "..."}`. A value is `422` when it is not such an object, when a key lacks the prefix or does not name an HTTP header, when two keys name the same header in different case, when a value is not a string an HTTP header can carry, or when a key names a header the platform or the connection sets: `Connection`, `Content-Encoding`, `Content-Length`, `Content-Type`, `Expect`, `Host`, `Keep-Alive`, `Proxy-Authorization`, `Proxy-Connection`, `TE`, `Trailer`, `Transfer-Encoding`, `Upgrade` or `User-Agent`. An `otlp` secret is sealed under a platform key that only the telemetry forwarder can decrypt with, not under the organization's worker key, and it cannot be attached to an app (`422` `secret-not-attachable`), so its value never reaches a worker. The platform keeps the header names beside the ciphertext.
       enum:
         - generic
         - registry
+        - otlp
       x-enum-varnames:
         - Generic
         - SecretTypeRegistry
+        - SecretTypeOtlp
     AppEventType:
       type: string
       enum:
@@ -7147,7 +7501,7 @@ components:
           allOf:
             - $ref: '#/components/schemas/GpuPricing'
           description: |
-            The price currently in effect, the most recent price whose effectiveFrom is not in the future. The Runware principal can read the full price history, including scheduled future changes, from `GET /v1/gpu-types/{gpuTypeId}/prices`.
+            The price currently in effect, the most recent price whose effectiveFrom is not in the future. An API key from the Runware platform organization is required to read the full price history, including scheduled future changes, from `GET /v1/gpu-types/{gpuTypeId}/prices`.
     GpuTypeList:
       type: object
       required:
@@ -7742,7 +8096,7 @@ components:
           format: uuid
           nullable: true
           description: |
-            The version pinned as the rollout target. A create leaves it null until that rollout completes. An environment-variable or configuration change moves it when that request is accepted and the image is deployable. `POST /v1/apps/{appId}/deploy` moves it when that request is accepted. Workers of the pinned version are not necessarily answering yet; `runtime.answeringVersionId` names the version that is. An `appSource` update moves it only when that rollout completes. If the roll of a live app fails, it is restored to the version that kept serving. It does not mean a worker of this version is answering tasks. See `AppEvent`.
+            The version pinned as the rollout target. A create leaves it null until that rollout completes. An environment-variable or configuration change moves it when that request is accepted and the image is deployable. `POST /v1/apps/{appId}/deploy` moves it when that request is accepted. Workers of the pinned version are not necessarily answering yet; `runtime.answeringVersionId` names the version that is. An `appSource` update moves it only when that rollout completes. A failed roll can restore the previous pin without confirming which version is serving. It does not mean a worker of this version is answering tasks. See `AppEvent`.
         mounts:
           type: array
           readOnly: true
@@ -7760,7 +8114,7 @@ components:
       type: object
       additionalProperties: false
       description: |
-        A cache: a node-local directory, not a Shared Volume. The app's workers on one node share it, so two of them can write to it at the same time, and a worker that restarts on that node finds it again. No other node sees it, and it is not durable: the platform can clear it, so the application must be able to fill it again.
+        A cache: a node-local directory, not a Shared Volume. The app's workers on one node share it, so two of them can write to it at the same time, and a worker that restarts on that node finds it again. A node normally keeps the cache while the app exists. After the app is deleted and the platform has verified that its workers are gone, the platform deletes the cache. If a node needs disk space, the platform can also delete the cache from that node when the app has not run there for some time. The next worker of the app on that node then starts with an empty cache, so the application must download or rebuild its files again. No other node sees it, and it is not durable: a worker placed on another node, or on a replaced node, starts with an empty cache, so the application must be able to fill it again. The application must not keep the only copy of any data in a cache.
       required:
         - mountPath
       properties:
@@ -7790,7 +8144,7 @@ components:
           allOf:
             - $ref: '#/components/schemas/AppRegions'
           description: |
-            Where the app runs. Omitted is `["global"]`. A named region places every worker there, on a pool of `configuration.gpuType` in that region. A code the organization may not use returns `422` pointing at `/regions/0`, and a GPU type with no pool in the region returns `422` that names both. A `global` app runs in the region of the pool `configuration.gpuType` resolves to at create: among the admitted pools of the type that can run `configuration.gpusPerWorker`, a pool pinned to that count comes first, then the pool's priority, then its name. So the region can depend on `gpusPerWorker` as well as the type. `configuration.fallbackGpuType` does not take part in that choice. The app stays in that region: its fallback GPU type, and a later change of GPU type, resolve there. A pool can belong to no region; a `global` app placed on one runs in no region, and only types with a pool in no region resolve for it, the detail then reading `has no pool outside every region`.
+            Where the app runs. Omitted is `["global"]`. A named region places every worker there, on a pool of `configuration.gpuType` in that region. A code the organization may not use returns `422` pointing at `/regions/0`, and a GPU type with no pool in the region returns `422` that names both. A `global` app runs in the region of the pool `configuration.gpuType` resolves to at create: among the admitted pools of the type in a region the organization may use (those `GET /v1/regions` lists) that can run `configuration.gpusPerWorker`, a pool pinned to that count comes first, then the pool's priority, then its name. So the region can depend on `gpusPerWorker` as well as the type. `configuration.fallbackGpuType` does not take part in that choice. The app stays in that region: its fallback GPU type, and a later change of GPU type, resolve there. A pool can belong to no region; a `global` app placed on one runs in no region, and only types with a pool in no region resolve for it, the detail then reading `has no pool outside every region`.
         appSource:
           allOf:
             - $ref: '#/components/schemas/AppSourceUpsert'
@@ -7807,7 +8161,7 @@ components:
         secrets:
           type: array
           description: |
-            Existing secrets of this app's environment to attach to it, with an optional env-var name override per entry. This is the app's initial attachment set, so the first rollout carries the values into the worker. The secret must already exist and be `active`. This route does not create one. An unknown or inactive name returns `422` typed `secret-not-found`, and `errors[]` points at that entry's `secretName`. A `registry` secret returns `422` `secret-not-attachable`. Shape matches `POST /apps/{appId}/secrets` so create and attach share one contract. Each injected name must not collide with a key in `environmentVariables`. See `SecretAttach`. Each secret can also be attached to at most 25 deployments total, shared with every other route that attaches it. An entry that would push a secret past that returns `422`.
+            Existing secrets of this app's environment to attach to it, with an optional env-var name override per entry. This is the app's initial attachment set, so the first rollout carries the values into the worker. The secret must already exist and be `active`. This route does not create one. An unknown or inactive name returns `422` typed `secret-not-found`, and `errors[]` points at that entry's `secretName`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`. Shape matches `POST /apps/{appId}/secrets` so create and attach share one contract. Each injected name must not collide with a key in `environmentVariables`. See `SecretAttach`. Each secret can also be attached to at most 25 deployments total, shared with every other route that attaches it. An entry that would push a secret past that returns `422`.
           items:
             $ref: '#/components/schemas/SecretAttach'
         environmentVariables:
@@ -7826,14 +8180,14 @@ components:
             $ref: '#/components/schemas/AppVolume'
           deprecated: true
           description: |
-            Deprecated: declare caches in `mounts` with `kind: cache` instead. This list declares the same caches and keeps working: its entries and the `mounts` entries are judged as one set, its refusals keep pointing at `/volumes/<n>`, and the reads return its caches as `kind: cache` entries of `mounts`. Caches: node-local directories bind-mounted through the checkpointer into the sandboxed application. Use them for weights and other files the application downloads at runtime and that must stay outside the checkpointed root filesystem. A cache belongs to one node; `AppVolume` says what it keeps. For files uploaded ahead of time that every worker reads, mount a Shared Volume instead. Paths must be unique and non-overlapping. The set is frozen into each immutable app version.
+            Deprecated: declare caches in `mounts` with `kind: cache` instead. This list declares the same caches and keeps working: its entries and the `mounts` entries are judged as one set, its refusals keep pointing at `/volumes/<n>`, and the reads return its caches as `kind: cache` entries of `mounts`. Caches: node-local directories bind-mounted through the checkpointer into the sandboxed application. Use them for weights and other files the application downloads at runtime and that must stay outside the checkpointed root filesystem. A cache belongs to one node; `AppVolume` says what it keeps. For files uploaded ahead of time that every worker reads, mount a Shared Volume instead. Paths must be unique and non-overlapping. The cache paths are fixed when each app version is created.
         mounts:
           type: array
           maxItems: 30
           items:
             $ref: '#/components/schemas/VolumeMount'
           description: |
-            The app's caches (`kind: cache`) and the Shared Volumes of its environment mounted read-only into its workers (`kind: volume`). Each worker mounts a Volume's latest files as of its creation. These entries and the deprecated `volumes` share the 30-entry limit and path rules. Cache entries are generally available. Beta: `kind: volume` entries need Shared Volumes enabled for the organization, and may change before general availability. Without Shared Volume beta access, an array with a `kind: volume` entry is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`; an array of caches, or an empty one, is accepted. A `kind: volume` entry without `name` is refused with `422` pointing at `/mounts/<n>/name`, and a cache with `name` or `readOnly` with `422` pointing at that field. A mount with `readOnly: false` is refused with `422` pointing at `/mounts/<n>/readOnly`; a mount of a missing or deleted Volume, or of one that has never had files, with `422` pointing at `/mounts/<n>/name`; a mount path that conflicts with another entry with `422` pointing at `/mounts/<n>/mountPath`; Shared Volume entries on a GPU type whose workers cannot mount Shared Volumes with `422` pointing at `/mounts`. Mounts whose Volumes' latest files exceed `maxMountedBytesPerAppVersion` are refused with `409` type `volume-limit-exceeded`. A checkpoint is restored only on the same mounted files, paths and modes; otherwise the worker cold-starts.
+            The app's caches (`kind: cache`) and the Shared Volumes of its environment mounted read-only into its workers (`kind: volume`). Each worker mounts a Volume's latest files as of its creation. These entries and the deprecated `volumes` share the 30-entry limit and path rules. Cache entries are generally available. Beta: `kind: volume` entries may change before general availability. Without Shared Volume access (an organization that is not active), an array with a `kind: volume` entry is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`; an array of caches, or an empty one, is accepted. A `kind: volume` entry without `name` is refused with `422` pointing at `/mounts/<n>/name`, and a cache with `name` or `readOnly` with `422` pointing at that field. A mount with `readOnly: false` is refused with `422` pointing at `/mounts/<n>/readOnly`; a mount of a missing or deleted Volume, or of one that has never had files, with `422` pointing at `/mounts/<n>/name`; a mount path that conflicts with another entry with `422` pointing at `/mounts/<n>/mountPath`; Shared Volume entries on a GPU type whose workers cannot mount Shared Volumes with `422` pointing at `/mounts`. Mounts whose Volumes' latest files exceed `maxMountedBytesPerAppVersion` are refused with `409` type `volume-limit-exceeded`. A checkpoint is restored only on the same mounted files, paths and modes; otherwise the worker cold-starts.
           example:
             - kind: volume
               name: model-weights
@@ -7844,7 +8198,7 @@ components:
       type: object
       description: |
         Updates one or more aspects of an app in place. All fields are optional. Omitted fields are left unchanged. Lifecycle transitions (stop/resume/delete/deploy) use their dedicated operations.
-        A successful configuration or `environmentVariables` update records a new version carrying the updated values and the same image. Those values are the stored configuration and environment variables, which a successful deploy does not replace with the deployed snapshot. The image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app can take one (`active`, `initializing`, or `failed` which becomes `initializing`). If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. A name-only update records a version and does not pin. If the roll of a live app fails, `activeVersionId` is restored so the field keeps naming the running configuration. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`.
+        A successful configuration or `environmentVariables` update records a new version carrying the updated values and the same image. Those values are the stored configuration and environment variables, which a successful deploy does not replace with the deployed snapshot. The image, endpoints, and caches are copied from the version `activeVersionId` names, or from the latest version when it is null. If that image is deployable, the update pins it as `activeVersionId` and rolls the workload when the app can take one (`active`, `initializing`, or `failed` which becomes `initializing`). If the image is not deployable, the version is recorded and `activeVersionId` is left unchanged. A name-only update records a version and does not pin. A failed roll can restore the previous `activeVersionId` without confirming which version is serving. The pin names the target. It does not mean the previous workers have stopped answering. See `AppEvent`.
         `appSource` starts a build and records version N+1 with a new image. A `code` source can carry the same build inputs as the app's newest build: the same archive bytes, `modelFile`, `requirements`, base image digest, environment variables the build sees and platform build. Such a source records version N+1 on that build's image instead, with its `buildId`, and starts no build. Unpinned requirements are therefore not re-resolved by such an update; change any input to build again. The deploy queue rolls that version once the build is ready. `activeVersionId` moves only then. A builder rejection leaves the app on its current version. After accept, a late overlay race leaves the new version recorded and the previous attachments in place.
         `secrets` replaces the attachment set. A secrets-only change records a version and does not pin it, and this field does not roll the workload. The set is stored on the app. A rollout unseals each attached value into the worker environment. Endpoints are not a field of this contract at all: the set belongs to the app source, so it changes only when a new version with a new source builds and deploys, and an unknown `endpoints` field is rejected like any other.
       additionalProperties: false
@@ -7864,7 +8218,7 @@ components:
         secrets:
           type: array
           description: |
-            Replaces the app's secret attachments. Same `SecretAttach` shape as create and `POST /apps/{appId}/secrets`. An unknown or inactive name returns `422` typed `secret-not-found`, and `errors[]` points at that entry's `secretName`. A `registry` secret returns `422` `secret-not-attachable`. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name. A secrets-only change records a version and does not pin it. This field does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves. An app holds at most 100 environment bindings in total. This array cannot exceed that ceiling on its own. Each individual secret can also be attached to at most 25 deployments total, shared with every other route that attaches it.
+            Replaces the app's secret attachments. Same `SecretAttach` shape as create and `POST /apps/{appId}/secrets`. An unknown or inactive name returns `422` typed `secret-not-found`, and `errors[]` points at that entry's `secretName`. A `registry` or `otlp` secret returns `422` `secret-not-attachable`. An attachment absent from the array is detached. Injected names must not collide with a plain environment variable on the app. The attachment set is stored on the app, not on the version snapshot. A rollout reads it fresh and the worker unseals each value into its process environment under the resolved env-var name. A secrets-only change records a version and does not pin it. This field does not roll the workload. The new set reaches a running worker on the next rollout. `POST /v1/apps/{appId}/secrets`, `DELETE /v1/apps/{appId}/secrets/{secretName}`, and `PUT /v1/secrets/{secretName}` roll a live deployment themselves. An app holds at most 100 environment bindings in total. This array cannot exceed that ceiling on its own. Each individual secret can also be attached to at most 25 deployments total, shared with every other route that attaches it.
           maxItems: 100
           items:
             $ref: '#/components/schemas/SecretAttach'
@@ -7887,7 +8241,7 @@ components:
           items:
             $ref: '#/components/schemas/VolumeMount'
           description: |
-            Replaces the app's Shared Volume mounts (`kind: volume`) in the version this update records, which then rolls out as a configuration change does. Omitted keeps the mounts of the version the update copies; with Shared Volume access, an array without a `kind: volume` entry, such as an empty one, removes them. Caches are set at create: the version keeps its caches whatever this array holds, a `kind: cache` entry it already has is accepted, and one it does not have is refused with `422` pointing at `/mounts/<n>/mountPath`. Leaving out a cache the version has does not remove it: the update succeeds, and every worker of the new version still mounts that cache. Beta: `kind: volume` entries need Shared Volumes enabled for the organization, and may change before general availability. Without Shared Volume beta access, an array with a `kind: volume` entry is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`. An empty array is accepted without access, so an app whose organization lost access can remove its mounts. Without access, an array of caches alone, such as the `mounts` an app read returns then, keeps the Shared Volume mounts instead: the update, its checks before a build included, is judged as one without `mounts`, so one that rolls them out is refused with `409`. Refusals are those of `AppCreate.mounts`, judged against the caches (`volumes`) the new version keeps, except that the `409` for `maxMountedBytesPerAppVersion` answers only an update that makes its version current, or a source update when it records the version before its build; an update copied onto a build that is not ready is checked by the deploy that makes it current. An update that keeps mounts of a Volume deleted since is refused with `422` pointing at `/mounts`; send `mounts` to replace them. An update without `mounts` that moves `gpuType` or `gpusPerWorker` to one whose workers cannot mount Shared Volumes, while the app keeps mounts, is refused with `422` pointing at that field; one that changes neither but changes other configuration, the environment variables or `appSource`, while the app keeps mounts its GPU type's workers cannot mount, is refused with `409`. An update that makes a version with mounts current while Shared Volumes are not available to the organization is refused with `409`.
+            Replaces the app's Shared Volume mounts (`kind: volume`) in the version this update records, which then rolls out as a configuration change does. Omitted keeps the mounts of the version the update copies; with Shared Volume access, an array without a `kind: volume` entry, such as an empty one, removes them. Caches are set at create: the version keeps its caches whatever this array holds, a `kind: cache` entry it already has is accepted, and one it does not have is refused with `422` pointing at `/mounts/<n>/mountPath`. Leaving out a cache the version has does not remove it: the update succeeds, and every worker of the new version still mounts that cache. Beta: `kind: volume` entries may change before general availability. Without Shared Volume access (an organization that is not active), an array with a `kind: volume` entry is refused with `422` pointing at `/mounts`, detail `Shared Volumes are not available to this organization`. An empty array is accepted without access, so an app whose organization lost access can remove its mounts. Without access, an array of caches alone, such as the `mounts` an app read returns then, keeps the Shared Volume mounts instead: the update, its checks before a build included, is judged as one without `mounts`, so one that rolls them out is refused with `409`. Refusals are those of `AppCreate.mounts`, judged against the caches (`volumes`) the new version keeps, except that the `409` for `maxMountedBytesPerAppVersion` answers only an update that makes its version current, or a source update when it records the version before its build; an update copied onto a build that is not ready is checked by the deploy that makes it current. An update that keeps mounts of a Volume deleted since is refused with `422` pointing at `/mounts`; send `mounts` to replace them. An update without `mounts` that moves `gpuType` or `gpusPerWorker` to one whose workers cannot mount Shared Volumes, while the app keeps mounts, is refused with `422` pointing at that field; one that changes neither but changes other configuration, the environment variables or `appSource`, while the app keeps mounts its GPU type's workers cannot mount, is refused with `409`. An update that makes a version with mounts current while Shared Volumes are not available to the organization is refused with `409`.
     WorkerConfig:
       type: object
       required:
@@ -7964,28 +8318,22 @@ components:
           type: integer
           format: int32
           description: |
-            Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per queued task, up to `maxWorkers`. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
+            Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per `concurrency` queued tasks, up to `maxWorkers`. Demand never drops below the workers the tasks in progress fill (tasks in progress divided by `concurrency`, rounded up). A worker above that is removed after it finishes the tasks it is running, for up to `requestTimeoutSecs`; a task still running then goes back to the queue and runs again on a remaining worker. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
         concurrency:
           type: integer
           format: int32
           minimum: 1
-          maximum: 64
+          maximum: 1024
           default: 1
-          description: >
-            Queued tasks one worker runs at the same time, from 1 to 64.
-            One worker keeps up to this many tasks in progress as a continuous batch: when one task finishes,
-            it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is
-            in progress.
-            Set it above 1 only for an application that serves calls side by side, as an LLM server batches them.
-            Autoscaling divides queued work by this value, so each worker counts as this many tasks.
-            It has no effect on `invoke-direct`, which the app's `MAX_CONCURRENCY` sizes.
+          description: |
+            Requests one worker serves at the same time. Set it above 1 only for an application that serves calls side by side, as an LLM server batches them. One worker keeps up to this many queued tasks in progress as a continuous batch: when one task finishes, it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is in progress. Autoscaling divides queued work by this value. A task's execution timeout counts from when the worker takes it, so time it waits behind other tasks in the same worker counts too. On a code app's worker with more than one GPU, every GPU runs each request, and above 1 those requests overlap: the model must keep overlapping requests in step across its GPUs. A queued app runs at most 64 tasks at once: a deploy above 64 fails. For an LLM app whose engine the platform serves directly, this value sets how many requests one worker's engine runs at once, up to 1024, and its queued tasks still reach each worker one at a time. Above 1, it takes priority over the `MAX_CONCURRENCY` environment variable. Sizing a worker with `MAX_CONCURRENCY` is deprecated and will be removed: set this field instead.
         requestTimeoutSecs:
           type: integer
           format: int32
           minimum: 1
           maximum: 900
           description: |
-            How long the sidecar waits on one forwarded container request. Container-only: a code app keeps the platform MLflow read ceiling, so this field is stored and returned but is not applied to those reads. Bounds the worker, not the synchronous HTTP wait: `invoke-sync` still answers 504 at the platform deadline so the caller can poll. A later `container.yaml` deploy overwrites this with that document's `timeouts.requestSeconds`.
+            How long one request may run on a worker, for a code app and a container app alike. A request still running past it fails, and the worker restarts. Set it above your longest task. When a worker is stopped or removed, it finishes the requests it is running for up to this long. Bounds the worker, not the synchronous HTTP wait: `invoke-sync` still answers 504 at the platform deadline so the caller can poll. A later `container.yaml` deploy overwrites this with that document's `timeouts.requestSeconds`.
         startupTimeoutSecs:
           type: integer
           format: int32
@@ -8078,28 +8426,22 @@ components:
           format: int32
           minimum: 1
           description: |
-            Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per queued task, up to `maxWorkers`. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
+            Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per `concurrency` queued tasks, up to `maxWorkers`. Demand never drops below the workers the tasks in progress fill (tasks in progress divided by `concurrency`, rounded up). A worker above that is removed after it finishes the tasks it is running, for up to `requestTimeoutSecs`; a task still running then goes back to the queue and runs again on a remaining worker. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
         concurrency:
           type: integer
           format: int32
           minimum: 1
-          maximum: 64
+          maximum: 1024
           default: 1
-          description: >
-            Queued tasks one worker runs at the same time, from 1 to 64.
-            One worker keeps up to this many tasks in progress as a continuous batch: when one task finishes,
-            it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is
-            in progress.
-            Set it above 1 only for an application that serves calls side by side, as an LLM server batches them.
-            Autoscaling divides queued work by this value, so each worker counts as this many tasks.
-            It has no effect on `invoke-direct`, which the app's `MAX_CONCURRENCY` sizes.
+          description: |
+            Requests one worker serves at the same time. Set it above 1 only for an application that serves calls side by side, as an LLM server batches them. One worker keeps up to this many queued tasks in progress as a continuous batch: when one task finishes, it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is in progress. Autoscaling divides queued work by this value. A task's execution timeout counts from when the worker takes it, so time it waits behind other tasks in the same worker counts too. On a code app's worker with more than one GPU, every GPU runs each request, and above 1 those requests overlap: the model must keep overlapping requests in step across its GPUs. A queued app runs at most 64 tasks at once: a deploy above 64 fails. For an LLM app whose engine the platform serves directly, this value sets how many requests one worker's engine runs at once, up to 1024, and its queued tasks still reach each worker one at a time. Above 1, it takes priority over the `MAX_CONCURRENCY` environment variable. Sizing a worker with `MAX_CONCURRENCY` is deprecated and will be removed: set this field instead.
         requestTimeoutSecs:
           type: integer
           format: int32
           minimum: 1
           maximum: 900
           description: |
-            How long the sidecar waits on one forwarded container request. Container-only. Omit on a container app to take 60s. A code app may still send or omit this field: omit stores 600s for the console, and neither value is applied to MLflow reads, which keep the platform ceiling. A later `container.yaml` deploy overwrites the live value with that document's `timeouts.requestSeconds`. Bounds the worker, not the synchronous HTTP wait.
+            How long one request may run on a worker, for a code app and a container app alike. A request still running past it fails, and the worker restarts. Set it above your longest task. Omit on a container app to take 60s, and on a code app to take 600s. A later `container.yaml` deploy overwrites the live value with that document's `timeouts.requestSeconds`. Bounds the worker, not the synchronous HTTP wait.
         startupTimeoutSecs:
           type: integer
           format: int32
@@ -8172,28 +8514,21 @@ components:
           format: int32
           minimum: 1
           description: |
-            Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per queued task, up to `maxWorkers`. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
+            Seconds demand must stay below the running worker count before workers are removed. Delays scale-down only; scale-up does not wait for it. Values below 90 act as 90, so workers are not removed on one low reading while work is still queued. Scale-up waits until demand has stayed above the running workers for 60 seconds. At `minWorkers` 0, demand with no worker serving and no task taken in the last 5 seconds is one worker, so an app woken from zero runs one worker until that worker serves its first task. Otherwise, while the workers take fewer than two tasks from the queue in 5 seconds, as with long tasks on few workers, demand is one worker per `concurrency` queued tasks, up to `maxWorkers`. Demand never drops below the workers the tasks in progress fill (tasks in progress divided by `concurrency`, rounded up). A worker above that is removed after it finishes the tasks it is running, for up to `requestTimeoutSecs`; a task still running then goes back to the queue and runs again on a remaining worker. Raise `minWorkers` to serve a burst without the 60-second wait: `minAvailableWorkers` adds workers only while work is queued.
         concurrency:
           type: integer
           format: int32
           minimum: 1
-          maximum: 64
-          description: >
-            Queued tasks one worker runs at the same time, from 1 to 64.
-            One worker keeps up to this many tasks in progress as a continuous batch: when one task finishes,
-            it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is
-            in progress.
-            Set it above 1 only for an application that serves calls side by side, as an LLM server batches them.
-            Autoscaling divides queued work by this value, so each worker counts as this many tasks.
-            It has no effect on `invoke-direct`, which the app's `MAX_CONCURRENCY` sizes.
-            Omit to leave unchanged.
+          maximum: 1024
+          description: |
+            Requests one worker serves at the same time. Set it above 1 only for an application that serves calls side by side, as an LLM server batches them. One worker keeps up to this many queued tasks in progress as a continuous batch: when one task finishes, it takes the next task from the queue at once, and it holds its GPUs until no task of the batch is in progress. Autoscaling divides queued work by this value. A task's execution timeout counts from when the worker takes it, so time it waits behind other tasks in the same worker counts too. On a code app's worker with more than one GPU, every GPU runs each request, and above 1 those requests overlap: the model must keep overlapping requests in step across its GPUs. A queued app runs at most 64 tasks at once: a deploy above 64 fails. For an LLM app whose engine the platform serves directly, this value sets how many requests one worker's engine runs at once, up to 1024, and its queued tasks still reach each worker one at a time. Above 1, it takes priority over the `MAX_CONCURRENCY` environment variable. Sizing a worker with `MAX_CONCURRENCY` is deprecated and will be removed: set this field instead. Omit to leave unchanged.
         requestTimeoutSecs:
           type: integer
           format: int32
           minimum: 1
           maximum: 900
           description: |
-            How long the sidecar waits on one forwarded container request. Omit to leave unchanged. Applied to container workers only. A code app stores the new value but keeps the platform MLflow read ceiling.
+            How long one request may run on a worker, for a code app and a container app alike. A request still running past it fails, and the worker restarts. Omit to leave unchanged.
         startupTimeoutSecs:
           type: integer
           format: int32
@@ -8208,15 +8543,15 @@ components:
     Version:
       type: object
       description: |
-        An immutable record of what to deploy. One is created with the app and one on every update, so a rollout always names a version rather than reading configuration that may since have changed. `listVersions` and `getVersion` return this same shape. The version internally pins the exact image digest its build pushed, and everything the version references, the built image and the submitted source, is retained for the life of the version.
+        A numbered record of what to deploy. Its build supplies the endpoint paths and, for a container, the declared timeouts as it finishes. One is created with the app and one on every update, so a rollout always names a version rather than reading configuration that may since have changed. `listVersions` and `getVersion` return this same shape. The version internally pins the exact image digest its build pushed, and everything the version references, the built image and the submitted source, is retained for the life of the version.
         Computed fields:
         - `buildDurationMs` is the wall-clock duration of the build this version names.
           Null while the build is running or when no completion time is available. A
           config-only update carries the image, and therefore this duration, forward.
 
-        - `changes` is the structured diff against the previous version. Null on version 1
-          (no predecessor). A name-only update still inserts a version. `changes` is then
-          present with `imageChanged` false and no field diffs.
+        - `changes` is the structured diff against the previous version number. Null on version 1
+          (no predecessor). A name-only update still creates a version. It copies the image from the pinned version
+          if there is one, so the image and settings can differ from the previous version number.
       required:
         - id
         - appId
@@ -8264,7 +8599,7 @@ components:
             - $ref: '#/components/schemas/VersionChanges'
           nullable: true
           description: |
-            Structured diff against the previous version number, not the version `activeVersionId` names. Null on version 1.
+            Structured diff against the previous version number, not the version `activeVersionId` names. Null on version 1. Endpoint and container timeout diffs depend on which build results have been recorded.
         createdAt:
           type: string
           format: date-time
@@ -8279,14 +8614,14 @@ components:
       type: object
       additionalProperties: false
       description: |
-        How this version differs from the previous version number, not from the version `activeVersionId` names. Environment-variable *values* never appear, only keys, so a secret-bearing env var cannot leak through the versions list. Numeric worker-config fields are rendered as decimal-free integer strings (the same spelling the event log uses). Empty collections are omitted: a name-only update is `{ "imageChanged": false }`.
+        How this version differs from the previous version number, not from the version `activeVersionId` names. `endpoints` is omitted when either version has a build with no recorded endpoint paths. This includes a `queued` or `building` build awaiting discovery and older builds that never recorded paths. If a build is `failed` or `superseded` without reporting paths, `endpoints` stays absent on that version and the next one. The next version is not compared with the last successful build. When a `container` build reports its `container.yaml` timeouts as it becomes `ready`, `requestTimeoutSecs` and `startupTimeoutSecs` can appear, change, or disappear under `workerConfig` on each version using that build and on the following version. Environment-variable *values* never appear, only keys, so a secret-bearing env var cannot leak through the versions list. Numeric worker-config fields are rendered as decimal-free integer strings (the same spelling the event log uses). Empty collections are omitted. If the image and settings match the previous version number, the only entry is `{ "imageChanged": false }`.
       required:
         - imageChanged
       properties:
         imageChanged:
           type: boolean
           description: |
-            True when this version names a different image than the previous one (`buildId` or `imageRef` changed). False for a config-only update, which carries the image forward.
+            True when this version names a different image than the previous one (`buildId` or `imageRef` changed). False when both `buildId` and `imageRef` match.
         workerConfig:
           type: array
           items:
@@ -8548,7 +8883,7 @@ components:
           type: object
           additionalProperties: true
           description: |
-            The non-secret change, under the names and in the shapes this API uses for the fields. A changed field is `{"from": …, "to": …}`, with configuration fields under `configuration`. An app update that rolls a new version names it under `versionNumber`, even when no field changed. A build delete that cancels an in-flight build records the status it left the build in under `status`, as a plain value. A secret write names the secret and records that its value changed, never the value. A denied entry carries the refusal under `refusal`.
+            The non-secret change, under the names and in the shapes this API uses for the fields. A changed field is `{"from": …, "to": …}`, with configuration fields under `configuration`. An app update that rolls a new version names it under `versionNumber`, even when no field changed. A build delete that cancels an in-flight build records the status it left the build in under `status`, as a plain value. A secret write names the secret and records that its value changed, never the value. A Volume create records the new Volume's `id` and, when set, its `description`; a Volume delete records its `id`. The `id` tells the Volume from another that held the name. A denied entry carries the refusal under `refusal`.
         requestId:
           type: string
           description: The request id the API answered with. Omitted when it is not known.
@@ -8586,11 +8921,15 @@ components:
         - environment.update
         - environment.delete
         - environment.defaults.update
+        - volume.create
         - volume.upload.open
         - volume.upload.complete
         - volume.upload.abort
         - volume.files.remove
         - volume.update
+        - volume.delete
+        - telemetry.destination.put
+        - telemetry.destination.delete
       x-enum-varnames:
         - AuditLogActionAppCreate
         - AuditLogActionAppUpdate
@@ -8623,11 +8962,15 @@ components:
         - AuditLogActionEnvironmentUpdate
         - AuditLogActionEnvironmentDelete
         - AuditLogActionEnvironmentDefaultsUpdate
+        - AuditLogActionVolumeCreate
         - AuditLogActionVolumeUploadOpen
         - AuditLogActionVolumeUploadComplete
         - AuditLogActionVolumeUploadAbort
         - AuditLogActionVolumeFilesRemove
         - AuditLogActionVolumeUpdate
+        - AuditLogActionVolumeDelete
+        - AuditLogActionTelemetryDestinationPut
+        - AuditLogActionTelemetryDestinationDelete
     AuditLogStatus:
       type: string
       description: |
@@ -8704,6 +9047,7 @@ components:
         the new name. `volumeUpload` names an upload session by its id; on a
         `volume.files.remove` row it is the request's `removalId`, which
         `GET /v1/volumes/{volumeName}/uploads/{uploadId}` does not find (`404`).
+        `telemetryDestination` names a telemetry destination by its kind.
       enum:
         - app
         - version
@@ -8715,6 +9059,7 @@ components:
         - source
         - volume
         - volumeUpload
+        - telemetryDestination
       x-enum-varnames:
         - AuditLogTargetTypeApp
         - AuditLogTargetTypeVersion
@@ -8726,6 +9071,7 @@ components:
         - AuditLogTargetTypeSource
         - AuditLogTargetTypeVolume
         - AuditLogTargetTypeVolumeUpload
+        - AuditLogTargetTypeTelemetryDestination
     TriggeredBy:
       type: object
       description: |
@@ -8984,7 +9330,7 @@ components:
           items:
             $ref: '#/components/schemas/VolumeWorkerMount'
           description: |
-            The Shared Volumes this worker mounts, each with the digest of the files it prepared when it started. A running worker keeps the files it started with until it stops, so after an upload the workers of one app can show different digests: those started before it the old one, those started after it the new one. A checkpoint is restored only on the same digests, mount paths and modes; otherwise the worker cold-starts. Omitted when the worker mounts no Shared Volume, or when Shared Volumes are not available to the organization. Beta: Shared Volumes must be enabled for the organization, and this field may change before general availability.
+            The Shared Volumes this worker mounts, each with the digest of the files it prepared when it started. A running worker keeps the files it started with until it stops, so after an upload the workers of one app can show different digests: those started before it the old one, those started after it the new one. A checkpoint is restored only on the same digests, mount paths and modes; otherwise the worker cold-starts. Omitted when the worker mounts no Shared Volume, or when Shared Volumes are not available to the organization. Beta: this field may change before general availability.
           example:
             - name: model-weights
               mountPath: /mnt/models
@@ -9014,6 +9360,14 @@ components:
           additionalProperties: true
           nullable: true
           description: Optional opaque metadata associated with the secret.
+        headerNames:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items:
+            type: string
+          description: |
+            The HTTP header names an `otlp` secret holds, in canonical form and sorted. Absent on every other type. The values are never returned.
         createdAt:
           type: string
           format: date-time
@@ -9035,7 +9389,7 @@ components:
               minimum: 0
               maximum: 25
               description: |
-                How many non-deleted apps in this environment attach the secret. A registry secret is not attachable, so its count is 0.
+                How many non-deleted apps in this environment attach the secret. A registry or otlp secret is not attachable, so its count is 0.
     SecretApp:
       type: object
       description: One app that attaches a secret.
@@ -9097,7 +9451,7 @@ components:
     SecretAttach:
       type: object
       description: |
-        Attach a secret of the app's environment to the app. The resolved name (`envVarName`, or `secretName` when omitted) is the environment variable the secret is injected as, and the next rollout carries the value into the worker. It must be unique among this app's secret attaches and must not collide with a plain environment variable key on the same app. Both reach the app as environment variables. Only one value can reach the app under a name. Reserved platform names are rejected as on `SecretName`. A `registry` secret is refused with `422` `secret-not-attachable`.
+        Attach a secret of the app's environment to the app. The resolved name (`envVarName`, or `secretName` when omitted) is the environment variable the secret is injected as, and the next rollout carries the value into the worker. It must be unique among this app's secret attaches and must not collide with a plain environment variable key on the same app. Both reach the app as environment variables. Only one value can reach the app under a name. Reserved platform names are rejected as on `SecretName`. A `registry` or `otlp` secret is refused with `422` `secret-not-attachable`.
       required:
         - secretName
       properties:
@@ -9110,6 +9464,131 @@ components:
           nullable: true
           description: |
             Environment variable name the secret is injected as. Omit or null to use `secretName`. The server resolves and stores the final name. Same reserved-name rules as `SecretName` (`422` if reserved). The resolved name must also not collide with a plain environment variable key on this app (`422`).
+    TelemetryDestinationKind:
+      type: string
+      description: |
+        The protocol a telemetry destination speaks. `otlp` is OTLP over HTTP: metrics are sent to `{url}/v1/metrics` and logs to `{url}/v1/logs`.
+      enum:
+        - otlp
+      x-enum-varnames:
+        - TelemetryDestinationKindOtlp
+    TelemetryDestinationUrl:
+      type: string
+      description: |
+        The destination's base URL. It must be `https` and printable ASCII, with no query, fragment or credentials in it. Write an international host name in its punycode form. The platform appends `/v1/metrics` and `/v1/logs`. A host that resolves to a private, loopback or link-local address is never dialed.
+      maxLength: 2048
+      pattern: ^https://[A-Za-z0-9._~%:\[\]-]+(/[\x21\x22\x24-\x3e\x40-\x7e]*)?$
+      example: https://otlp.nr-data.net
+    TelemetryDestinationError:
+      type: string
+      description: |
+        Why the latest push failed. The destination's response is never stored or returned.
+
+        - `credentials_unreadable`: the platform could not open the credentials secret.
+        - `address_refused`: the URL's host resolved to an address the platform does not dial.
+        - `unreachable`: the destination did not answer, or the platform refused its TLS certificate (expired, self-signed or for another host).
+        - `rejected`: the destination answered with a `4xx` status, such as a refused credential.
+        - `failed`: the destination answered with any other status that is not a success, such as a `5xx` or
+          a redirect, which is never followed; or the platform could not build the request.
+      enum:
+        - credentials_unreadable
+        - address_refused
+        - unreachable
+        - rejected
+        - failed
+      x-enum-varnames:
+        - TelemetryDestinationErrorCredentialsUnreadable
+        - TelemetryDestinationErrorAddressRefused
+        - TelemetryDestinationErrorUnreachable
+        - TelemetryDestinationErrorRejected
+        - TelemetryDestinationErrorFailed
+    TelemetryDestinationPut:
+      type: object
+      additionalProperties: false
+      required:
+        - url
+        - secretName
+      properties:
+        url:
+          $ref: '#/components/schemas/TelemetryDestinationUrl'
+        secretName:
+          allOf:
+            - $ref: '#/components/schemas/SecretName'
+          description: The `otlp` secret, in `environment`, whose headers are sent with every push.
+        environment:
+          allOf:
+            - $ref: '#/components/schemas/EnvironmentName'
+          description: The environment that holds the secret. `production` when omitted.
+        enabled:
+          type: boolean
+          default: true
+          description: Whether the platform pushes to the destination. `false` keeps the secret.
+    TelemetryDestination:
+      type: object
+      required:
+        - kind
+        - url
+        - secretName
+        - environment
+        - headerNames
+        - enabled
+        - createdAt
+        - updatedAt
+      properties:
+        kind:
+          $ref: '#/components/schemas/TelemetryDestinationKind'
+        url:
+          $ref: '#/components/schemas/TelemetryDestinationUrl'
+        secretName:
+          allOf:
+            - $ref: '#/components/schemas/SecretName'
+          description: The `otlp` secret whose headers are sent with every push.
+        environment:
+          allOf:
+            - $ref: '#/components/schemas/EnvironmentName'
+          description: The environment that holds the secret.
+        headerNames:
+          type: array
+          items:
+            type: string
+          description: The names of the headers the secret holds. The values are never returned.
+        enabled:
+          type: boolean
+          description: Whether the platform pushes to the destination.
+        lastSuccessAt:
+          type: string
+          format: date-time
+          description: When the destination last accepted a push or a test. Omitted until one succeeds.
+        lastError:
+          allOf:
+            - $ref: '#/components/schemas/TelemetryDestinationError'
+          description: |
+            Why the latest push of metrics or of logs failed. Omitted while the latest push of each succeeded, and before the first.
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+          description: When the destination's configuration last changed. A push result does not move it.
+    TelemetryDestinationTest:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          description: '`ok` when the destination accepted the test record, `failed` otherwise.'
+          enum:
+            - ok
+            - failed
+          x-enum-varnames:
+            - TelemetryDestinationTestStatusOk
+            - TelemetryDestinationTestStatusFailed
+        error:
+          allOf:
+            - $ref: '#/components/schemas/TelemetryDestinationError'
+          description: Why the test failed. Omitted when `status` is `ok`.
     OidcConnectorName:
       type: string
       description: OIDC connector name, unique within the organization. `site-store` is reserved for a platform connector.
@@ -9367,7 +9846,7 @@ components:
           maxLength: 65536
           description: |
             Plain-text value. Encrypted at rest by the platform. Capped at 64 KiB, Cloud KMS Encrypt's plaintext ceiling, and the reason the design needs no envelope encryption (ADR-019).
-            `maxLength` is OpenAPI's string-length bound (character count), not a byte limit. Cloud KMS measures UTF-8 bytes, so the server also rejects a value whose UTF-8 encoding exceeds 65536 bytes with `422`, a rule this schema cannot express alone (multi-byte characters can pass `maxLength` and still overrun the KMS limit). A `registry` value is a Docker `config.json`; what that document may contain, and what `422` refuses, is on `SecretType`.
+            `maxLength` is OpenAPI's string-length bound (character count), not a byte limit. Cloud KMS measures UTF-8 bytes, so the server also rejects a value whose UTF-8 encoding exceeds 65536 bytes with `422`, a rule this schema cannot express alone (multi-byte characters can pass `maxLength` and still overrun the KMS limit). A `registry` value is a Docker `config.json`, and an `otlp` value is a JSON object of headers; what each document may contain, and what `422` refuses, is on `SecretType`.
         metadata:
           type: object
           additionalProperties: true
@@ -9846,7 +10325,7 @@ components:
 
         `version N deployed; app is active` means the rollout activated. When the keep-warm floor is 0 it is written when the apply is accepted. A worker that is already running is replaced then: the rolling update starts the new worker at once, and the old one keeps answering until the new one is ready. With no worker running there is no old process for a task to reach, and the first task is what starts one. When the floor is above 0 it is written once that many workers of version N can serve. Old and new workers share the app's task queue until the old ones stop. A task in flight on a stopping worker is requeued.
 
-        A failed roll records `deploy of version N failed (…); the previous version keeps serving` or `deploy of version N failed (…); app marked failed`. After the first, `activeVersionId` names the version that kept serving. A platform re-render records `Platform runtime updated; version unchanged.` or `Platform runtime update did not become ready; version unchanged.`
+        A failed-roll event reports `deploy of version N failed (…); the previous version keeps serving` when the app keeps or restores the previous version, even with zero workers. This describes the rollout outcome, not worker readiness. See `runtime.servingWorkers` for the observed worker count. It reports `deploy of version N failed (…); app marked failed` when the app moved to failed. When neither outcome is confirmed, the event reports only `deploy of version N failed (…)`. A platform re-render records `Platform runtime updated; version unchanged.` or `Platform runtime update did not become ready; version unchanged.`
 
         Which process can answer is on `GET /v1/apps/{appId}/workers?versionId=all`. The default workers page follows `activeVersionId` and hides an older version that is still running. Which version is answering is `runtime.answeringVersionId` on the app. A secret or connector change does not change the version. `createdAt` on a worker is when its row was recorded. It is not proof the new secret or connector is serving: the accept event precedes the template apply, so a worker created after it can still be on the previous configuration.
       required:
@@ -9929,7 +10408,8 @@ components:
             $ref: '#/components/schemas/ProblemError'
         limit:
           type: string
-          description: The violated Shared Volume limit on a volume-limit-exceeded conflict.
+          description: |
+            The violated Shared Volume limit on a volume-limit-exceeded conflict. `maxVolumeBytes` is one Volume's logical size, whose cap is `maxMountedBytesPerAppVersion`; `retainedBytes` is the content the organization retains, whose cap, `maxRetainedBytes`, is not among the Volume limits (see the upload declaration); any other value names a field of the Volume limits.
         cap:
           type: integer
           format: int64

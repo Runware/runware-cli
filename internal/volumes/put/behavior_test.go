@@ -1122,6 +1122,9 @@ func TestKeyPairNotReadyRetries(t *testing.T) {
 		if !errors.Is(err, ErrKeyPairNotReady) {
 			t.Fatalf("error = %v, want the key pair not ready", err)
 		}
+		if !strings.Contains(err.Error(), "run the command again in a minute") {
+			t.Errorf("error = %v, want it to say to run the command again in a minute", err)
+		}
 		if got := e.cloud.count("keypair"); got != keyPairAttempts {
 			t.Errorf("the key pair was read %d times, want %d", got, keyPairAttempts)
 		}

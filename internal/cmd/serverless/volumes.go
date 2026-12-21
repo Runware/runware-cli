@@ -273,7 +273,7 @@ func explainPutError(ctx context.Context, client *serverlessapi.Client, volume p
 	case notFoundVolumeOrEnvironment:
 		return fmt.Errorf("volume %q was not found in environment %s, or that environment does not exist; check the name and --env (%w)", volume.Name, env, err)
 	}
-	return fmt.Errorf("volume %q was not found in environment %s, or Shared Volumes is not enabled for the organization; check the name and --env (%w)", volume.Name, env, err)
+	return fmt.Errorf("volume %q was not found in environment %s, or Shared Volumes are not available to the organization; check the name and --env (%w)", volume.Name, env, err)
 }
 
 // volumeGone reports whether the Volume named name answers 404 now, so a 404
