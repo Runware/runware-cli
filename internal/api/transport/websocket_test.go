@@ -232,6 +232,61 @@ func TestWSTransport_SendReceive(t *testing.T) {
 	}
 }
 
+// testModelResultItem is a result whose model is an object, not the string
+// an inference task sends.
+type testModelResultItem struct {
+	TaskType string         `json:"taskType"`
+	TaskUUID string         `json:"taskUUID"`
+	Model    map[string]any `json:"model"`
+}
+
+// TestWSTransport_SendReceivesAResultWhoseModelIsNotAString: inbound frames
+// decode into the same task metadata as outbound tasks, so a result whose model
+// is not a string must still reach its request.
+func TestWSTransport_SendReceivesAResultWhoseModelIsNotAString(t *testing.T) {
+	const taskUUID = "aaaaaaaa-0000-0000-0000-000000000002"
+	resultFrame := makeDataFrame(t, testModelResultItem{
+		TaskType: testTaskTypePing,
+		TaskUUID: taskUUID,
+		Model:    map[string]any{"name": "a model"},
+	})
+
+	srv := newWSTestServer(nil)
+	srv.handler = func(conn *websocket.Conn) {
+		conn.ReadMessage()                                                   //nolint:errcheck,gosec
+		conn.WriteMessage(websocket.TextMessage, authSuccessReply(t, "sid")) //nolint:errcheck,gosec
+		conn.ReadMessage()                                                   //nolint:errcheck,gosec
+		conn.WriteMessage(websocket.TextMessage, resultFrame)                //nolint:errcheck,gosec
+		for {
+			if _, _, err := conn.ReadMessage(); err != nil {
+				return
+			}
+		}
+	}
+	defer srv.server.Close()
+
+	tr, err := DialWS(context.Background(), "key", wsURL(srv.server), slog.Default())
+	if err != nil {
+		t.Fatalf("DialWS: %v", err)
+	}
+	defer tr.Close() //nolint:errcheck,gosec
+	// A result that never reaches its request runs into this, so it fails, not hangs.
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	task := testTask{
+		TaskType: testTaskTypePing,
+		TaskUUID: taskUUID,
+		Ping:     true,
+	}
+
+	results, err := tr.Send(ctx, []any{task})
+
+	if err != nil || len(results) != 1 {
+		t.Fatalf("expected the result, got %d results, %v", len(results), err)
+	}
+}
+
 func TestWSTransport_SendServerError(t *testing.T) {
 	const taskUUID = "aaaaaaaa-0000-0000-0000-000000000002"
 	errFrame := mustMarshal(t, testErrorEnvelope{Errors: []testErrorItem{

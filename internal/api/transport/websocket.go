@@ -103,14 +103,19 @@ type wsResult struct {
 	err  error
 }
 
-// taskMeta holds the wire-level fields of an outbound task that the transport
-// needs to track. It is used both for JSON decoding and as the in-flight
-// registry key.
+// taskMeta holds the wire-level fields of a task that the transports need. It
+// is decoded from each outbound task, and from each inbound data item to find
+// the request it answers.
 type taskMeta struct {
 	UUID           string `json:"taskUUID"`
 	TaskType       string `json:"taskType"`
 	NumberResults  int    `json:"numberResults"`
 	DeliveryMethod string `json:"deliveryMethod"`
+	// Model is set on an inference task only: the utilities, such as uploads,
+	// media storage and the reads of a result, name none. It is any because
+	// inbound frames decode into taskMeta too, and a frame whose model is not a
+	// string must still reach its request.
+	Model any `json:"model"`
 }
 
 // deliveryMethodAsync is the deliveryMethod value for tasks whose results are
